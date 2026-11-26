@@ -3,7 +3,7 @@
 > 驱动方式：把 `future/plan/0-自动调度-每次发这个.txt` 全文发给 AI 即可，它会自己判断下一步。
 > 本文件只做人类可读的摘要；机器判断一律读 ledger.yaml。
 
-> 更新时间：2026-11-26 ｜ 阶段：**S0 研究期**（未选策略、未冻结、未实盘）｜ trials_used：**15 / 50**
+> 更新时间：2026-11-27 ｜ 阶段：**S0 研究期**（未选策略、未冻结、未实盘）｜ trials_used：**15 / 50** ｜ 受阻：**B3（D7/D8/D9 回测口径缺陷）**
 
 
 ## 1. 现在在哪
@@ -11,10 +11,10 @@
 - 设计书：`future/future.md`（参考，不作硬约束）
 - 评审：`future/design-review.md`（22+3 项，含 P0 级口径错误已修）
 - 实测回填：`future/docs/research/SETUP_DONE.md`
-- 预登记与结果：`future/docs/research/R0.md`、`R1.md`、`R2.md`
+- 预登记与结果：`future/docs/research/R0.md`、`R1.md`、`R2.md`、`R3.md`
 - 工程：`future/cnfut/`（config / data.rolling_contract / data.quality / data.fetch / data.contracts /
-  backtest.engine / backtest.metrics）
-  脚本：`future/scripts/{probe_tqsdk,pull_data,backfill_history,data_health,research_core}.py`；测试 **38 项全绿**
+  backtest.engine / backtest.metrics / backtest.diagnosis）
+  脚本：`future/scripts/{probe_tqsdk,pull_data,backfill_history,data_health,research_core,r3_decompose}.py`；测试 **48 项全绿**
 
 ## 2. 已确认的硬事实（不要重复验证）
 
@@ -29,14 +29,14 @@
 | 限频 | 同一会话累计订阅变多后请求会退化到 85s 超时（新会话 0.2s）→ 取数脚本**每 20 个合约换一个会话** |
 | 当前数据 | 15 品种 / 826 合约 / 162,370 根；13 品种起 2017-09-01，eg 2018-12-10、SA 2019-12-06（上市日） |
 
-## 3. 当前结论（截至 R2）
+## 3. 当前结论（截至 R3）
 
 - 判据：Rank IC 的 Newey-West **t ≥ 2** + 年化为正且 bootstrap 95% 下限 > 0 + 回撤 ≤ 30% + cost2x 年化为正（预登记，不得改）。
-- 15 次试验全不通过。
-- **R2 是本项目第一次 primary 达标**：`combined` 2018-2023 的 IC t=**2.25**、年化 +2.14%、夏普 0.225、回撤 24.19%；
-  但 **bootstrap 95% 下限 −5.78%**、**cost2x 年化 −1.40%** 两条 secondary 不过 → 按 `reject_if` 判 failed。
-- 含义：信号在统计上有排序能力，但扣成本后收益不稳、统计区间跨 0。**不能只报 primary 就说可用**。
-- 因此：**不选策略、不冻结**。下一步只能"加信息/加诊断"，不能调参。
+- 15 次试验全不通过；R3 是诊断轮（0 试验）：**信号普遍但不强**（combined 6 年 5 年 IC 为正，无单年 t≥2），
+  **收益几乎全部来自多头腿**（多头 z t=3.08、净额占 93.1%；空头 z t=−1.58、净额 −6.9%）。
+- **R2 的 +2.14%/年 是引擎估值缺陷 D7 的产物**：6 个持仓在换月时卡死、按开仓价盯市，真实权益 18,423.40
+  （年化约 **−1.35%**）。判定仍为 failed，但"差一点"的说法作废。
+- 因此：**不选策略、不冻结**；下一步不是扩品种（R4），而是先修 B3（D7/D8/D9）。
 
 
 ## 4. ROADMAP（顺序固定；完成一项就回写状态）
@@ -52,14 +52,17 @@
 
 ## 5. NEXT（下一轮直接做这个）
 
-**P2 / ledger R3：年度 IC 分解 + 多空腿分解（纯诊断，不计试验）。**
+**先修 B3（review_log D7/D8/D9），再谈 R4。** 顺序：
 
-做法要点：
-1. 用回填后的数据（`data/bars_all.parquet`，826 合约）重算 `combined` / `carry_only` 的 **逐年** Rank IC 与 NW t；
-2. 分别统计多头腿、空头腿的收益贡献与 IC；
-3. 结论必须回答：信号是普遍有效、只在个别年份有效、还是完全由商品 beta 驱动；
-4. R2 已证明 2018-2023 的 primary 过但收益端不过（bootstrap −5.78%、cost2x −1.40%），
-   R3 的任务就是回答"正收益是不是只靠 2018-2019 那两年"。
+1. **D7 引擎**：`_settle` 用该合约最后一个可得收盘价盯市；`_roll` 在旧合约当日无 bar 时
+   按"最后一个可得收盘"平旧仓再开新仓；执行 `portfolio.max_positions`。每项配 1 个单测
+   （每个都能在现实现上失败）。修完重跑受影响的 R2 配置（**另开预登记**，属于口径修正后的新一次运行）。
+2. **D8 数据**：按各合约真实 `limit_date` 回填 177 个被截断的尾部区间（不再用固定 `--end 2019-09-30`），
+   重跑 `scripts/data_health.py`，C1~C4 全通过才允许重跑回测。
+3. **D9 CZCE `limit_date`**：按真实到期日重算，消除 3 位年份码撞码。
+4. 之后才轮到 **R4（品种扩到 ≥20）**：R3 已证明信号在多头上有效、空头上无效，
+   R4 的价值只在"扩大截面提高 IC 检验功效"，且必须与"只做多的版本"一起比较。
+5. R3 的结论已确认：**不要再在空头腿上花试验预算**，除非 D7/D8 修好后空头腿的 z t 转正。
 
 
 ## 6. 已知坑（省时间用）

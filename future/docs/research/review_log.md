@@ -150,3 +150,61 @@ R2 前置复核通过（数据缺口属本轮任务本身，已登记为 B1）�
 - 状态：**OPEN**（记录性；已用带 tag 的目录保证 R2 可追溯）。
 
 
+## 2026-11-27 前置复核（执行 1-研究循环 → R3）
+
+复核对象：`future/docs/research/{R2,R3,ledger.yaml}`、`future/artifacts/backtest/combined_h10_20180101-20231231_r2backfill/metrics.json`、
+`future/data/bars_all.parquet`、`future/scripts/{research_core,backfill_history}.py`、`future/cnfut/**`。基线提交 `fb082df`。
+
+| 项 | 结论 | 说明 |
+| --- | --- | --- |
+| 测试全绿 | 符合 | `pytest tests -q` 38 passed（执行前） |
+| 上一轮（R2）数字 ↔ 原始产物 | 符合 | 3 个 `metrics.json` 与 R2 §8.2 逐项相等（0.0214/0.225/0.2419/37/0.0533(2.25)/−0.0578；−0.0077/0.026/0.1884/34/0.0331(1.27)/−0.1183；−0.0140/−0.121/0.26/25/2.25/−0.0772） |
+| `trials_used` = Σ 各轮 trials | 符合 | 15 = R0(2) + R1(10) + R2(3) |
+| 本轮已预登记 | 符合 | `R3.md` 先提交（`825a60a`），判据照抄 `ledger.acceptance` |
+| 研究期脚本未读 2024-07-01 之后 | 符合 | 仅命中 `metrics.py` 的 bootstrap 固定种子 20261126；`bars_all.parquet` 最晚 2023-12-29；无 `scripts/final_run.py`、无 import |
+| 执行后：分解口径 ↔ 回测产物 | 符合 | 重构后 `rank_ic(combined,2018-2023)` = 0.0533 / 2.25 / 1437，与 `metrics.json` 逐项相等 |
+| 执行后：成交腿分解对账 | **不符合 → D7** | `capital + 净额 + 未平仓盯市 = 18,423.40`，引擎最后权益 22,703.40，差 −4,280.00 |
+
+### D7 引擎：合约数据中断后持仓卡死并按开仓价盯市；`max_positions` 未执行（OPEN）
+
+- 现象：
+  1. `Backtester._roll` 只在连续序列**已经**换月后尝试平旧仓；若旧合约当日已无 bar，`_close` 返回 False，
+     该品种持仓永久卡住（`positions[product]` 再也不被处理），后续该品种的调仓目标全部被忽略；
+  2. `_settle` 对没有当日 bar 的持仓用 `entry_price` 盯市，卡死持仓的盈亏**永远不进权益**；
+  3. `portfolio.max_positions`（默认 2）在引擎里从未被执行，卡死持仓累积后 `n_positions` 到过 6。
+- 证据：R2 产物 `combined_h10_20180101-20231231_r2backfill` 期末 6 个未平仓持仓
+  （rb1905 多 1 / p1909 空 1 / c2001 空 1 / m2011 空 1 / jd2209 空 1 / eg2309 空 1），
+  真实盯市合计 **−4,280 元**，而 `equity_daily.csv` 最后权益 = `capital + 已实现净额` = 22,703.40。
+- 复现：`cd future && python scripts/r3_decompose.py`（输出 `reconcile.ok=false`、`diff=-4280.0`）。
+- 影响：R2 报告的 +2.14%/年 应为 **约 −1.35%/年**；R2 的 `failed` 判定不变（primary 由信号层算，不受影响），
+  但所有基于权益的指标（年化、夏普、回撤、bootstrap、cost2x）在修复前都不可作为证据。
+- 修复计划（本轮未动手，记 OPEN）：①`_settle` 用该合约**最后一个可得收盘价**盯市；
+  ②`_roll` 在旧合约当日无 bar 时按"最后一个可得收盘"平旧仓再开新仓；③执行 `max_positions`；
+  ④补 3 个单测（每个都能在现实现上失败）。修完须重跑受影响轮次并另开预登记。
+- 状态：**OPEN**。
+
+### D8 数据：SHFE/DCE 合约在 `limit_date` 之前被截断（OPEN）
+
+- 现象：`scripts/backfill_history.py` 同时用 `--end 2019-09-30` 与 `trade_date < limit_date`，
+  凡 `limit_date` 晚于 2019-09-30 的合约只补到 2019-09-30，而首次拉取时它们又不在
+  `query_quotes(expired=True)` 的截断列表里（B1）→ 合约尾部缺 1~3 个月日线。
+- 证据：全库 **177 个合约**的"最后有数据日"比 `limit_date` 早 10 天以上（SHFE 15 / DCE 87 / CZCE 75）。
+- 影响：连续序列的换月判定提前、引擎换月时旧合约无 bar（直接触发 D7）。
+- 修复计划：按 `limit_date` 重新回填这些合约的尾部区间（`--end` 改为各合约 `limit_date` 前一日），
+  重跑 `data_health.py` C1~C4，再重跑受影响轮次。
+- 状态：**OPEN**（记入 `ledger.blockers` B3）。
+
+### D9 CZCE `limit_date` 语义可疑（OPEN，记录性）
+
+- 现象：`CZCE.CF709` 等 2017 年合约的 `limit_date` = 2024-01-30（3 位年份码与 10 年循环撞码），
+  导致这些合约在连续序列里"永远合格"，尾部 75 个合约出现 >10 天缺口。
+- 影响：CZCE 品种的换月判定可能偏晚（不直接产生权益错误，但影响执行合约选择）。
+- 状态：**OPEN**（本轮只记录；修 D8 时一并按合约真实到期日重算 CZCE 的 `limit_date`）。
+
+### 结论
+
+R3 前置复核通过；执行后复核发现 **D7（引擎估值/换月/持仓上限）** 与 **D8（合约尾部截断）** 两个实质缺陷，
+R2 的收益类数字需按 D7 修正（判定不变）。**没有作废任何已作出的判定**。
+R3 自身 0 试验、不产生候选。
+
+

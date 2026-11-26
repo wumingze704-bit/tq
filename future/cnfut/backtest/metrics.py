@@ -12,6 +12,28 @@ def daily_returns(equity: pd.Series) -> pd.Series:
     return equity.pct_change().fillna(0.0)
 
 
+def newey_west_t(series: pd.Series, lag: int) -> float:
+    """Newey-West t 值（§14.8：重叠收益必须做自相关修正）。
+
+    R3 的诊断（逐年 IC、按腿的远期收益检验）与 `scripts/research_core.py` 的
+    Rank IC 用同一个函数，避免"两套 t 值口径"。``lag`` 取持有期 H。
+    """
+    values = series.dropna().to_numpy(dtype=float)
+    n = len(values)
+    if n < 3:
+        return float("nan")
+    mean = values.mean()
+    errors = values - mean
+    variance = float(errors @ errors) / n
+    for step in range(1, lag + 1):
+        weight = 1.0 - step / (lag + 1.0)
+        gamma = float(errors[step:] @ errors[:-step]) / n
+        variance += 2.0 * weight * gamma
+    if variance <= 0:
+        return float("nan")
+    return float(mean / np.sqrt(variance / n))
+
+
 def block_bootstrap_annual_return(equity: pd.Series, samples: int = 2000,
                                   block: int = 20, seed: int = 20261126,
                                   alpha: float = 0.05) -> dict:

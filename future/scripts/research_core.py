@@ -25,8 +25,10 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from cnfut.backtest.diagnosis import rank_ic_series                  # noqa: E402
 from cnfut.backtest.engine import Backtester                       # noqa: E402
-from cnfut.backtest.metrics import block_bootstrap_annual_return, summarize   # noqa: E402
+from cnfut.backtest.metrics import (block_bootstrap_annual_return,  # noqa: E402
+                                    newey_west_t, summarize)
 from cnfut.config import Params, RollParams                         # noqa: E402
 from cnfut.data.rolling_contract import build_continuous            # noqa: E402
 
@@ -139,36 +141,18 @@ def build_targets(features: pd.DataFrame, params: Params, capital: float,
 
 
 def newey_west_t(series: pd.Series, lag: int) -> float:
-    """Newey-West t 值（§14.8：重叠收益必须做自相关修正）。"""
-    values = series.dropna().to_numpy(dtype=float)
-    n = len(values)
-    if n < 3:
-        return float("nan")
-    mean = values.mean()
-    errors = values - mean
-    variance = float(errors @ errors) / n
-    for step in range(1, lag + 1):
-        weight = 1.0 - step / (lag + 1.0)
-        gamma = float(errors[step:] @ errors[:-step]) / n
-        variance += 2.0 * weight * gamma
-    if variance <= 0:
-        return float("nan")
-    return float(mean / np.sqrt(variance / n))
+    """兼容旧引用：实现已移到 `cnfut.backtest.metrics.newey_west_t`。"""
+    from cnfut.backtest.metrics import newey_west_t as _impl
+    return _impl(series, lag)
 
 
 def rank_ic(features: pd.DataFrame, score_column: str, horizon: int) -> dict:
-    """§14.8：score 与波动标准化远期收益的截面 Rank IC（流动性池内）。"""
-    frame = features.dropna(subset=[score_column, "sigma60"]).copy()
-    frame = frame.sort_values(["product", "trade_date"])
-    forward = frame.groupby("product")["P"].shift(-horizon) / frame["P"] - 1.0
-    frame["z"] = forward / (frame["sigma60"] * np.sqrt(horizon))
+    """§14.8：score 与波动标准化远期收益的截面 Rank IC（流动性池内）。
 
-    values = []
-    for _, group in frame.groupby("trade_date"):
-        clean = group.dropna(subset=[score_column, "z"])
-        if len(clean) >= 4:
-            values.append(clean[score_column].corr(clean["z"], method="spearman"))
-    series = pd.Series(values).dropna()
+    与 R3 诊断 `cnfut.backtest.diagnosis.rank_ic_series` 共用同一实现，
+    保证"逐年 IC"与 `metrics.json` 的 `rank_ic_*` 可直接对照。
+    """
+    series = rank_ic_series(features, score_column, horizon)
     return {
         "rank_ic_mean": round(float(series.mean()), 4) if len(series) else None,
         "rank_ic_t_nw": round(newey_west_t(series, horizon), 2) if len(series) else None,

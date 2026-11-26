@@ -2,7 +2,7 @@
 # 每次改动都要与 rounds/*.md、artifacts/backtest/*/metrics.json 对得上。
 
 project: cnfut-futures
-updated: "2026-11-26"
+updated: "2026-11-27"
 stage: research            # research | final_check | frozen | closed
 
 budget:
@@ -53,9 +53,10 @@ rounds:
     depends_on: "P1 数据回填（已完成：B1 关闭）"
   - id: R3
     title: "年度 IC 分解 + 多空腿分解（诊断，不计试验）"
-    status: researching
+    status: failed            # 诊断完成、未产出可冻结候选（见 R3.md §7.6）
     trials: 0
     doc: future/docs/research/R3.md
+    result: "逐年 IC：combined 6 年 5 年为正（无单年 t>=2，最高 2022=1.94），全期 t=2.25 为合并效应 → 不是单年现象；多空腿：多头腿全期 z t=3.08、成交净额 +2921 元(93.1%)，空头腿 z t=-1.58、净额 -218 元 → 收益几乎全来自多头腿；成交腿对账暴露引擎缺陷 D7（6 个持仓卡死按开仓价盯市，R2 真实权益 18423.40 而非 22703.40，年化约 -1.35%）→ 先修 D7/D8 再谈 R4"
   - id: R4
     title: "品种扩充到 >=20 后重跑"
     status: pending
@@ -87,3 +88,8 @@ blockers:
     affects: [R2, R4]
     status: open
     resolution_hint: "若 R4 扩品种需要更长样本，可先查 DCE eg 挂牌合约表（eg1906 起）确认上市日；不得用替代数据填充"
+  - id: B3
+    text: "回测口径缺陷（review_log D7/D8/D9）：D7 引擎在合约数据中断后持仓卡死且按开仓价盯市、max_positions 未执行；D8 SHFE/DCE 177 个合约在 limit_date 前被截断（backfill --end 2019-09-30）；D9 CZCE 3 位年份码撞码导致 limit_date 错配。修复前任何重跑（含 R4）的收益类指标都不可作为证据"
+    affects: [R2, R4, R5]
+    status: open
+    resolution_hint: "①修 _settle 盯市与 _roll 换月、执行 max_positions（带单测）；②按 limit_date 重新回填截断的尾部区间；③CZCE limit_date 按真实到期重算；修完重跑 data_health C1~C4 并另开预登记再跑回测"

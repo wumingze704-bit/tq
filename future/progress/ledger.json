@@ -2,10 +2,10 @@
   "project": "cta-futures",
   "updated": "2026-12-01",
   "setup_done": true,
-  "stage": "build",
+  "stage": "research",
   "halt_reason": "",
   "capital_cny": 30000,
-  "last_green_commit": "91257e9",
+  "last_green_commit": "3653293",
   "env": {
     "python": "C:/Users/32837/Desktop/tqsdk-python-master/tqsdk-python-master/future/.venv/Scripts/python.exe",
     "python_version": "3.11.9",
@@ -55,7 +55,7 @@
   "tasks": {
     "1": {"name": "基础与数据层", "status": "done", "checks": {"c1": "pass", "c2": "pass", "c3": "pass", "c4": "pass", "c5": "pass", "c6": "pass", "c7": "pass"}},
     "2": {"name": "风控与组合", "status": "done", "checks": {"c1": "pass", "c2": "pass", "c3": "pass", "c4": "pass"}},
-    "3": {"name": "回测引擎", "status": "in_progress", "checks": {}},
+    "3": {"name": "回测引擎", "status": "done", "checks": {"c1": "pass", "c2": "pass", "c3": "pass", "c4": "pass", "c5": "pass", "c6": "pass"}},
     "5": {"name": "实盘工程与本地模拟", "status": "pending", "checks": {}}
   },
   "research": {

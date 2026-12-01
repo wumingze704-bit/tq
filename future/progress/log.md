@@ -154,3 +154,18 @@
 - 下一步（下次会话继续）：`cta/broker/sim.py`（撮合）→ `backtest/engine.py` → `metrics.py` → `walkforward.py`
   → `montecarlo.py` → `verify_tq.py` → `run.py` 与 `tests/fixtures/dummy_strategy.py`，然后 c1–c6 验收。
 
+
+## 2026-12-01 任务3 回测引擎（完成）
+
+- 执行：3-回测引擎（c1–c6 全部 pass）。
+- 交付：`cta/broker/base.py`、`cta/broker/sim.py`、`backtest/engine.py`、`backtest/metrics.py`、
+  `backtest/walkforward.py`、`backtest/montecarlo.py`、`backtest/verify_tq.py`、`backtest/run.py`、
+  `tests/fixtures/dummy_strategy.py` 与 6 个测试文件。
+- 机械复核：pytest 310 passed；check_rules 违规 0 / 警告 0；verify_progress V1–V18 全 PASS。
+- 验收证据：c3 `runs/diag/normal-diagnostic-20261201-233705`（4 折、63 笔、data_end=20260529）；
+  c4 两次运行 metrics/trades/equity 逐字节一致（`...-233926` vs `...-233955`）；
+  c5 `progress/probe/verify_tq_20261201.json`（signal_match=1.0，窗口 20260201–20260529）。
+- 缺陷：D-10、D-12、D-13、D-14、D-15 已关闭（提交 `3653293`）；D-11（verify_tq 窗口越界留出集）已修复。
+- 状态：tasks."3" = done；stage 由 build 改为 research（任务 1、2、3 全部完成）。
+- 提交：`14ee7e6`（撮合/引擎/指标）、`9ca256b`（WF/MC/verify/run）、`3653293`（验收与复核记录）。
+

@@ -290,14 +290,14 @@ c3 运行说明：`--strategy-module tests.fixtures.dummy_strategy`（哑策略�
 
 - **D-10 CLOSED**：`StrategyContext.position` 把已平仓的 `PositionState`（phase=CLOSED）继续返回给策略，
   哑策略因此认为一直持仓、平仓后不再入场（真实数据 5 年仅 2 笔）。复现：`tests/test_engine.py::test_reentry_after_close`。
-  修复：只在 `OPEN_PHASES` 内返回持仓；提交 `fe21e5d`。
+  修复：只在 `OPEN_PHASES` 内返回持仓；提交 `3653293`。
 - **D-11 CLOSED**：`backtest/verify_tq.py` 首次运行取「最近 3 个月」= 2026-09-01–2026-12-01，落在留出集内，
   违反设计 §7.4 第 1 条（研究期不得查看留出集表现）。复现：首次运行的 JSON 窗口字段。
   修复：窗口以上限 `ledger.data.research_end` 截断（`_research_end()` + `end_cap`），并改为与同一具体合约
   的真实 1H 对比（快照 vs 天勤回放）；修复后窗口 20260201–20260529、`signal_match`=1.0。
 - **D-12 CLOSED**：换月旧腿只按「当前主力合约」取 K 线，旧合约那一根不在 `bars` 里，旧腿永不成交，
   持仓卡在 `ROLLING`。复现：`tests/test_engine.py::test_roll_isomorphic_with_roll_plan`（修复前无成交）。
-  修复：撮合前为所有排队意图补齐各自合约的 K 线与涨跌停价；提交 `fe21e5d`。
+  修复：撮合前为所有排队意图补齐各自合约的 K 线与涨跌停价；提交 `3653293`。
 - **D-13 CLOSED**：`contracts.json` 的 `expire_datetime` 是 Unix 秒时间戳（如 `1579071600.0`），
   `_day_of` 当作 YYYYMMDD 解析 → `ValueError: month must be in 1..12`（后台作业 wf_diag 因此失败）。
   复现：`logs/jobs/wf_diag.log` 末尾。修复：`_day_of` 支持纳秒/毫秒/秒时间戳与日期字符串（北京时间）。

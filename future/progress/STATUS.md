@@ -1,4 +1,4 @@
-stage: build
+stage: research
 
 # 进度摘要（给人看；唯一可信来源是 progress/ledger.json）
 
@@ -51,7 +51,7 @@ stage: build
 | --- | --- | --- |
 | 1 基础与数据层 | done | c1–c7 全部 pass（c4/c5/c6 于 2026-12-01 用真实快照验收，见 reviews.md） |
 | 2 风控与组合 | done | c1–c4 pass |
-| 3 回测引擎 | in_progress | 成本模型 `backtest/costs.py` + `tests/test_costs.py` 已完成；撮合、引擎、指标、Walk-Forward、蒙特卡洛、TqBacktest 交叉验证与 run.py 待做 |
+| 3 回测引擎 | done | c1–c6 全部 pass（`backtest/{engine,costs,metrics,walkforward,montecarlo,verify_tq,run}.py` + `cta/broker/{base,sim}.py`；310 passed；c3 诊断 run `runs/diag/normal-diagnostic-20261201-233705`） |
 | 5 实盘工程与本地模拟 | pending | — |
 
 ## 数据层验收摘要（任务1 c4–c6，2026-12-01）
@@ -62,6 +62,19 @@ stage: build
 - 剔除与缺口：无成交行剔除 837 行；`missing_days = 0`；局部缺口每品种 47–108 日；换月核对 301 次、2 次与 `KQ.m` 拼接日不一致（已记录）
 - 交易日与槽位抽查：10 品种 × 40 根（夜盘 20 + 日盘 20），交易日 0 错、槽位 0 错
 - 报告：`data/meta/report_20261201.json`（副本 `progress/data_manifest/report_20261201.json`）
+
+## 回测引擎验收摘要（任务3，2026-12-01）
+
+- 交付：`cta/broker/base.py`（Broker 抽象）、`cta/broker/sim.py`（1H 撮合）、`backtest/engine.py`（事件驱动引擎）、
+  `backtest/metrics.py`、`backtest/walkforward.py`、`backtest/montecarlo.py`、`backtest/verify_tq.py`、`backtest/run.py`、
+  `tests/fixtures/dummy_strategy.py`，以及 `tests/test_{sim_broker,engine,metrics,walkforward,montecarlo,run_guard}.py`。
+- 机械复核：pytest `310 passed`、`check_rules` 违规 0/警告 0、`verify_progress` V1–V18 全 PASS。
+- c3 诊断运行（哑策略，仅验证引擎）`runs/diag/normal-diagnostic-20261201-233705`：4 折、63 笔、最大回撤 14.6%、
+  `meta.trials=0`、`data_end=20260529`（≤ research_end）。
+- c4 确定性：同配置两次运行 `runs/diag/normal-diagnostic-20261201-233926` 与 `...-233955` 的
+  `metrics.json` / `trades.csv` / `equity.csv` 逐字节一致。
+- c5 交叉验证 `progress/probe/verify_tq_20261201.json`：status=executed、窗口 20260201–20260529、
+  c/m 各 519 根 1H、`signal_match=1.0`；TqSim 委托撮合对比留给任务 5（`cta/broker/tq.py`）。
 
 ## 设计变更（DC）
 
@@ -88,8 +101,10 @@ stage: build
 
 ## 下一步
 
-- 继续任务 3：`cta/broker/sim.py` 撮合 → `backtest/engine.py` → `metrics.py` → `walkforward.py` → `montecarlo.py`
-  → `verify_tq.py` → `run.py` + `tests/fixtures/dummy_strategy.py`，再做 c1–c6 验收。
+- 任务 1、2、3 已完成 → `stage = research`。下一步按 4 号指令做研究轮次（E 延后）：
+  R-A / R-B（batch 1）→ R-C（batch 2）→ R-D（batch 3）→ R-P（batch 4，冻结前需使用者填真实费率 B-FEE）
+  → R-H 留出集一次性检验（batch 5）。
+- 真实策略 A–D 仍是 4 号指令的实现工作（`cta/strategies/*.py` 目前只有接口与空实现）。
 
 ## 使用者本人要做的事
 

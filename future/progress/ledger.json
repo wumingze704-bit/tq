@@ -5,7 +5,7 @@
   "stage": "build",
   "halt_reason": "",
   "capital_cny": 30000,
-  "last_green_commit": "acb0934e1b0d4fc835ae1cd4774974c65fede16c",
+  "last_green_commit": "daca7e9b0daa3d8eab5deb6c8e20d47c28826686",
   "env": {
     "python": "C:/Users/32837/Desktop/tqsdk-python-master/tqsdk-python-master/future/.venv/Scripts/python.exe",
     "python_version": "3.11.9",
@@ -93,6 +93,7 @@
     "dd": null
   },
   "blockers": [
-    {"id": "B-SNAP", "text": "原始数据快照未就绪（00 第 7 步 deferred：会话处于天勤运维时段 18:55–19:35 未联网）；任务1 c4–c6 依赖快照", "status": "open", "owner": "ai"}
+    {"id": "B-SNAP", "text": "原始数据快照未就绪（00 第 7 步 deferred：2026-12-01 两次会话均落在天勤运维时段 18:55–19:35 未联网）；任务1 c4–c6 依赖快照", "status": "open", "owner": "ai"},
+    {"id": "B-FEE", "text": "config/costs.toml 的手续费与保证金率为 nan，回测成本与入池保证金估算按缺失处理；R-P 冻结候选前必须由使用者按期货公司实际费率填写", "status": "open", "owner": "user"}
   ]
 }

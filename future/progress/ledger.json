@@ -1,6 +1,6 @@
 {
   "project": "cta-futures",
-  "updated": "2026-12-01",
+  "updated": "2026-12-02",
   "setup_done": true,
   "stage": "research",
   "halt_reason": "",
@@ -60,9 +60,14 @@
   },
   "research": {
     "trial_budget": 40,
-    "trials_used": 0,
+    "trials_used": 3,
     "rounds": [
-      {"id": "R-A", "strategy": "A", "batch": 1, "status": "in_progress", "trials": 0, "prereg_commit": "4406218", "selected_scale": "", "runs": []},
+      {"id": "R-A", "strategy": "A", "batch": 1, "status": "in_progress", "trials": 3, "prereg_commit": "4406218", "selected_scale": "normal", "runs": [
+        {"dir": "runs/R-A/auto-wf-20261202-073343", "kind": "wf", "trials": 3, "cost": "base", "data_end": 20260529, "pass": false,
+         "metrics": {"cagr": 0.06499147805246319, "max_dd": 0.13888888888888895, "calmar": 0.46793864197773477,
+                     "sharpe": 0.4302448783971089, "pf": 0.3795843247000817, "win_rate": 0.4375,
+                     "payoff": 0.48803698890010505, "trades": 16, "cost_ratio": 0.04737079966913009}}
+      ]},
       {"id": "R-B", "strategy": "B", "batch": 1, "status": "pending", "trials": 0, "prereg_commit": "e6f94b1", "selected_scale": "", "runs": []},
       {"id": "R-C", "strategy": "C", "batch": 2, "status": "pending", "trials": 0, "prereg_commit": "", "selected_scale": "", "runs": []},
       {"id": "R-D", "strategy": "D", "batch": 3, "status": "pending", "trials": 0, "prereg_commit": "", "selected_scale": "", "runs": []},

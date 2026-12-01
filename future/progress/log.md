@@ -169,3 +169,19 @@
 - 状态：tasks."3" = done；stage 由 build 改为 research（任务 1、2、3 全部完成）。
 - 提交：`14ee7e6`（撮合/引擎/指标）、`9ca256b`（WF/MC/verify/run）、`3653293`（验收与复核记录）。
 
+## 2026-12-02（会话 2）
+
+- 开场复核：check_environment ready（3.11.9 / tqsdk 3.10.6）、pytest 310→319→326→334 全绿（随改动递增）、
+  check_rules 0/0、verify_progress V1–V18 PASS；凭据 TQ_AUTH_USER/TQ_AUTH_PASSWORD 可用、net_preflight ok。
+- 任务 4 / R-A：
+  - 实现策略 A（`cta/strategies/a_breakout.py`）+ 9 个单测；`StrategyContext.price_tick`（DC-09，提交 8ef13f2）。
+  - 预登记 R-A（提交 4406218）、信号频率测算 59 个/23.92 个月（`progress/rounds/R-A_freq.json`）。
+  - 首跑 `runs/R-A/auto-wf-20261202-071943` 暴露 D-01（WF 试验计数按折累乘，trials=12），修复（8a36296）后重跑。
+  - 正式 run `runs/R-A/auto-wf-20261202-073343`：trials=3、selected_scale=normal，样本外 PF 0.380、盈亏比 0.488、
+    胜率 43.8%、16 笔、CAGR 6.5%、最大回撤 13.9%、Calmar 0.47、Sharpe 0.43 → 主门槛三项不通过。
+  - R-A 仍为 in_progress：压力/极端成本、参数平原、固定全池对照、TqBacktest 交叉验证待补跑后定稿（下一步）。
+- 任务 4 / R-B：策略 B 实现 + 7 个单测（提交后随 R-A 一批）、预登记 R-B（提交 e6f94b1），WF 未跑。
+- 任务 4 / R-D：策略 D 实现 + 7 个单测（提交 51a6271），未预登记、未跑。
+- 新增工具：`scripts/signal_frequency.py`（预登记笔数测算）、`scripts/diag_round.py`（诊断批处理）。
+- 复核：pytest 334 passed、check_rules 0/0、verify_progress PASS；D-01 CLOSED；DC-09 记录。
+- 本会话因上下文预算停止；后台作业 `r_a_wf2` 已结束，无运行中作业。

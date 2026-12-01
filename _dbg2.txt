@@ -1,0 +1,9 @@
+﻿ema20[-3:] [1090.54002231 1090.02668686 1089.84795477] ema60[-1] 1086.3115592834554
+low/close near end [[1084.85       1085.85      ]
+ [1084.15       1085.15      ]
+ [1089.82668686 1088.15      ]]
+195 state IDLE side 0 entries 0 extreme nan swing nan signals 0
+196 state IDLE side 0 entries 0 extreme nan swing nan signals 0
+197 state IDLE side 0 entries 0 extreme nan swing nan signals 0
+198 state IDLE side 0 entries 0 extreme nan swing nan signals 0
+199 state ARMED side 1 entries 0 extreme 1089.8266868553196 swing 1099.45 signals 0

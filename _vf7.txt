@@ -1,0 +1,4 @@
+﻿
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\_vf6.txt:19:FAILURES 0
+
+

@@ -1,0 +1,15 @@
+﻿
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\_vf3.txt:1:FAIL V1 run run
+s/R-A/auto-wf-20261202-071943.metrics 缂哄皯 cagr锛況un runs/R-A/auto-wf-20261202-071943.metri
+cs 缂哄皯 max_dd锛況un runs/R-A/auto-wf-20261202-071943.metrics 缂哄皯 calmar锛況un runs/R-A/auto-w
+f-20261202-071943.metrics 缂哄皯 sharpe锛況un runs/R-A/auto-wf-20261202-071943.metrics 缂哄皯 pf锛
+況un runs/R-A/auto-wf-20261202-071943.metrics 缂哄皯 win_rate锛況un runs/R-A/auto-wf-20261202-0
+71943.metrics 缂哄皯 payoff锛況un runs/R-A/auto-wf-20261202-071943.metrics 缂哄皯 trades鈥?
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\_vf3.txt:2:FAIL V2 trials_
+used=0 rounds_sum=6 runs_sum=15 涓嶇浉绛?
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\_vf3.txt:4:FAIL V4 runs/R-
+A/auto-wf-20261202-071943 鐨?data_end=20260529 瓒呰繃 research_end=2026-05-29锛況uns/R-A/auto-w
+f-20261202-073343 鐨?data_end=20260529 瓒呰繃 research_end=2026-05-29
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\_vf3.txt:19:FAILURES 3
+
+

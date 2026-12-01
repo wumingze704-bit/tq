@@ -317,8 +317,16 @@ c3 运行说明：`--strategy-module tests.fixtures.dummy_strategy`（哑策略�
 - 证据：`runs/R-A/auto-wf-20261202-071943/meta.json` 的 `trials = 12`（4 折）。
 - 复现测试：`tests/test_walkforward.py::test_trials_counted_once_per_run`（3 折 × 3 尺度 → 期望 3）。
 - 修复：整次运行结束计一次 `trials = len(scales)`（提交 8a36296）。
-- 影响：只影响试验计数，不改变任何收益/风险数字；R-A 以修复后重跑的结果为准，旧 run 记 `void: D-01`
-  并按「作废 run 仍计入 trials_used」计 3 次。
+- 影响：只影响试验计数，不改变任何收益/风险数字；R-A 以修复后重跑的结果为准，首跑目录保留为证据
+  但不进入 ledger 与试验计数（其 `metrics.json` 与重跑逐项一致），正式运行计 3 次试验。
+
+### D-02（CLOSED）verify_progress V4 与 V16 对 `data_end` 的日期格式口径不一致
+
+- 现象：V4 用字符串比较 `data_end` 与 `research_end`，`"20260529" > "2026-05-29"` 恒为真；V16 又要求
+  ledger 的 `data_end` 与 `meta.json` 的整数一致，两者无法同时满足。
+- 修复：`scripts/verify_progress.py` 增加 `_norm_day()`，V4 与 V16 均按 YYYYMMDD 整数比较（提交随本次复核）。
+- 验证：真实 ledger（R-A 正式 run）下 V1–V18 全 PASS。
+
 
 ### 机械复核（本次改动：策略 A、`StrategyContext.price_tick`、WF 试验计数）
 

@@ -1,0 +1,108 @@
+﻿
+  scripts\verify_progress.py:614:
+  scripts\verify_progress.py:615:
+> scripts\verify_progress.py:616:def v16_meta(ck: Checker, ledger: dict, root: Path) -> N
+one:
+  scripts\verify_progress.py:617:    git_root = git_root_of(root)
+  scripts\verify_progress.py:618:    errors: list[str] = []
+  scripts\verify_progress.py:619:    for _, run in iter_runs(ledger):
+  scripts\verify_progress.py:620:        meta_path = run_dir(root, run) / "meta.json"
+  scripts\verify_progress.py:621:        if not meta_path.exists():
+  scripts\verify_progress.py:622:            continue
+  scripts\verify_progress.py:623:        meta = load_json(meta_path)
+  scripts\verify_progress.py:624:        commit = str(meta.get("git_commit") or "")
+  scripts\verify_progress.py:625:        if git_root is not None and commit:
+  scripts\verify_progress.py:626:            proc = _git(git_root, ["merge-base", "--is-a
+ncestor", commit, "HEAD"])
+  scripts\verify_progress.py:627:            if proc is None or proc.returncode != 0:
+  scripts\verify_progress.py:628:                errors.append(f"{run.get('dir')} 的 git_c
+ommit {commit[:8]} 不是 HEAD 的祖先")
+  scripts\verify_progress.py:629:        if str(meta.get("data_end")) != str(run.get("dat
+a_end")):
+  scripts\verify_progress.py:630:            errors.append(f"{run.get('dir')} meta.data_e
+nd 与 ledger 不一致")
+  scripts\verify_progress.py:631:        if meta.get("kind") != run.get("kind"):
+  scripts\verify_progress.py:632:            errors.append(f"{run.get('dir')} meta.kind 与
+ ledger 不一致")
+  scripts\verify_progress.py:633:        if int(meta.get("trials", -1)) != int(run.get("t
+rials", 0)):
+  scripts\verify_progress.py:634:            errors.append(f"{run.get('dir')} meta.trials
+ 与 ledger 不一致")
+  scripts\verify_progress.py:635:        if run.get("kind") == "wf" and run.get("cost") !
+= "base":
+  scripts\verify_progress.py:636:            errors.append(f"{run.get('dir')} 的 wf 运行 cos
+t={run.get('cost')} 不是 base")
+  scripts\verify_progress.py:637:    if errors:
+> scripts\verify_progress.py:638:        ck.fail("V16", "；".join(errors[:6]))
+  scripts\verify_progress.py:639:    else:
+> scripts\verify_progress.py:640:        ck.ok("V16", "每个 run 的 meta.json 与 ledger、HEAD 一
+致")
+  scripts\verify_progress.py:641:
+  scripts\verify_progress.py:642:
+  scripts\verify_progress.py:643:def v17_reviews(ck: Checker, ledger: dict, root: Path) -
+> None:
+  scripts\verify_progress.py:644:    path = root / "progress" / "reviews.md"
+  scripts\verify_progress.py:645:    text = path.read_text(encoding="utf-8") if path.exis
+ts() else ""
+  scripts\verify_progress.py:646:    errors = []
+  scripts\verify_progress.py:647:    for name, task in (ledger.get("tasks") or {}).items(
+):
+  scripts\verify_progress.py:648:        if task.get("status") != "done":
+  scripts\verify_progress.py:649:            continue
+  scripts\verify_progress.py:650:        if f"## 任务{name} 对照表" not in text:
+  scripts\verify_progress.py:651:            errors.append(f"reviews.md 缺少 `## 任务{name} 对
+照表`")
+  scripts\verify_progress.py:652:    if errors:
+  scripts\verify_progress.py:653:        ck.fail("V17", "；".join(errors[:6]))
+  scripts\verify_progress.py:654:    else:
+  scripts\verify_progress.py:655:        ck.ok("V17", "已完成任务在 reviews.md 中有对照表")
+  scripts\verify_progress.py:656:
+  scripts\verify_progress.py:657:
+  scripts\verify_progress.py:658:LATE_STAGES = {"research", "paper", "shadow", "live_read
+y", "live_small", "live_full",
+  scripts\verify_progress.py:659:               "halted", "closed"}
+  scripts\verify_progress.py:660:FORCE_FROZEN_STAGES = {"paper", "shadow", "live_ready", 
+"live_small", "live_full"}
+  scripts\verify_progress.py:661:SHADOW_LIKE_STAGES = {"shadow", "live_ready", "live_smal
+l", "live_full"}
+  scripts\verify_progress.py:662:
+  scripts\verify_progress.py:663:
+  scripts\verify_progress.py:664:def v18_stage_consistency(ck: Checker, ledger: dict) -> 
+None:
+  scripts\verify_progress.py:665:    stage = ledger.get("stage")
+  scripts\verify_progress.py:700:    ("V14", v14_holdout_runs),
+  scripts\verify_progress.py:701:    ("V15", v15_frozen),
+> scripts\verify_progress.py:702:    ("V16", v16_meta),
+  scripts\verify_progress.py:703:    ("V17", v17_reviews),
+  scripts\verify_progress.py:704:    ("V18", v18_stage_consistency),
+  scripts\verify_progress.py:705:]
+  scripts\verify_progress.py:706:
+  scripts\verify_progress.py:707:
+  scripts\verify_progress.py:708:def main(argv: list[str] | None = None) -> int:
+  scripts\verify_progress.py:709:    parser = argparse.ArgumentParser(description="研发进度自检
+ V1~V18")
+  scripts\verify_progress.py:710:    parser.add_argument("--root", default=str(DEFAULT_RO
+OT), help="工程根目录（默认 future/）")
+  scripts\verify_progress.py:711:    parser.add_argument("--quiet", action="store_true", 
+help="只打印 FAIL")
+  scripts\verify_progress.py:712:    args = parser.parse_args(argv)
+  scripts\verify_progress.py:713:    root = Path(args.root).resolve()
+  scripts\verify_progress.py:714:    ck = Checker(verbose=not args.quiet)
+  scripts\verify_progress.py:715:    ledger_path = root / LEDGER_REL
+  scripts\verify_progress.py:716:    try:
+  scripts\verify_progress.py:717:        ledger = load_json(ledger_path)
+  scripts\verify_progress.py:718:    except Exception as exc:  # noqa: BLE001 - 解析失败即 V1 
+失败
+  scripts\verify_progress.py:719:        ck.fail("V1", f"无法解析 {LEDGER_REL.as_posix()}：{ty
+pe(exc).__name__}")
+  scripts\verify_progress.py:720:        print(f"FAILURES {ck.failures}")
+  scripts\verify_progress.py:721:        return 1
+  scripts\verify_progress.py:722:    for code, func in CHECKS:
+  scripts\verify_progress.py:723:        try:
+  scripts\verify_progress.py:724:            if len(inspect.signature(func).parameters) >
+= 3:
+  scripts\verify_progress.py:725:                func(ck, ledger, root)
+  scripts\verify_progress.py:726:            else:
+  scripts\verify_progress.py:727:                func(ck, ledger)
+
+

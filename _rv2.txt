@@ -1,0 +1,8 @@
+﻿PASS V13 capital_cny 鏈 future: 鎻愪氦淇敼
+PASS V14 鐣欏嚭闆嗚繍琛屾鏁颁笌浣跨敤鏍囪涓€鑷?
+PASS V15 鍊欓€夋湭鍐荤粨锛屾棤闇€鏍稿鍐荤粨娓呭崟
+PASS V16 姣忎釜 run 鐨?meta.json 涓?ledger銆丠EAD 涓€鑷?
+PASS V17 宸插畬鎴愪换鍔″湪 reviews.md 涓湁瀵圭収琛?
+PASS V18 闃舵涓庝换鍔°€佸€欓€夈€佹ā鎷熺洏鐘舵€佷竴鑷?
+FAILURES 0
+敶楲祦〽਍

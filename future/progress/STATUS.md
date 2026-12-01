@@ -110,3 +110,20 @@ stage: research
 
 1. 开户后把 `config/costs.toml` 的占位费率替换为期货公司实际费率（当前为 2026-12-01 行情实测占位，见 DC-07），R-P 冻结前必须完成。
 2. 快照完成后把 `future/data/raw/` 另行备份（免费接口只能取最近 8000 根，过期数据无法重新获取）。
+
+## 研究进展（2026-12-02，会话 2）
+
+| 轮次 | 状态 | 预登记 | 试验 | 结论 |
+| --- | --- | --- | --- | --- |
+| R-A 策略 A | in_progress（诊断待补） | 4406218 | 6 | 主门槛三项不通过（PF 0.380、盈亏比 0.488、16 笔），将判 failed |
+| R-B 策略 B | pending（已实现、已预登记） | e6f94b1 | 0 | WF 未跑 |
+| R-C 策略 C | pending（未实现） | — | 0 | — |
+| R-D 策略 D | pending（已实现、未预登记） | — | 0 | — |
+| R-P 组合 | pending | — | 0 | — |
+| R-H 留出集 | pending | — | 0 | — |
+
+- R-A 正式运行：`runs/R-A/auto-wf-20261202-073343`（trials=3、selected_scale=normal、
+  逐折 conservative/conservative/aggressive/normal、data_end=20260529）。
+- D-01（CLOSED）：WF 试验计数按折累乘 → 改为整次运行计 `len(scales)`（提交 8a36296）。
+- DC-09：`StrategyContext` 增加 `price_tick(product)`（止损取整），回测由引擎实现。
+- 下一步：补跑 R-A 诊断（压力/极端成本、参数平原、固定全池对照、TqBacktest 交叉验证）并定稿，然后 R-B。

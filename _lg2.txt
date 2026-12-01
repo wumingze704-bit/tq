@@ -1,0 +1,41 @@
+﻿
+Name         Length LastWriteTime     
+----         ------ -------------     
+r_a_wf.log        0 2026/12/2 7:19:42 
+snapshot.log   2603 2026/12/1 21:06:14
+wf_diag.log    2285 2026/12/1 23:27:50
+wf_diag2.log    202 2026/12/1 23:35:05
+wf_diag3.log    202 2026/12/1 23:39:02
+
+
+
+
+ProcessId       : 4000
+ParentProcessId : 8820
+WorkingSetSize  : 3579904
+CommandLine     : C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\.
+                  venv\Scripts\python.exe C:\Users\32837\Desktop\tqsdk-python-master\tqsd
+                  k-python-master\future\scripts\job.py _run --name r_a_wf
+
+ProcessId       : 20172
+ParentProcessId : 4000
+WorkingSetSize  : 13033472
+CommandLine     : "C:\Users\32837\AppData\Local\Programs\Python\Python311\python.exe" C:\
+                  Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\scri
+                  pts\job.py _run --name r_a_wf
+
+ProcessId       : 27452
+ParentProcessId : 20172
+WorkingSetSize  : 3571712
+CommandLine     : .\.venv\Scripts\python.exe -m backtest.run --round R-A --strategies A -
+                  -scale auto --mode wf --cost base
+
+ProcessId       : 39428
+ParentProcessId : 27452
+WorkingSetSize  : 105869312
+CommandLine     : "C:\Users\32837\AppData\Local\Programs\Python\Python311\python.exe" -m 
+                  backtest.run --round R-A --strategies A --scale auto --mode wf --cost b
+                  ase
+
+
+

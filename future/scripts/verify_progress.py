@@ -204,6 +204,12 @@ def v3_metrics(ck: Checker, ledger: dict, root: Path) -> None:
         ck.ok("V3", "每个 run 的 metrics.json 与 ledger 一致")
 
 
+def _norm_day(value: object) -> int:
+    """日期归一化：`20260529` / `"2026-05-29"` 视为同一天（V4 与 V16 的口径对齐）。"""
+    text = str(value or "").replace("-", "").replace("/", "")[:8]
+    return int(text) if text.isdigit() else 0
+
+
 def v4_holdout(ck: Checker, ledger: dict) -> None:
     data = ledger.get("data") or {}
     used = bool((data.get("holdout") or {}).get("used", False))
@@ -211,11 +217,11 @@ def v4_holdout(ck: Checker, ledger: dict) -> None:
     errors: list[str] = []
     if used and round_h.get("status") == "pending":
         errors.append("holdout.used=true 但 R-H 仍为 pending")
-    research_end = str(data.get("research_end") or "")
+    research_end = _norm_day(data.get("research_end"))
     for round_, run in iter_runs(ledger):
         if round_.get("id") == "R-H":
             continue
-        data_end = str(run.get("data_end") or "")
+        data_end = _norm_day(run.get("data_end"))
         if research_end and data_end and data_end > research_end:
             errors.append(f"{run.get('dir')} 的 data_end={data_end} 超过 research_end={research_end}")
     if errors:
@@ -626,7 +632,7 @@ def v16_meta(ck: Checker, ledger: dict, root: Path) -> None:
             proc = _git(git_root, ["merge-base", "--is-ancestor", commit, "HEAD"])
             if proc is None or proc.returncode != 0:
                 errors.append(f"{run.get('dir')} 的 git_commit {commit[:8]} 不是 HEAD 的祖先")
-        if str(meta.get("data_end")) != str(run.get("data_end")):
+        if str(meta.get("data_end")) != str(run.get("data_end")) and _norm_day(meta.get("data_end")) != _norm_day(run.get("data_end")):
             errors.append(f"{run.get('dir')} meta.data_end 与 ledger 不一致")
         if meta.get("kind") != run.get("kind"):
             errors.append(f"{run.get('dir')} meta.kind 与 ledger 不一致")

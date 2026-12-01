@@ -1,0 +1,93 @@
+"""回测命令行防护：kind/trials 映射、留出集保护与「样本内选择只用样本内数据」（设计 §7.4）。"""
+
+from __future__ import annotations
+
+import pytest
+
+from backtest.engine import BacktestResult
+from backtest.run import (
+    KIND_DIAGNOSTIC,
+    KIND_HOLDOUT,
+    KIND_WF,
+    classify_kind,
+    resolve_data_end,
+    resolve_trials,
+)
+from backtest.walkforward import Fold, execute_walkforward
+
+LEDGER = {
+    "data": {
+        "snapshot_dir": "data/raw/20261201",
+        "research_end": 20260529,
+        "holdout": {"start": 20260601, "end": 20261201, "used": False},
+    },
+    "research": {"rounds": [{"id": "R-H", "status": "pending", "prereg_commit": ""}]},
+}
+
+
+def test_kind_and_trials_mapping() -> None:
+    """kind 与 `meta.trials` 映射（任务 3 二.8）。"""
+    assert classify_kind(mode="wf", cost="base", round_id="R-A") == (KIND_WF, 1)
+    assert classify_kind(mode="wf", cost="stress", round_id="R-A") == (KIND_DIAGNOSTIC, 0)
+    assert classify_kind(mode="wf", cost="base", round_id="diag") == (KIND_DIAGNOSTIC, 0)
+    assert classify_kind(
+        mode="wf", cost="base", round_id="R-A", fold_scales_from="runs/x"
+    ) == (KIND_DIAGNOSTIC, 0)
+    assert classify_kind(mode="wf", cost="base", round_id="R-A", perturb="N=+0.2") == (KIND_DIAGNOSTIC, 0)
+    assert classify_kind(mode="wf", cost="base", round_id="R-A", no_universe=True) == (KIND_DIAGNOSTIC, 0)
+    assert classify_kind(mode="holdout", cost="base", round_id="R-H") == (KIND_HOLDOUT, 1)
+    assert resolve_trials(KIND_WF, "auto") == 3
+    assert resolve_trials(KIND_WF, "normal") == 1
+    assert resolve_trials(KIND_DIAGNOSTIC, "auto") == 0
+    assert resolve_trials(KIND_HOLDOUT, "selected") == 1
+
+
+def test_holdout_guards() -> None:
+    """不带 `--final`、未预登记或缺 `--frozen` 时不得读取留出集。"""
+    assert resolve_data_end(LEDGER, mode="wf", final=False, frozen=None) == (20260529, "research")
+    with pytest.raises(ValueError):
+        resolve_data_end(LEDGER, mode="holdout", final=False, frozen="frozen/X")
+    with pytest.raises(ValueError):
+        resolve_data_end(LEDGER, mode="holdout", final=True, frozen=None)
+    with pytest.raises(ValueError):
+        resolve_data_end(LEDGER, mode="holdout", final=True, frozen="frozen/X")
+    with pytest.raises(ValueError):
+        resolve_data_end(LEDGER, mode="wf", final=True, frozen=None)
+    ready = {
+        "data": {
+            "research_end": 20260529,
+            "holdout": {"start": 20260601, "end": 20261201, "used": True},
+        },
+        "research": {"rounds": [{"id": "R-H", "status": "in_progress", "prereg_commit": "abc1234"}]},
+    }
+    assert resolve_data_end(ready, mode="holdout", final=True, frozen="frozen/1") == (20261201, "holdout")
+    default = resolve_data_end(ready, mode="wf", final=False, frozen=None)
+    assert default == (20260529, "research")  # 不带 --final 时绝不读留出集
+
+
+def test_walkforward_never_reads_beyond_fold_bounds(monkeypatch) -> None:
+    """每折只读该折样本外结束日及之前的数据，样本内选择只用样本内区间（设计 §7.4 第 2 条）。"""
+    calls: list[dict] = []
+
+    def fake_run(cfg, store, strategies, *, cost, data_end, data_start=None, no_universe=False, **kwargs):
+        del cfg, store, strategies, cost, no_universe, kwargs
+        calls.append({"start": data_start, "end": data_end})
+        return BacktestResult(
+            trades=[],
+            equity_daily=[{"trading_day": int(data_end), "nav": 1.0, "equity": 30000.0}],
+            stats={},
+        )
+
+    monkeypatch.setattr("backtest.engine.run_backtest", fake_run)
+    folds = [
+        Fold(0, 20200102, 20211231, 20220104, 20220629),
+        Fold(1, 20200701, 20220630, 20220701, 20221230),
+    ]
+    execute_walkforward(None, None, lambda scale: [], cost=None, folds=folds, out_dir=None)
+    # 每折：3 个样本内运行（三档尺度）+ 1 个样本外运行
+    assert len(calls) == len(folds) * 4
+    for fold in folds:
+        inside = [call for call in calls if (call["start"], call["end"]) == (fold.is_start, fold.is_end)]
+        outside = [call for call in calls if (call["start"], call["end"]) == (fold.oos_start, fold.oos_end)]
+        assert len(inside) == 3 and len(outside) == 1
+        assert fold.oos_end <= 20221230

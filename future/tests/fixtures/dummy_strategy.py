@@ -77,3 +77,8 @@ class DummyStrategy(Strategy):
             reason=reason,
         )
 
+
+#: 命令行约定：`--strategy-module tests.fixtures.dummy_strategy` 需要模块导出 `Strategy`。
+Strategy = DummyStrategy
+
+

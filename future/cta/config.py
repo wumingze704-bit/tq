@@ -1168,6 +1168,11 @@ def load_research(config_dir: str | Path) -> Config:
     return _build(read_config_dir(base), source=str(base))
 
 
+def build_from_raw(raw: Mapping[str, Any], *, source: str = "") -> Config:
+    """由已读入的四份 TOML 组装配置（供研究期参数扰动与诊断运行使用，仍执行全部校验）。"""
+    return _build(dict(raw), source=source)
+
+
 def load_runtime(frozen_dir: str | Path, overlay_dir: str | Path | None = None) -> Config:
     """运行时配置：冻结目录（校验 SHA256SUMS）+ config/overlay_*.toml 收紧叠加（设计 §1.6）。"""
     frozen = Path(frozen_dir)

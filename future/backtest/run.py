@@ -1,4 +1,385 @@
-"""回测命令行入口：写 runs/<轮次>/<尺度>-<kind>-<时间戳>/ 与 meta.json，并做留出集保护。
+"""回测命令行入口（设计 §7.4 第 8 条、§7.5；规则页 K11）。
 
-设计 §7.4 第 8 条试验记录、§7.5 验收门槛。
+`python -m backtest.run --round <轮次|diag> --strategies A[,B] --scale <auto|conservative|normal|aggressive|selected>
+ --mode wf|single|holdout --cost base|stress|extreme [--fold-scales-from <run 目录>] [--perturb 参数=±0.2]
+ [--frozen frozen/<编号>] [--final] [--no-universe] [--strategy-module tests.fixtures.dummy_strategy] [--seed N]`
+
+产物写入 `runs/<轮次>/<尺度>-<kind>-<时间戳>/`：`config_snapshot/`、`metrics.json`、`trades.csv`、`equity.csv`、
+`meta.json`。留出集保护：不带 `--final` 或 R-H 未预登记时绝不读取留出集。
 """
+
+from __future__ import annotations
+
+import argparse
+import copy
+import importlib
+import json
+import math
+import shutil
+import sys
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+from typing import Mapping, Sequence
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:  # 允许 `python -m backtest.run` 与直接运行
+    sys.path.insert(0, str(ROOT))
+
+from backtest.costs import CostModel  # noqa: E402
+from backtest.engine import run_backtest  # noqa: E402
+from backtest.metrics import build_metrics  # noqa: E402
+from backtest.montecarlo import evaluate as monte_carlo  # noqa: E402
+from backtest.montecarlo import r_series  # noqa: E402
+from backtest.walkforward import (  # noqa: E402
+    SCALES,
+    execute_walkforward,
+    make_folds,
+    perturb_direction,
+    perturb_value,
+)
+from cta.config import build_from_raw, load_research, load_runtime, read_config_dir  # noqa: E402
+from cta.data.store import KlineStore  # noqa: E402
+from cta.strategies.base import Strategy  # noqa: E402
+
+#: `runs/<轮次>/<尺度>-<kind>-<时间戳>/` 中的 kind（设计 §7.4 第 8 条、§7.5）。
+KIND_WF = "wf"
+KIND_HOLDOUT = "holdout"
+KIND_DIAGNOSTIC = "diagnostic"
+
+#: 策略名 → 模块（真实策略在任务 4 实现；测试用 `--strategy-module`）。
+STRATEGY_MODULES: Mapping[str, str] = {
+    "A": "cta.strategies.a_breakout",
+    "B": "cta.strategies.b_pullback",
+    "C": "cta.strategies.c_squeeze",
+    "D": "cta.strategies.d_meanrev",
+}
+
+
+def classify_kind(
+    *,
+    mode: str,
+    cost: str,
+    round_id: str,
+    fold_scales_from: str | None = None,
+    perturb: str | None = None,
+    no_universe: bool = False,
+) -> tuple[str, int]:
+    """kind 与 `meta.trials` 映射（设计 §7.4 第 8 条、任务 3 二.8）。"""
+    if mode == "holdout":
+        return KIND_HOLDOUT, 1
+    plain_wf = (
+        mode == "wf"
+        and cost == "base"
+        and round_id != "diag"
+        and not fold_scales_from
+        and not perturb
+        and not no_universe
+    )
+    if plain_wf:
+        return KIND_WF, 1
+    return KIND_DIAGNOSTIC, 0
+
+
+def resolve_trials(kind: str, scale: str) -> int:
+    """`--scale auto` 比较三档尺度，计 3 次试验；固定尺度计 1 次；诊断不计（设计 §7.4 第 2 条）。"""
+    if kind == KIND_HOLDOUT:
+        return 1
+    if kind == KIND_WF:
+        return 3 if scale == "auto" else 1
+    return 0
+
+
+def read_ledger(path: Path) -> dict:
+    if not path.is_file():
+        return {}
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError:
+        return {}
+
+
+def _round_entry(ledger: Mapping[str, object], round_id: str) -> dict:
+    research = ledger.get("research") or {}
+    for item in research.get("rounds", []) or []:  # type: ignore[union-attr]
+        if str(item.get("id")) == str(round_id):
+            return dict(item)
+    return {}
+
+
+def resolve_data_end(
+    ledger: Mapping[str, object], *, mode: str, final: bool, frozen: str | None
+) -> tuple[int, str]:
+    """决定 `data_end`：研究用 `research_end`；留出集需 `--final` + 预登记 + `holdout.used`。"""
+    data = ledger.get("data") or {}
+    holdout = data.get("holdout") or {}  # type: ignore[union-attr]
+    research_end = int(data.get("research_end") or 0)  # type: ignore[union-attr]
+    holdout_end = int(holdout.get("end") or 0)  # type: ignore[union-attr]
+    prereg = str(_round_entry(ledger, "R-H").get("prereg_commit") or "")
+    if mode == "holdout":
+        if not final:
+            raise ValueError("--mode holdout 必须同时带 --final")
+        if not frozen:
+            raise ValueError("--mode holdout 必须带 --frozen")
+        if not prereg:
+            raise ValueError("R-H 未预登记（prereg_commit 为空），不得读取留出集")
+        if not bool(holdout.get("used")):  # type: ignore[union-attr]
+            raise ValueError("ledger 的 holdout.used 不为 true，不得读取留出集")
+        return holdout_end, "holdout"
+    if final:
+        if not prereg:
+            raise ValueError("--final 在 R-H 未预登记时不得读取留出集")
+        return holdout_end, "holdout"
+    if research_end <= 0:
+        raise ValueError("ledger 缺少 data.research_end")
+    return research_end, "research"
+
+
+@dataclass(frozen=True)
+class RunPaths:
+    """一次运行的产物目录。"""
+
+    root: Path
+    fold_scales_from: str | None = None
+
+
+def build_strategies(
+    cfg, names: Sequence[str], scale: str, module_path: str | None = None
+) -> list[Strategy]:
+    """按策略名实例化策略；`--strategy-module` 时全部使用该模块导出的 `Strategy`。"""
+    module = importlib.import_module(module_path) if module_path else None
+    out: list[Strategy] = []
+    for name in names:
+        if module is not None:
+            cls = getattr(module, "Strategy", None)
+        else:
+            cls = getattr(importlib.import_module(STRATEGY_MODULES[name]), "Strategy", None)
+        if cls is None:
+            raise ValueError(f"策略 {name} 的模块未导出 Strategy（真实策略在任务 4 交付）")
+        out.append(cls(cfg, scale))
+    return out
+
+
+def perturb_config(
+    raw: Mapping[str, object], *, strategy: str, scale: str, param: str, delta: float
+) -> dict:
+    """按 `--perturb <参数>=<±0.2>` 生成扰动后的配置（设计 §7.4 第 3 条，只允许 ±20%）。"""
+    body = copy.deepcopy(dict(raw))
+    block = body["strategies"][strategy]["params"][scale]  # type: ignore[index]
+    if param not in block:
+        raise ValueError(f"策略 {strategy}/{scale} 没有可扰动参数 {param!r}")
+    value = block[param]
+    is_int = isinstance(value, int) and not isinstance(value, bool)
+    block[param] = perturb_value(value, perturb_direction(delta), is_int=is_int)
+    return body
+
+
+def load_fold_scales(run_dir: Path) -> dict[int, str]:
+    """从 wf 运行的 `meta.json` 读取逐折尺度（`--fold-scales-from` 与 `--scale selected`）。"""
+    meta_path = Path(run_dir) / "meta.json"
+    if not meta_path.is_file():
+        raise ValueError(f"缺少 {meta_path}")
+    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    return {int(key): str(value) for key, value in (meta.get("fold_scales") or {}).items()}
+
+
+def latest_wf_run(round_id: str) -> Path | None:
+    """该轮次最近一次 wf 运行目录（用于 `--scale selected`）。"""
+    base = ROOT / "runs" / str(round_id)
+    if not base.is_dir():
+        return None
+    runs = sorted(path for path in base.iterdir() if path.is_dir() and "-wf-" in path.name)
+    return runs[-1] if runs else None
+
+
+def _git_commit() -> str:
+    import subprocess
+
+    try:
+        out = subprocess.run(
+            ["git", "-C", str(ROOT), "rev-parse", "HEAD"],
+            capture_output=True, text=True, timeout=15, check=False,
+        )
+        return out.stdout.strip() or ""
+    except Exception:  # noqa: BLE001 - 取不到 commit 不影响回测
+        return ""
+
+
+def _write_run(
+    run_dir: Path,
+    *,
+    metrics: dict,
+    trades: Sequence[Mapping[str, object]],
+    equity: Sequence[Mapping[str, object]],
+    meta: Mapping[str, object],
+    config_dir: Path,
+) -> None:
+    """写 `config_snapshot/`、`metrics.json`、`trades.csv`、`equity.csv`、`meta.json`。"""
+    import pandas as pd
+
+    run_dir.mkdir(parents=True, exist_ok=True)
+    snapshot = run_dir / "config_snapshot"
+    snapshot.mkdir(exist_ok=True)
+    for name in ("settings.toml", "universe.toml", "strategies.toml", "costs.toml"):
+        source = Path(config_dir) / name
+        if source.is_file():
+            shutil.copy2(source, snapshot / name)
+    (run_dir / "metrics.json").write_text(
+        json.dumps(metrics, ensure_ascii=False, indent=2, default=float), encoding="utf-8"
+    )
+    pd.DataFrame(list(trades)).to_csv(run_dir / "trades.csv", index=False, encoding="utf-8")
+    pd.DataFrame(list(equity)).to_csv(run_dir / "equity.csv", index=False, encoding="utf-8")
+    (run_dir / "meta.json").write_text(
+        json.dumps(dict(meta), ensure_ascii=False, indent=2, default=float), encoding="utf-8"
+    )
+
+
+def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="本地事件驱动 1H 回测（设计 §7.1–§7.5）")
+    parser.add_argument("--round", default="diag", help="轮次 ID 或 diag")
+    parser.add_argument("--strategies", default="A", help="逗号分隔的策略名，如 A,B")
+    parser.add_argument("--scale", default="auto", choices=(*SCALES, "auto", "selected"))
+    parser.add_argument("--mode", default="wf", choices=("wf", "single", "holdout"))
+    parser.add_argument("--cost", default="base", choices=("base", "stress", "extreme"))
+    parser.add_argument("--fold-scales-from", default=None, dest="fold_scales_from")
+    parser.add_argument("--perturb", default=None, help="<参数>=<+0.2|-0.2>")
+    parser.add_argument("--frozen", default=None)
+    parser.add_argument("--final", action="store_true")
+    parser.add_argument("--no-universe", action="store_true", dest="no_universe")
+    parser.add_argument("--strategy-module", default=None, dest="strategy_module")
+    parser.add_argument("--seed", type=int, default=0)
+    return parser.parse_args(argv)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    """执行一次回测并写入 `runs/`（命令行入口）。"""
+    args = parse_args(argv)
+    ledger = read_ledger(ROOT / "progress" / "ledger.json")
+    try:
+        data_end, scope = resolve_data_end(
+            ledger, mode=args.mode, final=bool(args.final), frozen=args.frozen
+        )
+    except ValueError as exc:
+        print(f"backtest.run: {exc}")
+        return 2
+    frozen_dir = (ROOT / args.frozen) if args.frozen else None
+    config_dir = (frozen_dir / "config") if frozen_dir is not None else (ROOT / "config")
+    raw = read_config_dir(config_dir)
+    cfg = (
+        load_runtime(frozen_dir, ROOT / "config")
+        if frozen_dir is not None
+        else build_from_raw(raw, source=str(config_dir))
+    )
+    names = [item.strip() for item in str(args.strategies).split(",") if item.strip()]
+    if args.perturb:
+        param, _, delta = str(args.perturb).partition("=")
+        scale = args.scale if args.scale in SCALES else (cfg.strategies.strategies[names[0]].scale or "normal")
+        raw = perturb_config(raw, strategy=names[0], scale=scale, param=param, delta=delta or "+")
+        cfg = build_from_raw(raw, source=str(config_dir))
+    kind, _ = classify_kind(
+        mode=args.mode,
+        cost=args.cost,
+        round_id=args.round,
+        fold_scales_from=args.fold_scales_from,
+        perturb=args.perturb,
+        no_universe=bool(args.no_universe),
+    )
+    trials = resolve_trials(kind, args.scale)
+    cost = CostModel(cfg.costs, args.cost)
+    store = KlineStore(ROOT / "data")
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    run_dir = ROOT / "runs" / str(args.round) / f"{args.scale}-{kind}-{stamp}"
+    fixed_scales: dict[int, str] | None = None
+    if args.fold_scales_from:
+        fixed_scales = load_fold_scales(Path(args.fold_scales_from))
+    selected = ""
+    fold_scales: dict[int, str] = {}
+    if args.mode == "wf":
+        from cta.clock import TradingCalendar
+
+        days = [day for day in TradingCalendar.load(store.calendar_path).days if day <= int(data_end)]
+        folds = make_folds(days)
+        if not folds:
+            print("backtest.run: 数据不足，无法切分 Walk-Forward 折")
+            return 3
+        chosen = SCALES if args.scale == "auto" else (
+            tuple(sorted(set(fixed_scales.values()))) if fixed_scales else (args.scale,)
+        )
+        outcome = execute_walkforward(
+            cfg,
+            store,
+            lambda scale: build_strategies(cfg, names, scale, args.strategy_module),
+            cost=cost,
+            folds=folds,
+            scales=tuple(chosen),
+            out_dir=run_dir,
+            no_universe=bool(args.no_universe),
+            fixed_scales=fixed_scales,
+        )
+        trades, equity, stats = outcome["trades"], outcome["equity_daily"], outcome["stats"]
+        metrics = outcome["metrics"]
+        selected = str(outcome["selected_scale"])
+        fold_scales = {int(item["index"]): str(item["selected_scale"]) for item in outcome["folds"]}
+        if kind == KIND_WF:
+            trials = int(outcome["trials"])
+    else:
+        from backtest.engine import BacktestEngine
+
+        scale = args.scale if args.scale in SCALES else (cfg.strategies.strategies[names[0]].scale or "normal")
+        strategies = build_strategies(cfg, names, scale, args.strategy_module)
+        engine = BacktestEngine(
+            cfg, store, strategies, cost=cost, data_end=int(data_end), no_universe=bool(args.no_universe)
+        )
+        result = engine.run()
+        trades, equity, stats = result.trades, result.equity_daily, result.stats
+        metrics = build_metrics(trades, equity, cfg=cfg, stats=stats)
+        selected = str(scale)
+    r_values = r_series(trades, equity)
+    mc = (
+        monte_carlo(r_values, seed=int(args.seed))
+        if len(r_values) >= 5
+        else {"trades": len(r_values), "skipped": True}
+    )
+    metrics.setdefault("meta", {}).update({"kind": kind, "trials": int(trials)})
+    products = sorted(
+        {product for strategy in build_strategies(cfg, names, "normal", args.strategy_module)
+         for product in getattr(strategy, "PRODUCTS", ())}
+    )
+    meta = {
+        "git_commit": _git_commit(),
+        "data_snapshot": (ledger.get("data") or {}).get("snapshot_dir", ""),
+        "data_end": int(data_end),
+        "data_scope": scope,
+        "cost": args.cost,
+        "seed": int(args.seed),
+        "command": " ".join(sys.argv),
+        "fee_source": cost.fee_source,
+        "margin_source": cost.margin_source,
+        "kind": kind,
+        "trials": int(trials),
+        "mode": args.mode,
+        "scale": args.scale,
+        "selected_scale": selected,
+        "fold_scales": {str(key): value for key, value in fold_scales.items()},
+        "products": products,
+        "no_universe": bool(args.no_universe),
+        "holdout": scope == "holdout",
+        "monte_carlo": mc,
+    }
+    _write_run(run_dir, metrics=metrics, trades=trades, equity=equity, meta=meta, config_dir=config_dir)
+    print(
+        json.dumps(
+            {"run_dir": str(run_dir), "kind": kind, "trials": trials, "selected_scale": selected},
+            ensure_ascii=False,
+        )
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
+
+
+
+

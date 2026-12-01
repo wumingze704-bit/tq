@@ -279,8 +279,10 @@ def check_account_usage(rep: Report, rel: str, text: str) -> None:
         for token in ACCOUNT_TOKENS:
             if token in line and rel not in ALLOW_ACCOUNT_FILES:
                 rep.add("R12", rel, number, f"{token.rstrip('(')} 只允许出现在撮合端适配模块")
+        # TqScenario 的试算下单不是真实委托（设计 §3.1 保证金试算），不计入 R12。
+        order_text = line.replace("scenario_insert_order(", "")
         for token in ORDER_TOKENS:
-            if token in line and rel not in ALLOW_ORDER_FILES:
+            if token in order_text and rel not in ALLOW_ORDER_FILES:
                 rep.add("R12", rel, number, f"{token.rstrip('(')} 只允许出现在 cta/broker/tq.py")
 
 

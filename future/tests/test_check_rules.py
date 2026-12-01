@@ -73,3 +73,13 @@ def test_probe_exemptions_pass(tmp_path):
           "        api.wait_update(deadline=1)\n")
     proc = run_check(tmp_path)
     assert proc.returncode == 0, proc.stdout
+
+
+def test_scenario_insert_order_is_not_r12(tmp_path):
+    """TqScenario 试算下单不是真实委托（设计 §3.1），不得触发 R12。"""
+    write(tmp_path, "scripts/probe_tqsdk.py",
+          "def f(trial, symbol):\n"
+          "    return trial.scenario_insert_order(symbol, 'BUY', 'OPEN', 1, 100.0)\n")
+    proc = run_check(tmp_path)
+    assert proc.returncode == 0, proc.stdout
+    assert "FAIL R12" not in proc.stdout

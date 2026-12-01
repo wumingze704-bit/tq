@@ -1,0 +1,75 @@
+你是本仓库策略工程 future/ 的执行者。本指令负责影子盘（设计 §7.6 P3）：用快期模拟账户（TqKq）24 小时运行冻结候选，
+完成部署、服务器侧故障演练、连通性验收与前向表现验收。
+先完整读规则页 future/plan/T-TqSdk口径与通用规则.txt。全程不提问。
+只允许执行器对 TqKq 模拟账户自动下单；你本人不得手工下单、撤单或平仓（紧急情况只用 ctl.py pause / flatten）。
+前置：ledger.stage = shadow；tasks."5".status = done；ledger.paper.status = passed；candidate.status = frozen。
+
+====================================================================
+一、必读
+====================================================================
+- 设计：04-live-ops.md §6.3–§6.6；05-backtest-rollout.md §7.6、§7.7、§7.9。
+- 技能包：SKILL.md、account-type-matrix.md（TqKq）、accounts-and-trading.md、error-faq.md。
+
+====================================================================
+二、运行目标（由使用者决定）
+====================================================================
+读取 future/progress/approvals/SHADOW_TARGET.json（使用者本人创建；你不得创建或修改）：
+  {"target": "server", "ssh_host": "<~/.ssh/config 中的主机别名>", "remote_dir": "/opt/cta", "env_ready": true}
+或 {"target": "local", "local_24h_confirmed": true}
+- 文件不存在或字段不全 → 停止，报告使用者需要创建该文件（附上述两种格式），并说明推荐东京服务器 + Docker（设计 §6.6）。
+- 所有 ssh/scp 命令一律带 `-o BatchMode=yes -o ConnectTimeout=15`，并经 guard_run（120 秒；docker compose build 1800 秒）。
+  ssh 首次连接失败（密钥未配置、主机不可达）→ 记 blocker B-SSH（owner=user），停止。
+- 服务器上的 .env 由使用者创建；你只检查变量名是否存在且非空：
+  `ssh -o BatchMode=yes -o ConnectTimeout=15 <host> "cd <dir> && for n in TQ_AUTH_USER TQ_AUTH_PASSWORD; do grep -q \"^$n=..*\" .env && echo $n:ok || echo $n:missing; done"`，
+  不得输出、复制或读取变量值。
+
+====================================================================
+三、部署（首次，或冻结候选变化后）
+====================================================================
+target=server：
+1. 用 scp 上传：cta/、backtest/、scripts/、config/（含 overlay_*.toml 与 costs_actual.toml，若存在）、frozen/<编号>/、requirements.txt、Dockerfile、docker-compose.yml、
+   data/kline、data/rolls、data/contracts.json、data/calendar.csv、data/adjusted（不上传 .venv、.env、data/raw、state、logs、progress、plan）。
+2. `ssh ... <host> "cd <dir> && docker compose build"`（后台作业，1800 秒），完成后
+   `ssh ... <host> "cd <dir> && MODE=shadow FROZEN=frozen/<编号> docker compose up -d"`；检查 `docker compose ps` 与健康状态。
+3. 服务器侧补做本地无法执行的演练（设计 §7.7，含标注"持久柜台"的项）：`docker kill` 后自动恢复、删除 state.json → ORPHAN、POSITION_MISMATCH 对账、
+   健康检查不健康时的重启、主机 cron 巡检、外部心跳、Webhook 主备通道。结果写入 ledger.paper.drills 中原为 not_applicable 的项（注明在 shadow 中完成）。
+4. 部署信息写入 ledger.shadow：target、start（首个完整交易日）、镜像构建时间、提交哈希。ledger.shadow.status = running。
+target=local：
+1. 与 5-实盘工程与本地模拟 第三节相同的方式后台启动
+   `<PY> scripts/supervise.py -- <PY> -m cta.app --mode shadow --frozen frozen/<candidate.id>`，PID 写入 state/supervise.pid 与 state/app.pid。
+2. 本机执行设计 §7.7 中标注"持久柜台"的项（TqKq 持仓在服务器端保留）；容器相关演练保持 not_applicable，并在报告中说明。
+3. 记录"本地运行，连通性指标以本机为准"。ledger.shadow.status = running。
+
+====================================================================
+四、每次会话的日常检查（建议每个交易日收盘后一次）
+====================================================================
+1. 在线：容器/进程状态、心跳文件时间（> 90 秒视为不健康）、最近 24 小时重启次数。
+2. 取回运行记录：用 `scripts/export_journal.py` 导出 journal 一致性快照与当日日报（server 在服务器上执行后 scp 回来），
+   存到本地 future/runs/shadow/<YYYYMMDD>/（不含凭据与账号）。
+3. 计算并写入 ledger.shadow：交易日数、成交笔数、净值与回撤、风控状态、
+   signal_match（设计 §7.6 定义：仲裁前信号键的交并比，剔除 DOWNTIME 区间）、
+   avg_slippage_excess_ticks（设计 §7.6：实际滑点跳数 − 模型滑点跳数的分类加权均值）、
+   disconnects_per_day（交易时段断线次数）、最长恢复时间、止损触发到报单的最大延迟、ENTRY_ABANDON 与 §4.5 第 12 条拒绝的比例。
+4. 对账：TqKq 账户持仓与本地 state 一致；不一致按设计 §6.3 处理并记 D-xx。
+5. 异常：未处理异常、熔断、告警按 0-总控 第五节复核；需要停新仓时执行 `ctl.py pause`（server：`docker compose exec trader python scripts/ctl.py pause`）。
+
+====================================================================
+五、验收与阶段迁移
+====================================================================
+连通性验收（设计 §6.6，前 2 周）：交易时段断线 ≤ 1 次/日；单次恢复 ≤ 60 秒；无止损延迟 > 10 秒。
+  未通过且 target=server → 报告建议迁移到国内云主机（由使用者更新 SHADOW_TARGET.json），影子盘计数从迁移后重新开始。
+前向验收（设计 §7.6 P3，全部满足）：
+  - 运行满 4 周，且（成交 ≥ 20 笔 或 运行满 6 周）；
+  - signal_match ≥ 95%；avg_slippage_excess_ticks ≤ 0；
+  - 连通性验收通过；无未处理异常；无越过风控约束的开仓；ledger.paper.drills 中不再有 not_applicable 项未补做（容器项仅 target=local 时允许保留）；
+  - 影子盘净值最大回撤 ≤ 20%（candidate.conditional = true 时同样适用）。
+全部满足 → ledger.shadow.status = passed，stage = live_ready，提交 `future: 影子盘验收通过`，报告使用者准备实盘（见 7-实盘 第二节的批准文件）。
+失败处理：
+  - 影子盘账户风控进入 LOCKED，或净值回撤 > 25% → ledger.shadow.status = failed，stage = halted，halt_reason 写明数据，停止；由使用者决定后续。
+  - signal_match 或滑点不达标 → 记缺陷、修复后影子盘计数重新开始（修复涉及冻结文件时按 4-策略研究 第六节视为新候选）。
+
+====================================================================
+六、报告（中文，≤ 15 行）
+====================================================================
+运行目标与在线状态；交易日数、成交、净值与回撤、风控状态；signal_match、滑点、断线统计；演练补做结果；验收进度（逐条）；
+下一步；使用者本人要做的事。

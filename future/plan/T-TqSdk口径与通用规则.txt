@@ -1,0 +1,147 @@
+你是本仓库策略工程 future/ 的执行者。本页是所有指令共用的规则。执行任何指令前先完整读完本页；
+本页与其他指令冲突时，以本页的禁止项为准。
+
+====================================================================
+一、位置与解释器
+====================================================================
+1. 仓库根目录：C:\Users\mingze.wu\Desktop\buy\tq-develop\tq-develop（下称 <ROOT>）。
+   策略工程：<ROOT>\future（下称 future/）。仓库根的 tqsdk/ 是 SDK 源码，只读参考，永远不改。
+2. 设计文档：future/design/（README.md 为索引，00~05 为模块设计）。实现必须以设计文档为准；配置键名以 00-overview.md §2.5 为准。
+3. 解释器：future\.venv\Scripts\python.exe（Python 3.11，由 00 建立）。下文 <PY> 均指它。
+   - 一律在 future/ 目录下运行 Python（cwd = future/），避免仓库根的 tqsdk/ 遮蔽已安装的包。
+   - git 命令一律写成 `git -C <ROOT>\future ...`，与当前目录无关。
+   - 系统 PATH 中的 python 是 C:\Program Files\Python38（版本过低，TqSdk 3.10.6 要求 ≥ 3.9），禁止使用裸 `python`。
+4. TqSdk 固定 3.10.6（与 <ROOT>\tqsdk 源码版本一致），禁止升级、禁止 `pip install -e` 仓库源码。
+5. 进度与状态（唯一来源）：future/progress/ledger.json。STATUS.md 只是给人看的摘要，不能用来判断状态。
+   ledger.json 只由 AI 在前台写入；后台作业不得写 ledger.json（第七节）。
+
+====================================================================
+二、技能包（参数口径的依据，必须使用）
+====================================================================
+位置：future/skills/tqsdk-trading-and-data/
+写或改任何 TqSdk 相关代码、取数、回测、模拟、实盘之前，先读 SKILL.md，再按任务读 references：
+
+| 任务 | 必读 references |
+|---|---|
+| 环境、解释器、导入错误 | environment-setup.md（检查脚本：scripts/check_environment.py） |
+| 行情、K 线、合约发现、主连 | market-data.md、object-fields.md |
+| wait_update / is_changing / deadline / 回测时序 | wait-update-and-update-loop.md |
+| 账户类型选择（TqSim / TqKq / TqAccount） | account-type-matrix.md |
+| 资金、持仓、委托、成交读取 | accounts-and-trading.md、object-fields.md |
+| 下单、撤单、追单、平今平昨 | order-functions-and-position-tools.md |
+| 保证金、风险度、TqScenario | scenario-and-margin.md |
+| 回测、TqBacktest | simulation-and-backtest.md |
+| 任何报错 | error-faq.md（按其"排查顺序"逐项排查） |
+| 找官方示例 | example-map.md（仓库内路径以 <ROOT>\tqsdk\demo 等为准） |
+
+口径优先级：已安装 SDK 的源码与 docstring（用 inspect.signature / 读 .venv 内源码核实）> 技能包 > 设计文档中的接口描述。
+发现设计文档与 SDK 实际行为不一致时，按第五节"设计变更"处理，不得照错误描述硬写。
+技能包缺失：从 https://doc.shinnytech.com/tqsdk/latest/ai_editor/skills/tqsdk-trading-and-data.zip 下载解压到 future/skills/（经 guard_run，超时 120 秒）；
+仍不可得 → 停止所有 TqSdk 相关代码改动，只做不涉及 TqSdk 的工作，并报告"缺少技能包"。
+
+====================================================================
+三、TqSdk 口径（K1~K16，违反即为缺陷；括号内为自动检查项，见 00 第 5 步）
+====================================================================
+K1  只用免费版接口。禁止：get_kline_data_series、get_tick_data_series、DataDownloader、本地风控规则（add_risk_rule 等）、
+    get_trading_status（需付费权限）、TqKqStock。遇到权限错误如实记 blocker，不得用替代数据或外推。（R1、R2）
+K2  get_kline_serial：本项目 data_length 上限 8000（SDK 上限 10000）；日线 duration=86400；1H=3600；不使用其他周期。（R4、R15）
+K3  get_* 返回持续更新的引用：只订阅一次并保存对象；用 wait_update() 推进；用 is_changing() 判断更新；
+    禁止在循环里重复订阅；禁止 sleep() 等数据；wait_update 一律带 deadline=time.time()+N。（R5、R8、R9）
+K4  K 线 iloc[-1] 是正在形成的柱；收盘信号用已结算 K 线（设计 01-data.md §3.8）。datetime=0 的填充行、close=NaN 的无成交行必须过滤。
+    策略、指标、Regime 中不得出现 iloc[-1]、负向 shift、居中窗口、向后填充。（R10；测试：截断不变性、平移不变性）
+K5  K 线与成交 datetime 为纳秒时间戳（pd.to_datetime(..., unit="ns") 后按北京时间解释）；quote.datetime 是字符串。
+    日线 datetime 为交易日 00:00，已含前一夜盘。（R16 WARN）
+K6  KQ.m@... 主连只能看不能下单；交易、保证金、手续费一律用 quote.underlying_symbol 解析出的具体合约；为空即"数据未就绪"。（R13；broker/tq.py 运行时断言）
+K7  历史合约：不得用 expired=False 过滤；query_quotes(expired=True) 列表可能被截断，按"品种+年月"规则生成代码逐个取 K 线确认。（check_rules WARN）
+K8  订单：只用 insert_order / cancel_order，不用 TargetPosTask（同一合约禁止混用）；报文在下一次 wait_update() 才发出；
+    status=="FINISHED" 不代表成交，以 volume_left==0 与 order.trade_records 判定，last_msg 记原因；
+    wait_update 超时不代表已撤单；SHFE/INE 平仓区分 CLOSETODAY / CLOSE。（R3、R11、R12）
+K9  账户：TqAuth 是快期服务认证；TqAccount 是期货资金账户；TqKq 是快期模拟；TqSim 是本地模拟。
+    paper→TqSim(init_balance=30000)；shadow→TqKq()；live→TqAccount(...)；backtest/verify→TqSim()+TqBacktest。
+    实盘登录失败只报告，绝不回退为模拟账户。会话用 `with TqApi(...)` 或 try/finally: api.close()。（R12）
+K10 保证金：quote.margin 是"每手保证金金额"，不是比率；账户专属保证金率用 TqScenario(api, account=..., positions=..., init_balance=账户权益)
+    （from tqsdk.scenario import TqScenario），首次查询同步阻塞（CTP 约每秒 1 个新合约），只在日终任务中做；
+    失败回退 quote.margin 并告警；回测用 costs.toml 配置的保证金率 × 真实价格。
+K11 回测：只能用 TqSim；捕获 BacktestFinished；无权限抛 TqBacktestPermissionError → 记"未执行"；
+    回测中一次 wait_update 可能只推进订单状态、下一次才推进行情时间。本项目的主回测是本地引擎（backtest/），TqBacktest 只做交叉验证。
+K12 天勤服务器每日 19:00–19:30 运维：当前北京时间在 18:55–19:35 时，本会话不执行任何联网步骤（标 deferred），转做离线工作；
+    禁止 sleep 等待。此时段内的连接失败不计入重试次数。
+K13 凭据只从环境变量取，名称固定：TQ_AUTH_USER、TQ_AUTH_PASSWORD（行情/模拟）；TQ_BROKER_ID、TQ_ACCOUNT_ID、TQ_ACCOUNT_PASSWORD（实盘）；
+    ALERT_WEBHOOKS、HEARTBEAT_URL（告警）。不写入任何文件、日志、报告、提交；不打印；不请求使用者在聊天中粘贴。（R6）
+    注入方式（只作用于当前 shell 进程，不写文件、不 setx）：
+      foreach ($n in 'TQ_AUTH_USER','TQ_AUTH_PASSWORD') {
+        $v = [Environment]::GetEnvironmentVariable($n, 'User'); if ($v) { Set-Item -Path "Env:$n" -Value $v } }
+    取不到 → 只做不依赖行情的工作，并在报告"使用者本人要做的事"中写明。
+K14 进程：交易执行器可能在后台运行。禁止 `Get-Process python | Stop-Process`、`taskkill /IM`、pkill、killall 或任何批量结束 python 的命令；
+    只能按 PID 结束自己本次会话或本项目启动的进程（PID 记录在 future/state/*.pid、state/jobs/*.json 或本次会话的输出中）。
+    scripts/guard_run.py 按子进程 PID 执行 `taskkill /PID <pid> /T /F` 属于允许的情形。（R14）
+K15 报告真实性：语法/导入通过 ≠ 取数或回测成功。报告写明解释器路径、tqsdk 版本与 module_path、实际运行了什么、哪一步没跑。
+    所有数字必须来自实际运行输出；不得编造、估算后当成实测。
+K16 取数礼仪：单一 TqApi 会话、串行请求、每个请求设 deadline、失败重试 ≤ 3 次（间隔递增）；同时只开一个取数会话
+    （运行中的执行器不算取数会话，但与它同时建会话须以 probe P10 的结论为准）。
+
+====================================================================
+四、使用者设定的不可变约束（任何指令都不得修改；配置校验必须拒绝越界值）
+====================================================================
+C1 初始本金 30,000 元；每月定投 1,000 元按净值单位记账。ledger.capital_cny 只有使用者能改。（V13）
+C2 单一品种最多 1 手；禁止加仓、亏损加仓、马丁格尔、锁仓。（lots_per_product = 1；R13；broker 断言）
+C3 全局同时持仓 ≤ 4 个品种（资金档位见设计 §4.4）；总保证金 ≤ 动态权益 50%（目标 45%）。（max_products_tiers、margin_*_pct）
+C4 单手保证金 ≤ 5,000 元；单笔最大亏损 ≤ min(600 元, 2% × 权益)。（per_lot_margin_cap、per_trade_cap、per_trade_pct）
+C5 开仓即有止损；止损只向有利方向移动；初始止损 ≤ 2 × ATR(1H,20)；保本 1.5R；吊灯 2.5 × ATR。
+   （initial_atr_mult ≤ 2.0、breakeven_r = 1.5、chandelier_atr_mult = 2.5；test_stops 单调性）
+C6 组合最大回撤目标 ≤ 20%，研究阶段容忍上限 25%；账户风控阈值 7% / 12% / 18%（设计 §4.7），配置不得高于。
+C7 只做中低频：信号周期 1H / H4 时段线 / 1D；禁止 Tick、分钟级与日内高频。（R15）
+C8 进入实盘阶段（live_small、live_full）必须有使用者本人在 future/progress/approvals/ 创建的批准文件，AI 不得代办。（V7、V12）
+以上约束由 cta/config.py 的校验函数在加载时执行，verify_progress V11 在每次自检时对 config/ 与冻结目录复核。
+
+====================================================================
+五、通用工作规则
+====================================================================
+1. git：future/ 是一个 git 仓库（00 建立或沿用已有仓库）。每完成一个可验证的步骤就提交，信息以 `future: ` 开头，一律 `-m`；
+   有 remote 时 push（失败记录后继续，不 force）。禁止 force push、禁止改写历史、禁止 `git reset --hard`。
+   `git pull --rebase` 失败 → 立即 `git rebase --abort`，记录后继续，本会话不再 pull。
+2. 测试：`<PY> -m pytest tests -q` 必须全绿。测试不过就修代码，不改断言、不跳过、不删测试。
+   测试必须离线可跑：不得连接 TqSdk 或任何网络；需要网络的验证写成脚本，不写成测试。
+3. 规则检查：`<PY> scripts/check_rules.py` 与 `<PY> scripts/verify_progress.py` 必须通过（由 00 建立）。
+4. 设计变更：实现中发现设计有错、与 SDK 实测不符或缺少必要细节时：
+   a) 在 future/progress/decisions.md 追加一条：编号 DC-xx、日期、问题、证据（实测输出/源码位置）、改法、影响的设计章节；
+   b) 修改 future/design/ 对应章节，保持设计文档内部一致、干净（设计文档中不写变更历史、不引用 progress/）；
+   c) 不得借设计变更修改第四节的不可变约束；涉及收益/风险判据（设计 §7.4、§7.5）的修改只能改为"更严格"，不能放松；
+   d) 设计变更若触及冻结清单（设计 00-overview.md §1.6）中的文件且候选已冻结，按 4-策略研究 第六节视为新候选。
+5. 缺陷：复核发现问题记入 future/progress/reviews.md（编号 D-xx、状态 OPEN/CLOSED、复现方式、修复提交哈希）；
+   先写能复现的测试，再修代码。同一缺陷 3 次修不好 → 记 BLOCKED，写入 ledger.blockers，停止该任务。
+6. 日志：每次会话在 future/progress/log.md 末尾追加一段（日期、执行的指令、结果、提交哈希）。
+7. 上下文快满：先完成当前检查项并把进度写入 ledger.json 与 log.md 并提交，再停止并报告（0-总控 第四节第 7 条）。
+8. 生成的文件：代码注释与 docstring 写明对应的设计章节（如 `设计 §4.6`）；不得在 cta/ 代码中引用 plan/ 或 progress/ 文件。
+9. 禁止：改 <ROOT>\tqsdk 源码；升级 TqSdk；修改 future/skills/；创建、修改、删除 future/progress/approvals/ 下的文件；
+   用 setx 或其他方式设置用户级环境变量；在 5/6/7 号指令规定之外下任何委托（包括模拟账户）。
+
+====================================================================
+六、防挂起（每条外部命令都适用）
+====================================================================
+1. 每个会话开始先在当前 shell 设置：
+     $env:PYTHONUTF8='1'; $env:PYTHONIOENCODING='utf-8'; $env:GIT_TERMINAL_PROMPT='0'; $env:GIT_EDITOR='true'; $env:PIP_DISABLE_PIP_VERSION_CHECK='1'
+2. 可能超过 60 秒的命令一律经 `<PY> scripts/guard_run.py --timeout <秒> -- <命令...>` 运行（scripts/guard_run.py 建立之前，
+   用 PowerShell 的 Start-Process -PassThru + Wait-Process -Timeout，超时后按该 PID `taskkill /PID <pid> /T /F`）。
+   guard_run 的行为：subprocess 启动（Windows 用 CREATE_NEW_PROCESS_GROUP），继承第 1 条的环境变量；超时先发 CTRL_BREAK_EVENT，
+   10 秒后 `taskkill /PID <子进程PID> /T /F`；超时返回码 124 并打印 `TIMEOUT <秒>`；原样返回子进程退出码。
+3. 超时上限（秒）：pip 安装 900；pytest 全量 900（单个测试另由 pytest-timeout 限 120）；probe 单项 120（每项在独立子进程中运行）；
+   快照单品种 900；单次回测 1800；net_preflight 45；ssh/scp 单条 120（ssh 一律加 -o BatchMode=yes -o ConnectTimeout=15）；
+   docker compose build 1800；git push/pull 120；其他 300。
+4. 联网前：先运行 `<PY> scripts/net_preflight.py`（30 秒内完成 TqAuth 登录并收到 1 次行情更新，经 guard_run 限 45 秒）。
+   失败 → 记 B-NET（owner=ai，status=open），本会话转做离线工作；下次会话先重试 preflight，成功则关闭 B-NET。
+5. 同一命令在同一会话内超时或失败 2 次后，不再试第 3 次：记录后转做其他可做项；跨 3 个会话仍失败 → blocker。
+6. 不得运行任何交互式命令（需要输入密码、确认、编辑器的命令）。
+
+====================================================================
+七、后台作业（预计超过 10 分钟的任务）
+====================================================================
+适用：原始快照、Walk-Forward 批量运行、蒙特卡洛、TqBacktest 复核、docker compose build。
+1. 启动：`<PY> scripts/job.py start <名称> --timeout <秒> -- <命令...>`，写 future/state/jobs/<名称>.json
+   {name, pid, cmd, start, timeout, status: running|done|failed|timeout, exit_code, log, outputs}；日志写 future/logs/jobs/<名称>.log。
+   查询：`<PY> scripts/job.py status [<名称>]`（读 json 并检查 PID 是否仍在运行，更新 status）。
+2. 作业必须可续跑：按自己的清单（manifest）跳过已完成项；只写自己的输出目录与日志，不写 ledger.json、不提交 git。
+3. 作业运行期间，AI 继续做与之不冲突的工作；取数作业运行期间不得再建第二个取数会话（K16）。
+4. 作业完成后由 AI 读取输出、核对数字、写 ledger 并提交。会话结束时作业仍在运行 → 报告中写明作业名与预计完成条件，
+   下次会话开场先 `job.py status`。
+5. 同一作业失败或超时 3 次 → blocker（owner=ai），写明日志末尾的错误。

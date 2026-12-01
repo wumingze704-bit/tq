@@ -1,0 +1,86 @@
+你是本仓库策略工程 future/ 的执行者。本指令完成任务 5：实盘工程（执行、换月、持久化与恢复、告警、调度、人工控制、
+应用入口、部署文件），然后用本地模拟账户（TqSim）运行并完成故障演练（设计 §7.6 P2）。
+先完整读规则页 future/plan/T-TqSdk口径与通用规则.txt。全程不提问。
+只允许对 TqSim 本地模拟账户下单（由执行器自动下单）；不得构造 TqKq 或 TqAccount 下单。
+进度记在 ledger.tasks."5".checks 与 ledger.paper，每完成一个模块提交一次（`future: 任务5 <摘要>`）。
+前置：
+- 第二节（工程）中不依赖凭据与候选的部分（c1、c2、c4）：tasks."2" 与 "3" 为 done 即可开始（0-总控 在 build/research 阶段作为填充工作安排）。
+- 第二节 c3 与第三节（本地模拟）：ledger.stage = paper，candidate.status = frozen。
+
+====================================================================
+一、必读
+====================================================================
+- 设计：00-overview.md §1.6、§2.1–§2.6；01-data.md §3.4、§3.8；02-risk.md §4.6–§4.8；04-live-ops.md（全文）；05-backtest-rollout.md §7.6–§7.8。
+- 技能包：SKILL.md、account-type-matrix.md、accounts-and-trading.md、order-functions-and-position-tools.md、
+  wait-update-and-update-loop.md、object-fields.md、scenario-and-margin.md、error-faq.md。
+
+====================================================================
+二、工程交付物（第一阶段）
+====================================================================
+1. cta/broker/tq.py：TqApi 适配层（唯一调用 insert_order / cancel_order 的地方）。
+   - 账户构造按模式：paper→TqSim(init_balance=30000)；shadow→TqKq()；live→TqAccount(TQ_BROKER_ID, TQ_ACCOUNT_ID, TQ_ACCOUNT_PASSWORD)（K9）。
+     live 登录失败抛错退出，绝不回退为模拟。
+   - 订阅：每个品种 KQ.m@ 1H/1D（data_length ≤ 8000）、当前主力与持仓合约的 quote 与 1H，只订阅一次（K3）；换月后新增订阅新合约。
+   - insert_order 前断言：symbol 不以 "KQ." 开头；开仓 volume == 1；order_id 按设计 §6.1 的确定性规则生成。
+   - 实现任务 2 定义的 MarginSource：TqScenario（K10，from tqsdk.scenario import TqScenario），只在日终任务中调用，失败回退 quote.margin。
+2. cta/execution.py：设计 §6.1 订单状态机与报价规则；只用 insert_order / cancel_order（K8）；成交以 volume_left 与 trade_records 判定；
+   SHFE/INE 平今平昨；幂等 intent_id 与确定性 order_id；集合竞价不报单；开盘 60 秒后开仓；止损连续竞价开始后立即执行；
+   价格被夹到涨跌停时保持排队不撤单、对手盘恢复后再重报并告警；ORDER_RATE 只计开仓报撤单。
+   设计 §6.2 主力换月：调用 cta/data/roll.py 的 roll_plan（与回测同一函数），ROLLING 阶段与两腿执行、止损迁移、ROLL_ABORT。
+3. cta/state.py：设计 §6.3 的 state.json（原子写 + 10 份滚动备份）与 journal.sqlite 全部表；启动恢复与对账流程（含 paper 的 SIM_RESET 与 DOWNTIME 记录）。
+4. cta/alert.py：设计 §6.4，独立线程 + 队列，去重，主备通道，失败退避；日志与告警中不含凭据、资金账号、主机信息。
+5. cta/control.py 与 scripts/ctl.py：pause / resume / flatten / status（设计 §6.8）。
+6. cta/report.py：日报、周报（设计 §6.4）。
+7. cta/app.py：设计 §2.3 主循环；BarClock（设计 §3.8，不用 get_trading_status）；调度表（设计 §6.5，含 19:00–19:30 运维窗口；paper 不做计划重启）；
+   心跳文件 state/heartbeat；外部心跳（HEARTBEAT_URL 为空则跳过）；启动时写 state/app.pid。
+   启动参数按设计 §6.6"启动参数"：`--mode`、`--frozen frozen/<编号>`（paper/shadow/live 必填，SHA256SUMS 校验失败拒绝启动）、`--dry-run [--minutes N]`；
+   运行时配置 = cta.config.load_runtime(冻结目录, config/)（overlay 只能收紧）；读取冻结目录的 CANDIDATE.json，conditional = true 时
+   强制保守尺度与全局持仓上限 conditional_max_products。cta/ 内不读取 progress/。
+8. scripts/supervise.py（设计 §6.6"守护与运维"：子进程退出 10 秒后拉起，state/stop.flag 停止守护）；scripts/healthcheck.py；scripts/export_journal.py
+   （sqlite3 backup API 生成一致性快照）；Dockerfile、docker-compose.yml、.env.example（设计 §6.6，环境变量名按 K13）。
+9. 测试（离线，用 FakeApi / FakeBroker 替身，不连 TqSdk）：
+   - test_execution：开仓追价 3 次后放弃；价格偏离放弃；止损不放弃；FINISHED 但 volume_left>0 判为未成交；
+     超时不等于撤单；SHFE 平今/平昨 offset；幂等（重启后按确定性 order_id 查询、不重复报单）；KQ. 合约与 volume ≠ 1 被断言拒绝；
+     涨跌停时不撤单、对手盘恢复后重报；平仓与止损不计入 ORDER_RATE。
+   - test_state：原子写与备份轮转；损坏回退；4 种对账情况与 paper 的 SIM_RESET；离线期间 K 线回放只更新止损不补开仓，且当前价已越过止损时立即平仓；
+     DOWNTIME 事件写入。
+   - test_alert：去重、退避、主备切换、脱敏。
+   - test_app_clock：T_end + 3 秒定时结算（含本槽位无成交品种不产生信号、结算前已出现新 K 线、迟到行情只记修订）、
+     时段末尾 K 线收盘、开盘延迟开仓、19:00–19:30 不重启、paper 不做计划重启、跨午夜交易日。
+   - test_roll_live：换月两腿、止损平移、开新腿失败转为平仓；与 backtest 使用同一 roll_plan。
+   - test_app_args：缺少 --frozen 拒绝启动；SHA256SUMS 不一致拒绝启动；overlay 放宽拒绝启动；conditional 生效；--dry-run 不报单。
+   - test_replay_parity：同一冻结配置（测试内临时生成）、同一段合成历史 1H，分别走 backtest.engine 与 cta.app（FakeApi 按 T_end + 3 秒逐根推送），
+     仲裁前信号序列与仲裁后意图序列逐条相同，止损价逐根相同。
+工程验收（全部 pass 才能把 tasks."5".status 改为 done）：
+  c1 pytest 全绿；check_rules 通过（insert_order/cancel_order 只出现在 cta/broker/tq.py）
+  c2 设计 §6.1、§6.2、§6.3、§6.6"启动参数"的每条规则都有对应测试，reviews.md 贴出 `## 任务5 对照表`
+  c3 `<PY> -m cta.app --mode paper --frozen frozen/<candidate.id> --dry-run --minutes 5`（经 guard_run，600 秒）：连接行情、完成订阅与对账、
+     跑 5 分钟主循环后正常退出，日志无异常（需凭据、net_preflight 通过、不在运维时段；需 stage = paper）
+  c4 test_replay_parity 通过
+
+====================================================================
+三、本地模拟运行与故障演练（第二阶段，设计 §7.6 P2；前置 stage = paper 且 c1~c4 已 pass）
+====================================================================
+1. 启动：启动前读 state/app.pid 与 state/supervise.pid 并检查这些 PID，确认没有本项目的执行器在运行。
+   以后台进程运行 `<PY> scripts/supervise.py -- <PY> -m cta.app --mode paper --frozen frozen/<candidate.id>`（Start-Process，不随会话结束），
+   PID 写入 state/supervise.pid、state/app.pid 与 ledger.paper.pid_file；ledger.paper.status = running、start = 首个完整交易日。
+   不得结束非本项目进程（K14）。
+2. 每次会话：检查心跳、日志、journal；核对 TqSim 账户权益与本地净值；记录交易日数、成交、告警、异常到 ledger.paper 与 log.md。
+3. 故障演练（设计 §7.7，本机没有 Docker，"docker kill"改为按 PID 结束 app 子进程，由 supervise 拉起）：逐项执行并把结果写入 ledger.paper.drills
+   （pass / fail / not_applicable + 说明）。设计 §7.7 中标注"持久柜台"的项与容器相关项标 not_applicable，留到 6-影子盘补做。
+   需要制造故障时，只操作本项目进程与 state/ 文件。
+4. 离线回放一致性：用同期数据离线回放（backtest 引擎，同一冻结配置），按设计 §7.6 的 signal_match 定义计算，写入 ledger.paper.signal_match。
+5. 进入影子盘条件（全部满足才把 stage 改为 shadow）：
+   - 本地模拟连续运行 ≥ 5 个交易日（含夜盘），无未处理异常（SIM_RESET 记录不算异常，但须有对应的 DOWNTIME 事件与原因）；
+   - 故障演练中所有可在本机执行的项均 pass；
+   - signal_match ≥ 95%；
+   - 本地模拟期间没有任何越过风控约束的开仓。
+   满足后：创建 state/stop.flag 并按 PID 结束本项目的 supervise 与 app 进程，ledger.paper.status = passed，stage = shadow，提交 `future: 本地模拟完成`。
+6. 本地模拟中发现缺陷：按 0-总控 第五节处理；修复涉及冻结文件 → 视为新候选，回到 4-策略研究 的 R-P（并在报告中说明留出集已用尽，
+   新候选只能靠影子盘前向验证）。
+
+====================================================================
+四、报告（中文，≤ 15 行）
+====================================================================
+工程检查项结果；本地模拟交易日数、成交笔数、权益与净值、告警与异常；演练结果；signal_match；下一步；使用者本人要做的事
+（例如保持电脑在交易时段开机、不休眠，准备影子盘服务器）。

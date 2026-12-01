@@ -1,0 +1,74 @@
+你是本仓库策略工程 future/ 的执行者。本指令实现任务 3：本地事件驱动回测引擎、成本与惩罚模型、绩效指标、
+Walk-Forward、蒙特卡洛、TqBacktest 交叉验证工具与回测命令行。本任务只用"测试用哑策略"验证引擎，不研究真实策略。
+先完整读规则页 future/plan/T-TqSdk口径与通用规则.txt。全程不提问。不下单。
+进度记在 ledger.tasks."3".checks，每完成一个模块提交一次（`future: 任务3 <摘要>`）。中断后重发从第一个非 pass 项继续。
+前置：tasks."2".status = done。c3~c6 依赖真实数据或凭据，条件不具备时标 blocked，先完成其余各项。
+
+一、必读
+- 设计：00-overview.md §2.1、§2.3、§2.6；01-data.md §3.5–§3.6；02-risk.md §4.2、§4.4–§4.7；04-live-ops.md §6.1–§6.2；
+  05-backtest-rollout.md §7.1–§7.4（全文）。
+- 技能包：SKILL.md、simulation-and-backtest.md、wait-update-and-update-loop.md（回测时序）、error-faq.md（BacktestFinished、TqBacktestPermissionError）。
+
+二、交付物与实现要点
+1. cta/broker/base.py 与 cta/broker/sim.py：Broker 抽象（下单意图 → 成交回报 Fill），SimBroker 逐条按设计 §7.1"成交"与"换月"撮合：
+   下一根开盘 ± 滑点、禁止同根成交；时段首根额外滑点；开仓放弃（|O − ref| > abandon_dev_atr × ATR）；成交定止损；入场根即检查止损；
+   止损跳空按开盘价；同根止损优先；保本与吊灯作用于下一根；涨跌停封板（开仓放弃、止损/平仓顺延）；节前处理按当日最后一根收盘；
+   换月两腿（日盘第二根开盘、两腿成本、ROLL_ABORT）。全部价格在真实价格序列上计算。
+2. backtest/engine.py：按设计 §7.1"时序"推进 1H，驱动 Strategy → Portfolio → RiskEngine → SimBroker → StopManager → AccountGuard，
+   与实盘主循环（设计 §2.3）同序；信号序列用 RollMap.adjusted(..., end=E)，金额用具体合约序列；日终任务（净值、Regime、roll_plan、
+   交易池按时点重算、每月定投 1,000 元按净值单位记账）；缺口交易日不产生信号；PRICE_SPIKE 熔断同样生效。
+   数据读取必须传入 end=research_end；只有 `--final` 且 ledger 的 R-H 已预登记时才允许读取留出集（由 run.py 校验）。
+3. backtest/costs.py：设计 §7.2 的三种情景（基准/压力/极端）；per_lot 与 ratio 两种手续费；平今按 trading_day 判定；roundtrip_fee 取最坏；
+   费率为 nan 时用 contracts.json 的 commission 并标注 "fee_source": "quote_commission"；保证金率为 nan 时用 margin / (pre_settlement × 乘数)
+   并标注 "margin_source": "quote_margin"。
+4. backtest/metrics.py：设计 §7.3 全部指标，metrics.json 结构固定为 {"summary", "groups", "meta"}（summary 键见设计 §7.3），
+   按策略/品种/板块/年度/Regime 分组；另输出"固定全池"对照（engine 以 --no-universe 运行时生成，kind=diagnostic）。
+5. backtest/walkforward.py：设计 §7.4 第 2 条（样本内 24 个月、样本外 6 个月、步长 6 个月），每折只读该折样本外结束日及之前的数据，
+   只在三个预设尺度中选择，目标函数与 sensitivity 按 §7.2 与 §7.4 第 3 条（扰动规则、整数参数取整）；拼接样本外净值；
+   同时输出 §7.4 第 4 条（参数平原）、第 5 条（跨品种）、第 6 条（趋势年/震荡年）的计算结果。
+   每折每尺度的运行相互独立，可在子进程中并行（进程数 ≤ CPU 核数 − 1），结果写入 run 目录下的 folds/，支持按已完成的 fold 续跑。
+6. backtest/montecarlo.py：设计 §7.4 第 7 条，独立重抽样与平稳块自助各 1,000 次（平均块长 10 笔），固定随机种子并写入 meta.json；
+   输出两种方法的最大回撤分布、95 分位与超过 25% 的概率，以及取更差者的判定值。
+7. backtest/verify_tq.py：TqSim + TqBacktest 交叉验证（K9、K11）：捕获 BacktestFinished；TqBacktestPermissionError → 输出 "status": "not_executed"；
+   比较时按 K 线时间对齐；结果写入 run 目录；TqBacktest 循环中的 wait_update 行带 `# rules:allow-nodeadline`。
+8. backtest/run.py：命令行
+   `<PY> -m backtest.run --round <轮次ID|diag> --strategies A[,B…] --scale <auto|conservative|normal|aggressive|selected> --mode wf|single|holdout
+        --cost base|stress|extreme [--fold-scales-from <run目录>] [--perturb <参数>=<+0.2|-0.2>] [--frozen frozen/<编号>] [--final]
+        [--no-universe] [--strategy-module tests.fixtures.dummy_strategy] [--seed N]`
+   - `--scale auto`（仅 wf）：每折在样本内按目标函数从三档中选择（设计 §7.4 第 2 条），meta.json 写入 fold_scales 与 selected_scale（最后一折的尺度），
+     该运行计 3 次试验（meta.trials = 3）。固定尺度的 wf 计 1 次（meta.trials = 1）。
+   - `--scale selected`：单策略使用该轮次 wf 运行的 fold_scales；组合轮次中每个策略使用各自轮次 wf 运行的 fold_scales；holdout 使用冻结配置中的尺度。
+   - `--fold-scales-from` 与 `--perturb`：沿用指定运行的逐折尺度，做成本压力、参数平原等诊断，不重新选择。
+   - kind 映射：mode = wf 且 cost = base 且 round ≠ diag 且未使用 `--fold-scales-from`/`--perturb`/`--no-universe` → wf；mode = holdout → holdout（meta.trials = 1）；
+     其余一律 diagnostic（meta.trials = 0）。
+   - `--mode holdout` 必须同时带 `--final` 与 `--frozen`，只读冻结配置，读取 ledger 确认 R-H 已预登记（prereg_commit 非空）且 holdout.used 为 true。
+   - 运行生成 runs/<轮次>/<尺度>-<kind>-<时间戳>/：config_snapshot/（所用配置副本）、metrics.json、trades.csv、equity.csv、
+     meta.json（git_commit、数据快照目录、data_end、cost、seed、命令行、fee_source、margin_source）。runs/ 入库（单个文件 > 5 MB 时改为 gzip）。
+   - 预计超过 10 分钟的运行经 job.py 作为后台作业（规则页第七节）。
+9. 测试用哑策略 tests/fixtures/dummy_strategy.py：例如"收盘高于前 N 根最高价做多、低于最低价做空"，仅用于测试，不登记为研究策略。
+
+三、测试（tests/，离线，使用合成数据与哑策略）
+- test_sim_broker：不在同根成交；时段首根额外滑点；test_entry_abandon_dev；跳空越过止损按开盘价；test_entry_bar_stop_checked；同根止损优先；
+  滑点方向；test_close_today_by_trading_day（夜盘开、次日上午平计平今）；test_limit_lock_entry_and_stop；节前处理成交价；
+  时段末尾信号次时段成交与放弃；成交价使用真实价格而非复权价。
+- test_engine：合成单边上涨序列上哑策略的成交时点与盈亏手算一致；资金不足/风控拒绝与实盘规则一致；定投后净值连续；
+  test_roll_isomorphic_with_roll_plan（换月日与价格与 roll_plan 一致、两腿成本、ROLL_ABORT）；test_pool_point_in_time（交易池只用当时数据）；
+  缺口交易日不产生信号；同一配置运行两次 metrics 完全一致。
+- test_costs：三种情景；按手与按金额两种手续费；费率与保证金率缺失时的默认值与标注。
+- test_metrics：CAGR、最大回撤、Calmar、Sharpe、PF、胜率、盈亏比在手算样例上一致；metrics.json 结构。
+- test_walkforward：折数与区间边界正确；样本外不重叠；每折不读取其样本外结束日之后的数据；不读取 research_end 之后的数据；
+  扰动取整规则；trend_share 年份分类；fold 续跑。
+- test_montecarlo：固定种子结果可复现；块自助的块长分布；取更差者。
+- test_run_guard：不带 --final 读取留出集会报错；--final 在 R-H 未预登记时报错；--mode holdout 不带 --frozen 报错；kind 与 meta.trials 映射；
+  --scale auto 的逐折选择只用样本内数据（把样本外数据替换为随机噪声，选择结果不变）。
+
+四、验收（全部 pass 才能把 tasks."3".status 改为 done）
+  c1 pytest 全绿；check_rules 通过
+  c2 设计 §7.1 每条规则都有对应测试，在 reviews.md 贴出 `## 任务3 对照表`（规则 → 测试函数）
+  c3 在真实复权数据上用哑策略跑一次 wf（基准成本，`--round diag --strategy-module tests.fixtures.dummy_strategy`），运行成功并生成完整 run 目录
+     （kind=diagnostic，不计试验、不登记到研究轮次；需任务 1 的 c4 已 pass，否则 blocked）
+  c4 同一配置连续运行两次，metrics.json 完全一致（确定性）
+  c5 verify_tq.py 在凭据可用时运行一次（哑策略，2 个品种、最近 3 个月）：输出对比结果或 not_executed；凭据不可用记 blocked 并引用 B-CRED
+  c6 留出集保护：test_run_guard 通过，且 c3 的 meta.json 中 data_end ≤ research_end
+
+五、报告：各检查项结果、对照表摘要、哑策略诊断运行的目录（注明"仅验证引擎，不代表任何策略表现"）、未完成项。

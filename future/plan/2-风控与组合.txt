@@ -1,0 +1,57 @@
+你是本仓库策略工程 future/ 的执行者。本指令实现任务 2：动态交易池、开仓前校验、持仓止损状态机、账户风控状态机、
+异常熔断、策略接口基类与信号仲裁。全部为纯逻辑，回测与实盘共用，不直接调用 TqSdk。
+先完整读规则页 future/plan/T-TqSdk口径与通用规则.txt。全程不提问。不下单。
+进度记在 ledger.tasks."2".checks，每完成一个模块提交一次（`future: 任务2 <摘要>`）。中断后重发从第一个非 pass 项继续。
+前置：tasks."1".status = done，或其未完成项仅为数据类检查（c4、c5、c6）。否则先回到 0-总控。
+
+一、必读
+- 设计：00-overview.md §1.2、§1.4、§1.6、§2.3、§2.5、§2.6；02-risk.md（全文）；03-strategy.md §5.1、§5.9、§5.10、§5.11；
+  04-live-ops.md §6.2（换月对止损的影响）；05-backtest-rollout.md §7.1（回测中各规则的口径）。
+- 技能包：SKILL.md、object-fields.md（Account/Position 字段）、scenario-and-margin.md（保证金口径）。
+
+二、交付物与实现要点
+1. cta/universe.py（设计 §4.1–§4.3）
+   - 每日入池筛选 8 条规则（§4.2，含"口径"小节：流动性窗口、封板定义、回测按时点重算），输出 ACTIVE / WATCH / EXCLUDED 及每条规则的判定原因；
+     结果作用于下一交易日。
+   - 保证金估算接口抽象为 `MarginSource`：backtest 用 真实价格 × 乘数 × broker_margin_rate × margin_markup；
+     shadow/live 由任务 5 注入 TqScenario 实现（K10），本任务只实现接口与回测实现，以及"TqScenario 失败回退 quote.margin"的逻辑与测试替身。
+   - 板块、相关性簇限额；月度相关性复核函数（60 日日收益相关 > 0.7 并簇，按时点滚动）。
+2. cta/risk.py：设计 §4.5 的 15 项校验，严格按顺序；每通过一笔即更新同批次的预计保证金与 Heat；
+   单笔风险金额公式按 §4.5（stop_dist、slip_stop_ticks、roundtrip_fee 取最坏）；超限直接放弃信号，不收窄止损。
+   全局槽位上限按 §4.4 末尾取 min（档位、CAUTION、conditional、overlay）。
+3. cta/stops.py：设计 §4.6 状态机（PENDING_ENTRY → INITIAL → BREAKEVEN → TRAILING → ROLLING → PENDING_EXIT → CLOSED）
+   - 止损距离 clip 与取整、成交定止损（fill − dir × stop_dist）、入场根参与检查；保本价按 ceil/floor 取整；吊灯用 mfe_price 与 max(ATR_now, 0.8 × ATR_entry)；止损单调。
+   - 保本与吊灯只在 1H 结算时更新，作用于下一根；触发判断用实时价格 + 盘口确认，盘口无效（NaN、0、越过涨跌停）时只看 last_price，
+     last_price 连续 3 次越过直接触发（输入抽象为价格快照，不依赖 tqsdk 对象）。
+   - 时间止损 T（1H 根数，bars_held 只计有成交的已结算 1H）从策略参数读取；节前处理；冷却期；换月时的 ROLLING 与价格平移（与设计 §6.2 一致）。
+4. cta/guard.py：设计 §4.4 净值单位（入金/出金调整份额）与 §4.7 账户状态机（NORMAL / CAUTION / HALT_NEW / FLATTEN / LOCKED）、
+   halt_trigger 重新武装规则、单日亏损（pre_balance 口径）、策略连亏降档与暂停、保证金风险度两档。
+5. cta/fuse.py：设计 §4.8 的 7 种熔断及解除条件（ORDER_RATE 只计开仓报撤单）；时间由外部注入（便于测试与回测）。
+6. cta/strategies/base.py：设计 §5.1 的 Strategy 抽象类、StrategyContext 协议（设计 §2.6）、通用信号状态机基类（GATED/IDLE/ARMED/TRIGGERED/IN_POSITION/COOLDOWN）、
+   止损距离约束的公共函数（策略只给 stop_raw）。
+7. cta/portfolio.py：设计 §5.10 的 7 条仲裁规则与按结算时刻成批处理；§5.11 尺度切换规则（含 conditional 与 overlay max_scale）；allow_open = false 的策略不开仓。
+8. 共同要求：所有阈值从 config 对象读取；每个拒绝/状态迁移返回结构化原因（供 journal 记录）；不得 import tqsdk。
+
+三、测试（tests/，离线）
+- test_universe：8 条入池规则各有通过/不通过用例；规则 4 的单位（点数 × 乘数 + 手续费）；封板判定；板块与簇限额；MarginSource 回退；
+  回测保证金使用真实价格（传入复权价应得不同结果的用例）。
+- test_risk：15 项校验每项至少一个通过用例与一个拒绝用例；同批次多笔累计占用保证金与 Heat；CAUTION 下的收紧值；
+  conditional 与 overlay 对全局槽位的收紧；allow_open = false。
+- test_stops：全部状态迁移（含 ROLLING 三条返回与 ROLL_ABORT）；止损单调（构造会使止损回退的价格路径，断言不回退）；吊灯 ATR 下限；
+  止损距离 clip 上下限；成交价偏离 ref 时 R 不变；入场根即触发止损；时间止损（无成交槽位不计数）；节前处理；冷却期；换月平移后 R 金额不变；
+  双重确认（只有 last_price 触及、bid 有效且未触及时不触发）；test_limit_down_nan_bid_triggers（bid 为 NaN 时 last_price 越过即触发）；
+  last_price 连续 3 次越过直接触发。
+- test_guard：净值单位在入金前后连续、回撤不跳变；各阈值迁移与恢复；test_halt_rearm_no_oscillation（HALT_NEW 恢复后回撤不变时不再次进入 HALT_NEW，
+  再跌 5% 才进入）；单日亏损；连亏降档/暂停/恢复；风险度两档。
+- test_fuse：7 种熔断的触发与解除；平仓与止损委托不计入 ORDER_RATE。
+- test_portfolio：先退出后开仓；品种锁；同品种反向冲突全部丢弃；同向保留高优先级；反向信号不反手；排序公式与并列规则；
+  同一结算时刻成批、无成交品种不产生信号；被拒信号进入影子账本列表；CAUTION/conditional 强制保守尺度。
+
+四、验收（全部 pass 才能把 tasks."2".status 改为 done）
+  c1 pytest 全绿；check_rules 通过；cta/universe、risk、stops、guard、fuse、portfolio、strategies/base 中没有 import tqsdk
+  c2 设计 §4.2、§4.5 的 15 项、§4.6 的全部规则与迁移、§4.7 的全部迁移与重新武装、§4.8 的 7 种熔断、§5.10 的 7 条规则均有对应测试，
+     在 reviews.md 中贴出 `## 任务2 对照表`（设计条目 → 测试函数名）
+  c3 config 中的风控数值与设计一致，且通过不可变约束校验（verify_progress V11 PASS）
+  c4 用一条手工构造的完整交易路径（开仓 → 保本 → 吊灯 → 离场）做端到端测试，逐根 K 线断言止损价与阶段；另一条路径覆盖换月（ROLLING → 原阶段）
+
+五、报告：各检查项结果、对照表摘要、设计变更编号、未完成项。

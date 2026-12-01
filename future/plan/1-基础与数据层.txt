@@ -1,0 +1,82 @@
+你是本仓库策略工程 future/ 的执行者。本指令实现任务 1：配置、核心数据结构、交易时钟、指标库与数据层。
+先完整读规则页 future/plan/T-TqSdk口径与通用规则.txt。全程不提问。不跑策略回测、不下单。
+进度记在 ledger.tasks."1".checks（每个检查项 pending/pass/fail/blocked），每完成一个交付物提交一次（`future: 任务1 <摘要>`）。
+中断后重发，从第一个非 pass 的检查项继续。c4~c6 依赖原始快照（00 第 7 步）；快照未就绪时标 blocked，先完成其余各项。
+
+一、必读
+- 设计：future/design/README.md、00-overview.md（全文）、01-data.md（全文）、02-risk.md §4.2（交易池口径）、03-strategy.md §5.1–§5.2、
+  04-live-ops.md §6.2（roll_plan）、05-backtest-rollout.md §7.1"数据"与"换月"。
+- 技能包：SKILL.md、market-data.md、object-fields.md、wait-update-and-update-loop.md、error-faq.md。
+- 实测：future/progress/probe/ 下最新的 probe_*.json 与 decisions.md（以实测为准，设计与实测不符的应已有 DC 记录）。
+
+二、交付物与实现要点
+1. cta/config.py（设计 §2.5、§1.6）
+   - 用 tomllib 读取 config/*.toml，生成不可变 dataclass；键名、结构逐字按设计 §2.5 与 §7.2；未知键、缺失键、类型错误一律报错；
+     nan 只允许出现在 universe.limit_pct 与 costs 的费率/保证金率字段。
+   - 不可变约束校验（规则页第四节），越界即抛错，错误信息写明约束编号：
+     C2 position.lots_per_product == 1；
+     C3 max_products_tiers 中每个上限 ≤ 4，caution_max_products ≤ 4，conditional_max_products ≤ 4，margin_target_pct ≤ 0.45，margin_hard_pct ≤ 0.50；
+     C4 per_lot_margin_cap ≤ 5000，per_trade_cap ≤ 600，per_trade_pct ≤ 0.02，caution_r_max ≤ per_trade_cap；
+     C5 initial_atr_mult ≤ 2.0，min_initial_atr_mult ≥ 1.0 且 ≤ initial_atr_mult，breakeven_r == 1.5，chandelier_atr_mult == 2.5；
+     C6 caution_dd ≤ 0.07，halt_dd ≤ 0.12，flatten_dd ≤ 0.18，且 recover_dd < caution_dd < halt_dd < flatten_dd；
+     C7 strategies 中 period ∈ {"1h", "h4"}；
+     另：heat_pct ≤ 0.08，caution_heat_pct ≤ heat_pct。
+   - 运行时配置加载：`load_runtime(frozen_dir, overlay_dir)`：先读冻结目录（校验 SHA256SUMS，失败抛错），再按文件名升序叠加 overlay，
+     overlay 只允许设计 §1.6 列出的键且只能收紧，否则抛错；`load_research(config_dir)` 用于研究与回测。
+   - 常量 FROZEN_FILES：设计 §1.6 的冻结文件清单（verify_progress V15 与 4 号指令冻结时都引用它）。
+   - 凭据只读取环境变量名（K13），config 对象中不保存凭据值。
+2. cta/models.py：设计 §2.6 的全部数据结构，字段名与类型逐字一致。
+3. cta/clock.py（设计 §3.6、§3.8）
+   - 从 quote.trading_time（或本地缓存的同结构数据）解析各品种日盘/夜盘时段，支持跨午夜（至 02:30）。
+   - 交易日归属：严格按设计 §3.6 的基准日规则 + 交易日历。
+   - H4 时段线分组（夜盘段 / 上午段 / 下午段）；另提供数据驱动的分组函数（按时间窗，供回测使用，设计 §3.6）。
+   - K 线理论结束时间 T_end（含休市的 K 线取最后一段交易的结束时刻）、定时结算时刻 T_end + settle_delay_s、时段末尾判定、
+     "是否在交易时段内"、"时段首根"判定、节假日判定（本交易日与下一交易日的自然日差 − 1），全部不使用 get_trading_status（K1）。
+4. cta/indicators.py（纯 numpy/pandas，不依赖 tqsdk）
+   - SMA、EMA、Wilder ATR、Donchian（上/下/中轨，窗口不含当前 K 线）、Keltner、Bollinger（含 BBW，分母参数传入真实价格；BBW 滚动分位）、
+     ADX、RSI、槽位归一 vol_ratio（设计 §3.6：只用此前 20 个交易日、同起点时分、样本 < 10 为 NaN）。
+   - 每个函数 docstring 写明公式与窗口是否含当前 K 线；所有函数只用当前及以前的数据（无未来函数）。
+5. cta/regime.py：设计 §5.2 的 UP/DOWN/FLAT 与 ADX 输出，θ 作为参数传入；输入为由复权 1H 合成的日线；输出按"交易日 d 的结果作用于 d 之后第一个交易日"对齐。
+6. cta/data/store.py、sync.py、roll.py、bars.py、term.py（设计 §3.3–§3.7、§3.9、§5.8 数据部分）
+   - store：CSV 读写、原子写入（tmp + os.replace）、meta/sync_state.json、contracts.json 读写；`load(symbol, period, end=None)`。
+   - sync：设计 §3.4 的增量拼接算法；输入可以是原始快照文件或 TqApi 返回的 DataFrame（同一函数处理两种来源）。
+   - roll：换月表合并；`RollMap.adjusted(product, period, end)` 按设计 §3.5 第 3、7、8 条由原始数据重算加法前复权（含 contract、adj 列）
+     并逐行校验 复权价 − adj == 真实价；KQ.i@ 相关性校验（用真实价格日收益）；`roll_plan(...)`（设计 §3.9、§6.2，纯函数）。
+   - bars：1H → H4 时段线、1H → 1D 合成（设计 §3.6 口径）；质量校验（§3.7 表中全部规则，原始序列与复权序列分别适用）。
+   - term：主力/次主力年化展期收益（§5.8），次主力按"到期晚于主力的合约中持仓量最大者"选取，含流动性保护；历史用具体合约日线复原。
+7. scripts/sync_data.py
+   - 默认模式 `--from-raw <快照目录>`：只读原始快照，构建 data/kline、data/rolls、data/contracts.json、data/calendar.csv，
+     以及 data/adjusted/1h（锚点 = 快照最后交易日，仅供实盘预热与查看）。
+   - `--live-pull` 模式：按规则页 K16 用短会话拉取最新数据并增量拼接（需凭据，先 net_preflight；不得与运行中的执行器同时建会话，
+     除非 probe P10 已确认双会话可行）。
+   - 运行结束写出数据报告 data/meta/report_<日期>.json 并复制到 future/progress/data_manifest/report_<日期>.json（入库）：
+     每个品种/周期的行数、起止、缺口、剔除行数、质量问题、复权校验相关系数、复权一致性误差最大值。只含数据统计，不含任何策略表现。
+8. 研究数据访问边界：store.load(..., end=None) 与 RollMap.adjusted(..., end) 的 end 由调用方传入；backtest 与研究代码传入 ledger.data.research_end
+   （由 backtest/run.py 读取 ledger 后传入，cta/ 内不读取 progress/）。
+
+三、测试（tests/，全部离线可跑，不连 TqSdk）
+- test_config：合法配置通过；二.1 中每一条不可变约束越界各有一个失败用例；未知键/缺失键/类型错误/非法 nan 各一个失败用例；
+  overlay 收紧通过、放宽失败、非白名单键失败；SHA256SUMS 不一致拒绝加载。
+- test_models：字段名与设计 §2.6 逐一比对（用 dataclasses.fields 与设计中的字段列表常量比较）。
+- test_clock：日盘、夜盘、跨午夜、周五夜盘归属下周一、节前无夜盘、时段末尾判定、时段首根、节假日天数；H4 分组（两种分组函数在正常时段结果一致）。
+- test_indicators：每个指标至少一个手算小样例（含 Wilder ATR、Donchian 不含当前 K 线、BBW 真实价格分母与分位、vol_ratio 槽位与"不含当日"）；
+  "无未来函数"测试：截断序列末尾后，前面各点的指标值不变；"平移不变性"测试：复权 OHLC 整体加常数（±1000 跳），差值类指标输出不变。
+- test_regime：UP/DOWN/FLAT 边界；d 的结果只作用于 d 之后的交易日。
+- test_store_sync：原子写入；重叠一致/不一致/出现缺口三种拼接；填充行与 NaN 行剔除；去掉正在形成的 K 线。
+- test_roll：两次换月的前复权结果与手算一致；换月当日夜盘归属新合约；gap 取前一交易日最后一根有成交的 1H；
+  test_anchor_no_future：在原始数据末尾追加一次 E 之后的换月，adjusted(end=E) 的全部值不变；复权一致性校验能发现 1 跳以上误差；
+  roll_plan：OI 条件连续 2 日才生成、强制期限、强制时主力未变取次远合约。
+- test_bars：H4 与 1D 合成（含 contract 取末根）；质量校验每条规则各一个用例；复权序列不做"价格 > 0"检查。
+- test_term：展期收益符号与年化；次主力选取；次主力成交量 < 主力 10% 或无成交时不过滤。
+
+四、验收（全部 pass 才能把 tasks."1".status 改为 done）
+  c1 pytest 全绿；check_rules 通过
+  c2 config 不可变约束、结构校验与 overlay 校验用例齐全并通过
+  c3 指标无未来函数测试、平移不变性测试与 test_anchor_no_future 通过
+  c4 sync_data.py --from-raw 在最新原始快照上运行成功（经 guard_run，1800 秒；快照未就绪记 blocked，并引用对应 blocker）
+  c5 数据报告：核心 10 个品种 1H/1D 均有数据；缺口与剔除行已列出；复权一致性误差 ≤ 0.5 跳；复权序列与 KQ.i@ 日收益相关系数 ≥ 0.95，
+     低于 0.95 的品种列出原因（设计 §3.5 第 6 条），并在报告中标为 WATCH 候选，不得直接删除数据
+  c6 交易日归属与 1H 槽位在真实数据上抽查：随机抽 20 根夜盘 K 线与 20 根日盘 K 线，核对交易日与槽位，结果写入数据报告
+  c7 代码 docstring 已标注设计章节；check_rules R7、R10 通过；reviews.md 有 `## 任务1 对照表`（设计条目 → 测试函数）
+
+五、报告：各检查项结果、数据报告摘要（品种数、行数、起止、缺口、相关系数最低的 3 个品种）、设计变更编号、未完成项与原因。

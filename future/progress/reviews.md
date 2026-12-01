@@ -308,3 +308,48 @@ c3 运行说明：`--strategy-module tests.fixtures.dummy_strategy`（哑策略�
   导致真实数据 5 年只有 2 笔交易。修复：改为按换月表判定——下一张换月记录在 5 个交易日内且新主力前一日
   `close_oi` ≥ 0.8 × 旧主力时才阻断开仓；修复后同配置 85 笔。
 
+## 2026-12-02 R-A 实现与复核（策略 A + 接口小改）
+
+### D-01（CLOSED）Walk-Forward 试验计数按折累乘
+
+- 现象：`backtest/walkforward.py` 在折循环内 `trials += len(scales)`，4 折 × 3 尺度 → `meta.trials = 12`；
+  设计 §7.4 第 2 条与 4 号指令二.3 规定「一次 `--scale auto` 的 WF 计 3 次试验」。
+- 证据：`runs/R-A/auto-wf-20261202-071943/meta.json` 的 `trials = 12`（4 折）。
+- 复现测试：`tests/test_walkforward.py::test_trials_counted_once_per_run`（3 折 × 3 尺度 → 期望 3）。
+- 修复：整次运行结束计一次 `trials = len(scales)`（提交 8a36296）。
+- 影响：只影响试验计数，不改变任何收益/风险数字；R-A 以修复后重跑的结果为准，旧 run 记 `void: D-01`
+  并按「作废 run 仍计入 trials_used」计 3 次。
+
+### 机械复核（本次改动：策略 A、`StrategyContext.price_tick`、WF 试验计数）
+
+| 命令 | 结果 |
+| --- | --- |
+| `python -m pytest tests -q`（PYTHONUTF8=1，经 guard_run） | `334 passed`（32.8 s） |
+| `python scripts/check_rules.py` | 违规 0 条，警告 0 条 |
+| `python scripts/verify_progress.py` | V1–V18 全部 PASS，FAILURES 0 |
+
+环境备注：未设 `PYTHONUTF8=1` 时 `tests/test_verify_progress.py::test_all_pass` 会因子进程 stdout
+用 GBK 编码而解码失败（`UnicodeDecodeError`），属于环境问题（规则页第六节第 1 条要求设置该变量），非代码缺陷。
+
+### 设计一致性抽查（策略 A，设计 §5.3）
+
+| 项目 | 检查 |
+| --- | --- |
+| 波动率闸门 | `ATR(20) ≥ k_atr × SMA(ATR, atr_sma_len=100)`，ATR 取信号周期（H4 尺度用 H4 ATR） |
+| 通道 | `donchian` 窗口 `[t−N … t−1]`（shift(1)，不含当前 K 线） |
+| 突破与量能 | `close ≥ upper + δ×ATR`、`vol_ratio ≥ m_vol`；H4 尺度用 H4 时段槽位量能 |
+| 持仓确认 | `ΔOI` 跨换月即不通过；同合约样本 < 20 记 NaN → 不通过 |
+| 止损 | 只给 `stop_raw = max(ref − 2×ATR, mid)`，夹逼与跳取整由 `size_stop_dist`（§4.6）执行 |
+| score | `min(1, 突破幅度/ATR)×0.5 + min(1, vol_ratio/2)×0.5` |
+| 冷却 | 退出后需 `close < upper`（多）/`close > lower`（空）才可再武装 |
+| 参数来源 | 全部来自 `config/strategies.toml` 三档表，无逐品种参数 |
+
+### TqSdk 口径（K1–K16）
+
+本次改动不涉及新的 TqSdk 调用；策略只消费只读上下文（复权已结算 K 线、ATR、Regime、量能、tick），
+`check_rules` 的 R1–R16 全部通过（无禁用接口、无 while 内订阅、无 `iloc[-1]`/前视写法）。
+
+### 接口小改（DC-09）
+
+`StrategyContext` 增加 `price_tick(product)`：止损距离取整需要最小变动价位；回测由
+`BacktestEngine.price_tick_value` 实现，实盘上下文留给任务 5。设计 §2.6、§3.5 相关描述同步更新。

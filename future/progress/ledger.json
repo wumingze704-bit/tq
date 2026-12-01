@@ -1,0 +1,96 @@
+{
+  "project": "cta-futures",
+  "updated": "2026-12-01",
+  "setup_done": false,
+  "stage": "setup",
+  "halt_reason": "",
+  "capital_cny": 30000,
+  "last_green_commit": "",
+  "env": {
+    "python": "C:/Users/32837/Desktop/tqsdk-python-master/tqsdk-python-master/future/.venv/Scripts/python.exe",
+    "python_version": "3.11.9",
+    "tqsdk_version": "3.10.6",
+    "module_path": "C:/Users/32837/Desktop/tqsdk-python-master/tqsdk-python-master/future/.venv/Lib/site-packages/tqsdk/__init__.py",
+    "git_root": "C:/Users/32837/Desktop/tqsdk-python-master/tqsdk-python-master",
+    "remote": "origin https://github.com/wumingze704-bit/tq.git"
+  },
+  "setup_steps": {
+    "1": "done",
+    "2": "done",
+    "3": "done",
+    "4": "done",
+    "5": "in_progress",
+    "6": "pending",
+    "7": "pending",
+    "8": "pending",
+    "9": "pending"
+  },
+  "probe": {
+    "file": "",
+    "date": "",
+    "items": {}
+  },
+  "data": {
+    "snapshot_dir": "",
+    "snapshot_end": "",
+    "products": [],
+    "research_end": "",
+    "holdout": {
+      "start": "",
+      "end": "",
+      "used": false
+    }
+  },
+  "tasks": {
+    "1": {"name": "基础与数据层", "status": "pending", "checks": {}},
+    "2": {"name": "风控与组合", "status": "pending", "checks": {}},
+    "3": {"name": "回测引擎", "status": "pending", "checks": {}},
+    "5": {"name": "实盘工程与本地模拟", "status": "pending", "checks": {}}
+  },
+  "research": {
+    "trial_budget": 40,
+    "trials_used": 0,
+    "rounds": [
+      {"id": "R-A", "strategy": "A", "batch": 1, "status": "pending", "trials": 0, "prereg_commit": "", "selected_scale": "", "runs": []},
+      {"id": "R-B", "strategy": "B", "batch": 1, "status": "pending", "trials": 0, "prereg_commit": "", "selected_scale": "", "runs": []},
+      {"id": "R-C", "strategy": "C", "batch": 2, "status": "pending", "trials": 0, "prereg_commit": "", "selected_scale": "", "runs": []},
+      {"id": "R-D", "strategy": "D", "batch": 3, "status": "pending", "trials": 0, "prereg_commit": "", "selected_scale": "", "runs": []},
+      {"id": "R-P", "strategy": "portfolio", "batch": 4, "status": "pending", "trials": 0, "prereg_commit": "", "selected_scale": "", "runs": []},
+      {"id": "R-H", "strategy": "holdout", "batch": 5, "status": "pending", "trials": 0, "prereg_commit": "", "selected_scale": "", "runs": []}
+    ]
+  },
+  "candidate": {
+    "id": "",
+    "status": "none",
+    "conditional": false,
+    "files_sha256": {}
+  },
+  "paper": {
+    "status": "not_started",
+    "start": "",
+    "trading_days": 0,
+    "pid_file": "",
+    "signal_match": null,
+    "drills": {}
+  },
+  "shadow": {
+    "status": "not_started",
+    "target": "",
+    "start": "",
+    "trading_days": 0,
+    "trades": 0,
+    "signal_match": null,
+    "avg_slippage_excess_ticks": null,
+    "disconnects_per_day": null
+  },
+  "live": {
+    "phase": "none",
+    "small_start": "",
+    "small_trading_days": 0,
+    "full_start": "",
+    "nav": null,
+    "peak_nav": null,
+    "dd": null
+  },
+  "blockers": []
+}

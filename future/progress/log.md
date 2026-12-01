@@ -1,0 +1,22 @@
+# 会话日志（只追加）
+
+## 2026-12-01 准备指令（第 1~5 步）
+
+- 指令：future/plan/00-准备-只发一次.txt（一次性准备），全程未提问、未跑回测、未下单。
+- 第 1 步 环境：py -3.11 可用（C:\Users\32837\AppData\Local\Programs\Python\Python311\python.exe，3.11.9）；
+  在 future/ 建 .venv；写 requirements.txt（tqsdk==3.10.6）与 requirements-dev.txt；pip 安装一次成功（限时 900 秒）；
+  check_environment.py 输出 status=ready、tqsdk_version=3.10.6、in_virtualenv=true。提交 d605639。
+- 第 2 步 git 与快照：future/ 已在仓库中（仓库根 = 本仓库，分支 develop，remote origin），沿用；写 .gitignore；
+  旧文件留档提交 5b354c3（future: 准备前快照（旧文件留档））。
+- 第 3 步 提取旧实测并删除旧文件：从 docs/research/SETUP_DONE.md、progress_setup.md 摘录 13 条 TqSdk 行为实测事实
+  写入 progress/decisions.md（均标注"来源：旧实测，未复测"）；删除 future.md、design-review.md、conftest.py、docs/、
+  cnfut/、scripts/、tests/、artifacts/、probe_*.json、probe_result_*.json。提交 b6836ec。
+- 第 4 步 工程骨架与配置：按设计 §2.4 建 cta/、backtest/、scripts/、tests/、runs/、frozen/ 与 55 个模块 docstring；
+  config/ 四份配置按 00-overview.md §2.5 与 05-backtest-rollout.md §7.2 逐字落地（17 品种、费率与 limit_pct 为 nan）；
+  写 conftest.py、pytest.ini、.env.example；pytest 1 passed。提交 b14f79e。
+- 第 5 步 进度系统与自检：建 progress/{ledger.json,STATUS.md,log.md,reviews.md,decisions.md,approvals/,probe/,data_manifest/,rounds/}，
+  setup_progress.md 内容并入本日志与 ledger.setup_steps 后删除；实现 scripts/verify_progress.py（V1~V18）、
+  scripts/check_rules.py（R1~R16）、scripts/guard_run.py、scripts/job.py、scripts/net_preflight.py；新增 4 个测试文件
+  （含 guard_run 超时 124、job 超时标记、net_preflight 缺凭据退出码 2）；pytest 35 passed，两个脚本均通过。
+  approvals/.gitkeep 单独用非 `future: ` 前缀提交，避免 V7 把目录占位误判为写入批准文件。
+

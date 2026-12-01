@@ -33,5 +33,29 @@
   第 6 步（TqSdk 实测）、第 7 步（原始快照）、第 8 步（留出集）标 deferred，下次会话自动重试；未记 B-CRED、未记 B-NET。
 - ledger：setup_steps 1~5、9 = done，6~8 = deferred；setup_done = true；stage = build。
 - 未执行 git push（同一联网时段限制），remote 已记录，下次会话补 push。
+## 2026-12-01 任务1 基础与数据层（0-总控调度）
+
+- 开场检查：环境 ready（Python 3.11.9 / TqSdk 3.10.6）；工作区干净；`job.py status` = no jobs；
+  凭据 TQ_AUTH_USER / TQ_AUTH_PASSWORD 可用（只检测存在性）；北京时间 19:08 处于 18:55–19:35 运维时段 → 本会话不做联网步骤；
+  setup_steps 6~8 为 deferred 但无法在运维时段补做，故按三.5 执行任务 1 的离线部分。
+- 交付（提交 87e454f、e7f9006）：
+  - `cta/config.py`：settings/universe/strategies/costs 四份 TOML 的键名、类型与取值校验；C2–C7 不可变约束（错误信息带约束编号）；
+    `FROZEN_FILES`（设计 §1.6 清单，展开 `cta/strategies/*.py` 为具体文件以匹配 verify_progress V15）；`verify_sha256sums`；
+    `load_research` / `load_runtime`（冻结 + `overlay_*.toml` 只收紧）/ `load_config`（V11 入口）。
+  - `cta/models.py`：§2.6 的 8 个数据结构，字段名与顺序逐字一致。
+  - `cta/clock.py`：`TradingCalendar`（交易日历、节假日天数）、`TradingHours`（quote.trading_time 解析、夜盘跨午夜）、
+    `BarClock`（T_end、settle 时刻、时段末尾/首根、1H 槽位、已到期槽位）、数据驱动 H4 分组。
+  - `cta/indicators.py`：SMA/EMA/Wilder ATR/Donchian（不含当前根）/Keltner/BOLL+BBW/BBW 分位/ADX/RSI/槽位归一量能。
+  - `cta/regime.py`：UP/DOWN/FLAT + ADX，`align_to_next_trading_day` 实现"d 的结果作用于 d 之后第一个交易日"。
+  - `cta/data/`：`store.py`（原子写入、meta、contracts、rolls、calendar）、`sync.py`（填充行/正在形成行/NaN 行剔除、重叠核对、缺口）、
+    `roll.py`（换月表、加法前复权、复权一致性、真实价格日收益、`roll_plan`）、`bars.py`（H4/1D 合成、§3.7 质量校验、复权一致校验）、
+    `term.py`（年化展期收益、次主力、流动性保护、veto/damp）。
+  - `scripts/sync_data.py`：`--from-raw` 构建本地库并写数据报告（含 c6 槽位抽查与复权相关系数），`--live-pull` 短会话增量同步。
+- 复核：pytest 150 passed（guard_run 900 秒）；check_rules 违规 0 警告 0；verify_progress FAILURES 0。
+  缺陷 D-01/D-02/D-03 均 CLOSED（修复提交 e7f9006）；无设计变更。
+- ledger：tasks."1".status = in_progress，c1/c2/c3/c7 = pass，c4/c5/c6 = blocked（新增 blocker B-SNAP，owner=ai）。
+  下一步：下次会话（运维时段之外）先让 00 指令补做第 6~8 步，再继续任务 1 的 c4–c6。
+- 未执行 git push（运维时段不联网），下次会话补 push。
+
 
 

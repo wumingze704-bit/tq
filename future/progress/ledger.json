@@ -42,7 +42,7 @@
     }
   },
   "tasks": {
-    "1": {"name": "基础与数据层", "status": "in_progress", "checks": {"c1": "pending", "c2": "pending", "c3": "pending", "c4": "pending", "c5": "pending", "c6": "pending", "c7": "pending"}},
+    "1": {"name": "基础与数据层", "status": "in_progress", "checks": {"c1": "pass", "c2": "pass", "c3": "pass", "c4": "blocked", "c5": "blocked", "c6": "blocked", "c7": "pass"}},
     "2": {"name": "风控与组合", "status": "pending", "checks": {}},
     "3": {"name": "回测引擎", "status": "pending", "checks": {}},
     "5": {"name": "实盘工程与本地模拟", "status": "pending", "checks": {}}
@@ -92,5 +92,7 @@
     "peak_nav": null,
     "dd": null
   },
-  "blockers": []
+  "blockers": [
+    {"id": "B-SNAP", "text": "原始数据快照未就绪（00 第 7 步 deferred：会话处于天勤运维时段 18:55–19:35 未联网）；任务1 c4–c6 依赖快照", "status": "open", "owner": "ai"}
+  ]
 }

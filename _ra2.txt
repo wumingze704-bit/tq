@@ -1,2 +1,0 @@
-﻿er\future\runs\R-A\auto-wf-20261202-071943\folds\fold_0.json 17338 07:22:22
-er\future\runs\R-A\auto-wf-20261202-071943\folds\fold_1.json 16124 07:25:10

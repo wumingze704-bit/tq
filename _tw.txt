@@ -1,8 +1,0 @@
-﻿
-progress\reviews.md:260:| §7.4 第 8 条：kind / trials 映射与确定性 | `tests/test_run_guard.py::tes
-t_kind_and_trials_mapping`、`tests/test_engine.py::test_determinism_two_runs_identical` |
-progress\reviews.md:279:| c3 真实复权数据上哑策略 wf（基准成本、`--round diag`） | pass | `runs/diag/norma
-l-diagnostic-20261201-233705/`：4 折（`folds/fold_0..3.json`）、`metrics.json`、`trades.csv`、`e
-quity.csv`、`config_snapshot/`、`meta.json`（kind=diagnostic、trials=0、data_end=20260529） |
-
-

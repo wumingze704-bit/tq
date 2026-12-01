@@ -51,6 +51,14 @@
 - **D-03 CLOSED**：`cta/data/bars.py::session_group` 把上午第二段（10:30–11:30）错归到下午段，与数据驱动分组不一致。
   复现：`tests/test_clock.py::test_two_h4_grouping_functions_agree`。修复：按 12:00 分界划分上午/下午，提交 `e7f9006`。
 
+- **D-04 CLOSED**：`scripts/net_preflight.py` 只用 `quote.datetime` 变化判定连通，非交易时段（15:00–21:00）行情不变，
+  预检必然失败并把联网工作误判为 B-NET。复现：2026-12-01 19:50 运行预检，连接与登录成功但 30 秒未收到更新。
+  修复：判据改为「行情快照变化 或 K 线数据到达」（`data_ready` / `settled_rows` 纯函数，`tests/test_net_preflight.py`
+  新增 2 个用例），提交 `01c6522`。
+- **D-05 CLOSED**：`scripts/check_rules.py` 的 R12 把 `TqScenario.scenario_insert_order(` 当成真实委托，
+  设计 §3.1 明确保证金试算属于允许用途，属误报。修复：R12 扫描前剔除 `scenario_insert_order(`，
+  `tests/test_check_rules.py::test_scenario_insert_order_is_not_r12` 覆盖，提交 `01c6522`。
+
 ## 任务2 机械复核（2026-12-01）
 
 | 命令 | 结果 |
@@ -133,4 +141,29 @@
 | §5.10 第 6、7 条 逐笔校验与被拒影子账本 | `test_watch_status_signal_rejected_into_shadow`、`test_strategy_allow_open_false_blocks`、`test_pending_product_is_not_opened_twice` |
 | §5.11 尺度切换（CAUTION / conditional / overlay 只收紧） | `test_caution_forces_conservative_scale` |
 | 验收 c4 端到端（开仓→保本→吊灯→离场 / 换月） | `test_trade_path.py::test_full_path_open_breakeven_trailing_exit`、`test_roll_path_returns_to_breakeven_with_preserved_r` |
+
+
+## 准备第 6~7 步 机械复核（2026-12-01）
+
+| 命令 | 结果 |
+| --- | --- |
+| `scripts/guard_run.py --timeout 900 -- .venv/Scripts/python.exe -m pytest tests -q` | `252 passed in 24.46s`（exit 0） |
+| `.venv/Scripts/python.exe scripts/check_rules.py` | `违规 0 条，警告 0 条`（exit 0） |
+| `.venv/Scripts/python.exe scripts/verify_progress.py` | `V1–V18 全 PASS，FAILURES 0`（exit 0） |
+| `scripts/guard_run.py --timeout 45 -- ... scripts/net_preflight.py` | `net_preflight: ok (kline)`（exit 0） |
+
+第 6 步逐项对照 00 第 6 步：P1 主连 1H（10 品种 × 8000 根、槽位分布与槽位时长）、P2 主连 1D（首末日期 + 交易日 00:00 校验）、
+P3 quote 字段（17 品种 + 具体合约对照、limit_pct）、P4 `query_his_cont_quotes` n 递减试探、P5 每品种 4 个已下市合约 1H + `query_symbol_info`、
+P6 交易日历、P7 `get_trading_status` 原样报错（实测无权限错误，按 K1 仍不使用）、P8 `TqBacktest` 最近 3 个交易日、P9 `TqScenario` 与 `quote.margin` 对比、
+P10 双会话。全部写 `progress/probe/probe_20261201.json`，无一项以"未执行"充当通过。
+
+第 7 步对照：17 品种均含 `KQ.m@` 1H/1D 与 `KQ.i@` 1D；换月表 `n=2000`；每个具体合约 1H/1D 按 `(expire−900 天, expire]` 截取；
+元数据写 `contracts.json`（`query_symbol_info` + 未下市合约 quote 的 margin/commission）；`calendar.csv`；文件原子写；清单记 sha256；
+每个品种独立子进程（900 秒）串行；只保存已结算 K 线（去填充行、去 NaN、去未收盘行）。作业未完成部分在下次会话核对。
+
+设计一致性抽查：`cta/config.py` 仍拒绝未授权键（limit_pct 允许 nan 或 0<值<1，实测 0.05–0.18 合法）；`cta/universe.py` 的 `MarginSource`
+为纯逻辑注入，DC-01 的"具体合约 quote"要求由后续 broker 层（任务 5）实现，本次无代码影响；设计文档已按 DC-01~DC-06 同步，未触及不可变约束。
+
+TqSdk 口径抽查：新增脚本全部 `wait_update(deadline=...)`（R8 通过）；`get_kline_serial` 只在 for 循环中订阅一次、`data_length=8000`、
+`duration` ∈ {3600, 86400}；无 `time.sleep`、无 `TargetPosTask`、无 `insert_order`、无批量结束进程；凭据只从环境变量读取，输出与清单中无凭据值。
 

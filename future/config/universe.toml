@@ -25,100 +25,100 @@ merge_threshold = 0.7
 exchange = "DCE"
 sector = "农产品"
 cluster = "玉米"
-limit_pct = nan
+limit_pct = 0.06
 
 [products.m]
 exchange = "DCE"
 sector = "农产品"
 cluster = "蛋白粕"
-limit_pct = nan
+limit_pct = 0.06
 
 [products.RM]
 exchange = "CZCE"
 sector = "农产品"
 cluster = "蛋白粕"
-limit_pct = nan
+limit_pct = 0.06
 
 [products.MA]
 exchange = "CZCE"
 sector = "能源化工"
 cluster = "煤化工"
-limit_pct = nan
+limit_pct = 0.08
 
 [products.TA]
 exchange = "CZCE"
 sector = "能源化工"
 cluster = "聚酯"
-limit_pct = nan
+limit_pct = 0.08
 
 [products.v]
 exchange = "DCE"
 sector = "能源化工"
 cluster = "氯碱"
-limit_pct = nan
+limit_pct = 0.06
 
 [products.bu]
 exchange = "SHFE"
 sector = "能源化工"
 cluster = "油品"
-limit_pct = nan
+limit_pct = 0.14
 
 [products.rb]
 exchange = "SHFE"
 sector = "黑色建材"
 cluster = "成材"
-limit_pct = nan
+limit_pct = 0.05
 
 [products.FG]
 exchange = "CZCE"
 sector = "黑色建材"
 cluster = "玻璃纯碱"
-limit_pct = nan
+limit_pct = 0.081
 
 [products.SA]
 exchange = "CZCE"
 sector = "黑色建材"
 cluster = "玻璃纯碱"
-limit_pct = nan
+limit_pct = 0.071
 
 [products.hc]
 exchange = "SHFE"
 sector = "黑色建材"
 cluster = "成材"
-limit_pct = nan
+limit_pct = 0.05
 
 [products.eg]
 exchange = "DCE"
 sector = "能源化工"
 cluster = "聚酯"
-limit_pct = nan
+limit_pct = 0.06
 
 [products.pp]
 exchange = "DCE"
 sector = "能源化工"
 cluster = "烯烃"
-limit_pct = nan
+limit_pct = 0.06
 
 [products.l]
 exchange = "DCE"
 sector = "能源化工"
 cluster = "烯烃"
-limit_pct = nan
+limit_pct = 0.06
 
 [products.fu]
 exchange = "SHFE"
 sector = "能源化工"
 cluster = "油品"
-limit_pct = nan
+limit_pct = 0.18
 
 [products.SR]
 exchange = "CZCE"
 sector = "农产品"
 cluster = "软商品"
-limit_pct = nan
+limit_pct = 0.05
 
 [products.cs]
 exchange = "DCE"
 sector = "农产品"
 cluster = "玉米"
-limit_pct = nan
+limit_pct = 0.05

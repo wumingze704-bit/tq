@@ -81,3 +81,19 @@
 - ledger：tasks."2" = done，c1–c4 全 pass；last_green_commit 待本轮提交后更新。
 - 未执行联网步骤（K12 运维时段），setup_steps 6~8 仍 deferred，任务 1 的 c4–c6 仍 blocked（B-SNAP）。
 
+
+## 2026-12-01 准备补做第 6~7 步（0-总控会话）
+
+- 开场：HEAD=c468eaa 与 last_green_commit=daca7e9 不一致 → 全量自检 `249 passed`、check_rules 0/0、V1–V18 PASS，
+  `last_green_commit` 更新为 c468eaa；`git pull --rebase` 已是最新；凭据 TQ_AUTH_USER / TQ_AUTH_PASSWORD 可用（只检测存在性）；
+  `job.py status` = no jobs；北京 19:49 不在 K12 运维时段，故按 0-总控 三.0 补做第 6~8 步。
+- 缺陷 D-04 / D-05（提交 01c6522）：net_preflight 非交易时段判据改为「行情更新 或 K 线数据到达」；
+  check_rules 的 R12 不再把 `scenario_insert_order` 当真实委托。修复后 `net_preflight: ok (kline)`。
+- 第 6 步完成：新写 `scripts/probe_tqsdk.py`（P1~P10，逐项经 guard_run 单项运行），
+  结果 `progress/probe/probe_20261201.json` 全部 ok；P3 实测的 limit_pct 写入 `config/universe.toml` 的 17 个品种。
+  设计变更 DC-01~DC-06 记入 `progress/decisions.md` 并同步修改 design/01-data.md、design/02-risk.md。
+- 第 7 步：新写 `scripts/snapshot_raw.py`（清单续跑、单品种子进程 900 秒、CZCE 有效区间截取、原子写、只存已结算 K 线）；
+  先单独跑 c（74 个文件 / 35 个合约 / 0 失败），随后以后台作业 `snapshot`（pid 40808，timeout 21600）跑其余 16 个品种。
+  作业未完成：第 7 步 in_progress、第 8 步 pending，B-SNAP 保持 open。
+- 复核：`pytest` 252 passed（guard_run 900 秒）、`check_rules` 违规 0 警告 0、`verify_progress` V1–V18 全 PASS（FAILURES 0）。
+

@@ -20,15 +20,26 @@
     "3": "done",
     "4": "done",
     "5": "done",
-    "6": "deferred",
-    "7": "deferred",
-    "8": "deferred",
+    "6": "done",
+    "7": "in_progress",
+    "8": "pending",
     "9": "done"
   },
   "probe": {
-    "file": "",
-    "date": "",
-    "items": {}
+    "file": "progress/probe/probe_20261201.json",
+    "date": "2026-12-01",
+    "items": {
+      "P1": "ok",
+      "P2": "ok",
+      "P3": "ok",
+      "P4": "ok",
+      "P5": "ok",
+      "P6": "ok",
+      "P7": "ok",
+      "P8": "ok",
+      "P9": "ok",
+      "P10": "ok"
+    }
   },
   "data": {
     "snapshot_dir": "",
@@ -93,7 +104,7 @@
     "dd": null
   },
   "blockers": [
-    {"id": "B-SNAP", "text": "原始数据快照未就绪（00 第 7 步 deferred：2026-12-01 两次会话均落在天勤运维时段 18:55–19:35 未联网）；任务1 c4–c6 依赖快照", "status": "open", "owner": "ai"},
+    {"id": "B-SNAP", "text": "原始数据快照作业 snapshot 运行中（2026-12-01 启动，17 个品种，单品种子进程上限 900 秒）；任务1 c4–c6 依赖快照完成后执行", "status": "open", "owner": "ai"},
     {"id": "B-FEE", "text": "config/costs.toml 的手续费与保证金率为 nan，回测成本与入池保证金估算按缺失处理；R-P 冻结候选前必须由使用者按期货公司实际费率填写", "status": "open", "owner": "user"}
   ]
 }

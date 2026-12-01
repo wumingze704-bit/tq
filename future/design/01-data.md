@@ -13,7 +13,7 @@
 | 主连映射        | `api.query_cont_quotes()`、`api.query_his_cont_quotes(symbol, n)`、`quote.underlying_symbol`                               | `DataDownloader`                   |
 | 合约查询        | `api.query_quotes(...)`、`api.query_symbol_info(...)`（含已下市合约的 `expire_datetime`、`price_tick`、`volume_multiple`） | —                                  |
 | 交易日历        | `api.get_trading_calendar(start_dt, end_dt)`                                                                               | —                                  |
-| 交易时段        | `quote.trading_time`（`day` / `night` 时段列表）+ 交易日历                                                                 | `get_trading_status`（需付费权限） |
+| 交易时段        | `quote.trading_time`（`day` / `night` 时段列表）+ 交易日历                                                                 | `get_trading_status`（本项目不使用） |
 | 账户与持仓      | `api.get_account()`、`api.get_position()`、`api.get_order()`、`api.get_trade()`                                            | 本地风控规则接口                   |
 | 保证金试算      | `TqScenario(api, account=..., positions=..., init_balance=...)`                                                            | —                                  |
 
@@ -25,6 +25,9 @@
 - 日线 K 线的 `datetime` 为交易日当天 00:00，同一根日线已包含前一自然日 21:00 起的夜盘；日线的交易日直接取 `datetime` 的日期。
 - 无成交的 K 线可能返回 `close=NaN`、`volume=0` 的整行；序列开头不足 `data_length` 时有 `datetime=0` 的填充行。
 - 主连 `KQ.m@...` 只能看不能下单；交易、保证金与手续费计算一律使用 `quote.underlying_symbol` 解析出的具体合约，`underlying_symbol` 为空时视为数据未就绪。
+- 主连 `KQ.m@...` 的 `margin`、`commission` 为空，`expire_datetime` 为 nan，`open_min_*_order_volume` 为 0；保证金、手续费、最小开仓手数与到期日一律取具体合约的 `quote` 或 `query_symbol_info`。
+- CZCE 合约代码只含三位年月（如 `RM601`），同一代码在 10 年后重复，`get_kline_serial` 返回的序列会混入 10 年前同名合约的 K 线；具体合约 K 线必须按 `(expire_datetime − 900 天, expire_datetime]` 截取。
+- 交易时段只依据 `quote.trading_time` 与交易日历，不依赖 `get_trading_status`。
 - 历史合约发现不得用 `expired=False` 过滤；历史合约是否可用以能否取到 K 线为准。
 - 天勤服务器每日 19:00–19:30 为运维时间，此时段不安排连接、计划重启与数据同步。
 
@@ -38,7 +41,7 @@
 | 指数      | `KQ.i@{EX}.{product}`            | 86400       | 复权序列校验                 |
 | H4 时段线 | 本地由 1H 合成                   | —           | 中周期结构确认               |
 
-8000 根 1H 约覆盖 5 年（有夜盘品种每日约 6 根 1H），8000 根日线覆盖全部上市历史。
+8000 根 1H 实测覆盖约 4.7 年（有夜盘品种每日 7 根，起点 09/10/11/13/14/21/22 点），8000 根日线覆盖约 10 年上市历史。
 
 ### 3.3 存储布局
 
@@ -99,13 +102,13 @@ sync(symbol, duration):
 - 实时订阅直接使用 `data_length=8000`。30 个序列内存占用约 20 MB，可同时满足指标预热与增量落盘。
 - 离线超过 8000 根造成的缺口无法用免费接口补齐，`meta` 中永久记录缺口区间，回测引擎跳过缺口所在交易日的信号。
 - 每日 15:15 与夜盘收盘后 15 分钟执行一次全量 `sync`，修正盘中追加可能产生的偏差。该 `sync` 使用实盘进程中已订阅的序列，不新建会话。
-- 具体合约（含已下市合约）的历史回填由 `scripts/sync_data.py` 在独立的短会话中串行执行，完成后关闭 TqApi。两个 TqApi 会话能否同时在线以实测为准；未验证前，回填只在实盘进程停止时运行。
+- 具体合约（含已下市合约）的历史回填由 `scripts/sync_data.py` 在独立的短会话中串行执行，完成后关闭 TqApi。实测两个 TqApi 会话可同时在线（会话 A 取数期间建立会话 B 成功，A 仍能完成新请求）；取数仍按串行礼仪执行，回填优先在实盘进程停止或非交易时段运行。
 
 ### 3.5 换月表与前复权序列
 
 主连 K 线在换月处存在价差跳空，直接计算通道与均线会产生假突破，信号计算一律使用本地复权序列。
 
-1. 换月表：`query_his_cont_quotes(KQ.m@..., n)` 获取历史每日主力合约，与本地 `rolls/*.csv` 合并；之后每日收盘追加当日 `quote.underlying_symbol`。换月表按交易日记录：主力在交易日 d 由 X 变为 Y 时，d 的夜盘 K 线起即属于 Y。`n` 的可用上限以实测为准，取不到的早期区间记为缺口。
+1. 换月表：`query_his_cont_quotes(KQ.m@..., n)` 获取历史每日主力合约，与本地 `rolls/*.csv` 合并；之后每日收盘追加当日 `quote.underlying_symbol`。换月表按交易日记录：主力在交易日 d 由 X 变为 Y 时，d 的夜盘 K 线起即属于 Y。`n` 的可用上限实测为 2000（更早返回被截断），主连换月表最早可回溯到 2018-08-31；更早区间记为缺口。
 2. 复权方式：加法前复权。最新一段保持真实价格，历史段整体平移。
 3. 换月日 d（主力由 X 切换为 Y）的价差：`gap = close_Y − close_X`，两者均取 d 的前一交易日及之前最后一根有成交的 1H 收盘价；d 之前全部 K 线的 OHLC 加上累计 `gap`，`adj` 列记录该行的累计平移量。
 4. 具体合约 X、Y 的 K 线从各自合约的 1H 序列取得；单个合约上市期内 1H 不超过 8000 根，可完整获取。
@@ -141,6 +144,7 @@ sync(symbol, duration):
 | 时段合法 | K 线起点落在合约交易时段内                                                          | 剔除并记录                   |
 | 异常跳变 | 原始序列单根相对前收的涨跌幅 > `limit_pct` × 1.2（`limit_pct` 为 nan 时跳过并记录） | 标记可疑，当日禁止该品种开仓 |
 | 复权一致 | 复权价 − adj 与对应具体合约真实价相差 > 0.5 跳                                      | 拒绝用于回测，告警           |
+| 合约区间 | 具体合约 K 线必须落在 `(expire_datetime − 900 天, expire_datetime]` 内（CZCE 代码十年歧义） | 剔除区间外的行并记录         |
 | 零成交   | 连续 3 根 `volume == 0`（交易时段内）                                               | 标记流动性异常               |
 | 数据陈旧 | 交易时段内 `quote.datetime`（字符串，解析后比较）超过 60 秒未变化                   | 触发熔断 `DATA_STALE`        |
 

@@ -58,7 +58,7 @@
 | 模式              | 来源                                                                                                                                                                                                       | 说明                                                                                               |
 | ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | `shadow` / `live` | `TqScenario(api, account=当前账户, positions=api.get_position(), init_balance=account.balance)` 中 `scenario_insert_order(symbol, "BUY", "OPEN", 1, last_price)` 前后 `scenario_get_account().margin` 之差 | 账户专属保证金率；首次查询同步阻塞，CTP 约每秒 1 个新合约，只在 15:15 日终任务中执行，不进入主循环 |
-| 回退              | `quote.margin`                                                                                                                                                                                             | 每手保证金金额，不是比率；`TqScenario` 查询失败时使用并告警 WARN                                   |
+| 回退              | `underlying_symbol` 具体合约的 `quote.margin`                                                                                                                                                             | 每手保证金金额，不是比率（主连 `KQ.m@` 的 `margin` 为空，不能用）；`TqScenario` 查询失败时使用并告警 WARN |
 | acktest        | 真实价格 × multiplier × broker_margin_rate[product] | 历史保证金率不可得，按配置估算并在报告中注明；禁止使用复权价 |
 
 - `broker_margin_rate` 与 `margin_markup` 来自 `costs.toml`，按期货公司实际费率维护。

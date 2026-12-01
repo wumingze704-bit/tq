@@ -17,65 +17,67 @@ stage: build
 | 3 提取旧实测并删除旧文件 | done |
 | 4 工程骨架与配置 | done |
 | 5 进度系统与自检脚本 | done |
-| 6 TqSdk 免费版实测 | deferred（本次会话 19:30 仍处于运维时段 18:55–19:35，未联网） |
-| 7 原始数据快照 | deferred（同上；因此任务 1 的 c4–c6 阻塞） |
-| 8 划定留出集 | deferred（依赖第 7 步） |
-| 9 收尾 | done（进行中，随每次任务复核更新 last_green_commit） |
+| 6 TqSdk 免费版实测 | done（P1–P10 全部 ok，见 `progress/probe/probe_20261201.json`） |
+| 7 原始数据快照 | in_progress（后台作业 `snapshot`，2026-12-01T20:23 启动） |
+| 8 划定留出集 | pending（等第 7 步完成） |
+| 9 收尾 | done（随每次任务复核更新 last_green_commit） |
+
+## 第 6 步实测摘要（2026-12-01）
+
+| 项 | 结论 |
+| --- | --- |
+| P1 主连 1H | 10 个核心品种各 8000 根，覆盖 2022-03-03 至 2026-12-01；槽位 09/10/11/13/14/21/22 共 7 个，11:00 槽位实际 120 分钟（含午休） |
+| P2 主连 1D | 8000 根，2016-01-05 至 2026-12-01（SA 自 2019-12-06），全部为交易日 00:00 |
+| P3 quote 字段 | 17 个品种；主连 `margin`/`commission` 为 None、`expire_datetime` nan；具体合约 margin 如 c 1512.7、rb 2148.3、bu 5240.4、fu 6358.4；limit_pct 已写入配置 |
+| P4 换月表 | `n=2000` 完整返回，最早 2018-08-31；10 个品种各 21–44 个合约 |
+| P5 历史合约 | 每品种 4 个已下市合约 1H 全部可得；`query_symbol_info` 35 列含 `expire_datetime`/`price_tick`/`volume_multiple` |
+| P6 交易日历 | 2022-03-03 至 2026-12-31 共 1174 个交易日，字段 `date`/`trading` |
+| P7 交易状态 | 实测返回 `NOTRADING`（可用），但按规则页 K1 与设计 §3.1 仍不使用 |
+| P8 TqBacktest | 免费版可用（最近 3 个交易日回测至 `BacktestFinished`） |
+| P9 TqScenario | 增量保证金与具体合约 `quote.margin` 完全相等（10 个品种） |
+| P10 双会话 | 会话 B 可与会话 A 同时在线，A 仍能完成新请求 |
+
+## 数据快照与留出集
+
+- 目录：`data/raw/20261201/`（kline/1h、kline/1d、rolls、contracts.json、calendar.csv）
+- 清单：`progress/data_manifest/raw_20261201.json`（已完成 c：74 个文件、35 个合约、0 失败；其余 16 个品种作业运行中）
+- 留出集：未划定（等第 7 步完成后按 00 第 8 步写入 ledger）
+- `data/bars/` 下有旧工程遗留的 parquet（不在 git、未被本项目读取），保留未动用
 
 ## 任务状态
 
 | 任务 | 状态 | 检查项 |
 | --- | --- | --- |
-| 1 基础与数据层 | in_progress | c1 pass、c2 pass、c3 pass、c7 pass；c4/c5/c6 blocked（等原始快照） |
-| 2 风控与组合 | done | c1 pass（pytest 全绿 + 七个模块无 tqsdk 导入）、c2 pass（对照表见 reviews.md）、c3 pass（V11）、c4 pass（端到端与换月路径） |
+| 1 基础与数据层 | in_progress | c1/c2/c3/c7 pass；c4/c5/c6 blocked（等原始快照） |
+| 2 风控与组合 | done | c1–c4 pass |
 | 3 回测引擎 | pending | — |
 | 5 实盘工程与本地模拟 | pending | — |
 
-任务 2 已交付：
+## 设计变更（DC）
 
-- `cta/universe.py`：§4.2 八条入池规则（含封板判定与 5 日剔除倒计时）、§4.3 板块/相关性簇限额与 60 日相关性复核、
-  `MarginSource` 抽象（回测=真实价格×乘数×broker_margin_rate×margin_markup；`quote.margin` 回退；TqScenario 失败回退并告警）。
-- `cta/risk.py`：§4.5 十五项顺序校验（`CHECK_ORDER`）、§4.4 末尾槽位取 min、批内保证金与 Heat 累计、
-  占用/释放/成交/平仓/保本记账。
-- `cta/stops.py`：§4.6 状态机（PENDING_ENTRY→INITIAL→BREAKEVEN→TRAILING→ROLLING/PENDING_EXIT→CLOSED）、
-  止损距离 clip 与取整、成交定止损、保本/吊灯/时间止损/节前处理、双重确认与连续 3 次越过、冷却期、§6.2 换月平移。
-- `cta/guard.py`：§4.4 净值单位（入金/出金折算份额）、§4.7 五态状态机与 halt_trigger 重新武装、单日亏损、
-  策略连亏降档/暂停/影子恢复、风险度两档降仓。
-- `cta/fuse.py`：§4.8 七种熔断与解除，ORDER_RATE 只计开仓报撤单。
-- `cta/strategies/base.py`：§5.1 Strategy 抽象与 StrategyContext、通用信号状态机、`stop_raw` 统一约束与信号构造。
-- `cta/portfolio.py`：§5.10 七条仲裁规则、§5.11 尺度切换、影子账本。
-
-## 复核（2026-12-01 任务2）
-
-- `pytest tests -q`（经 guard_run，900 秒）：249 passed
-- `scripts/check_rules.py`：违规 0 条，警告 0 条
-- `scripts/verify_progress.py`：V1–V18 全 PASS，FAILURES 0
-- 缺陷：无新增（D-01/D-02/D-03 已在前一轮 CLOSED）
-- 设计变更：无
-
-## 数据快照与留出集
-
-- 原始快照：未生成（`data/raw/` 为空，setup 第 7 步 deferred）
-- 留出集：未划定（ledger.data.research_end / holdout 均为空，holdout.used=false）
+- DC-01 主连 quote 的 `margin`/`commission` 为空 → 一律取具体合约
+- DC-02 CZCE 三位代码十年歧义 → 具体合约按 `(expire_datetime − 900 天, expire_datetime]` 截取
+- DC-03 `get_trading_status` 实测可用但仍禁用
+- DC-04 1H 槽位与换月表覆盖范围实测值
+- DC-05 TqScenario 增量保证金 = 具体合约 quote.margin
+- DC-06 两个 TqApi 会话可同时在线
 
 ## blockers
 
-- B-SNAP（owner=ai，open）：原始数据快照未就绪 → 任务 1 的 c4–c6 无法执行；下次会话在运维时段之外先由 00 指令补做第 6~8 步
-- B-FEE（owner=user，open）：`config/costs.toml` 的费率与保证金率为 nan，回测成本只能按缺失处理（R-P 冻结前必须完成）
+- B-SNAP（owner=ai，open）：快照作业 `snapshot` 运行中，完成后任务 1 的 c4–c6 才可执行
+- B-FEE（owner=user，open）：`config/costs.toml` 的费率与保证金率为 nan，回测成本按缺失处理（R-P 冻结前必须完成）
 
 ## 仍为 nan 的配置项
 
-- `config/universe.toml`：17 个品种的 `limit_pct`（等待第 6 步 P3 实测写入）
-- `config/costs.toml`：17 个品种的 `open_fee` / `close_fee` / `close_today_fee` / `broker_margin_rate`（使用者填写，B-FEE）
+- `config/costs.toml`：17 个品种的 `open_fee` / `close_fee` / `close_today_fee` / `broker_margin_rate`
+- `config/settings.toml`：`roll.broker_extra_days` 由使用者按期货公司要求填写
 
 ## 下一步
 
-按 build 顺序推进任务 3（回测引擎）。任务 1 的 c4–c6 需等原始快照（下次会话避开 18:55–19:35，由 00 指令补做第 6~8 步）。
+- 下次会话先 `job.py status`；作业 done 后按 00 第 7 步核对清单并提交，再做第 8 步划定留出集。
+- 之后回到 build：任务 1 的 c4–c6 → 任务 3 回测引擎。
 
 ## 使用者本人要做的事
 
-1. 按期货公司费率填写 `config/costs.toml` 的 `open_fee` / `close_fee` / `close_today_fee` / `broker_margin_rate`，以及
-   `config/settings.toml` 的 `roll.broker_extra_days`。
-2. 下次会话请避开北京时间 18:55–19:35（天勤运维时段），以便补做第 6~8 步。
-3. 第 7 步快照完成后，把 `future/data/raw/` 另行备份（免费接口只能取最近 8000 根）。
-
+1. 按期货公司费率填写 `config/costs.toml` 的 `open_fee` / `close_fee` / `close_today_fee` / `broker_margin_rate`，以及 `config/settings.toml` 的 `roll.broker_extra_days`。
+2. 快照完成后把 `future/data/raw/` 另行备份（免费接口只能取最近 8000 根，过期数据无法重新获取）。

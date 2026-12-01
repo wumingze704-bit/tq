@@ -1,0 +1,3555 @@
+{
+  "date": "20261201",
+  "items": {
+    "P1": {
+      "status": "ok",
+      "detail": {
+        "products": {
+          "c": {
+            "settled": 8000,
+            "first": "2022-03-03 09:00:00",
+            "last": "2026-12-01 14:00:00",
+            "slot_counts": {
+              "09:00": 1152,
+              "10:00": 1152,
+              "11:00": 1152,
+              "13:00": 1152,
+              "14:00": 1152,
+              "21:00": 1120,
+              "22:00": 1120
+            },
+            "slot_minutes": {
+              "09:00": 60.0,
+              "10:00": 60.0,
+              "11:00": 120.0,
+              "13:00": 60.0,
+              "21:00": 60.0
+            },
+            "symbol": "KQ.m@DCE.c",
+            "rows": 8000,
+            "ready": true
+          },
+          "m": {
+            "settled": 8000,
+            "first": "2022-03-03 09:00:00",
+            "last": "2026-12-01 14:00:00",
+            "slot_counts": {
+              "09:00": 1152,
+              "10:00": 1152,
+              "11:00": 1152,
+              "13:00": 1152,
+              "14:00": 1152,
+              "21:00": 1120,
+              "22:00": 1120
+            },
+            "slot_minutes": {
+              "09:00": 60.0,
+              "10:00": 60.0,
+              "11:00": 120.0,
+              "13:00": 60.0,
+              "21:00": 60.0
+            },
+            "symbol": "KQ.m@DCE.m",
+            "rows": 8000,
+            "ready": true
+          },
+          "RM": {
+            "settled": 8000,
+            "first": "2022-03-03 09:00:00",
+            "last": "2026-12-01 14:00:00",
+            "slot_counts": {
+              "09:00": 1152,
+              "10:00": 1152,
+              "11:00": 1152,
+              "13:00": 1152,
+              "14:00": 1152,
+              "21:00": 1120,
+              "22:00": 1120
+            },
+            "slot_minutes": {
+              "09:00": 60.0,
+              "10:00": 60.0,
+              "11:00": 120.0,
+              "13:00": 60.0,
+              "21:00": 60.0
+            },
+            "symbol": "KQ.m@CZCE.RM",
+            "rows": 8000,
+            "ready": true
+          },
+          "MA": {
+            "settled": 8000,
+            "first": "2022-03-03 09:00:00",
+            "last": "2026-12-01 14:00:00",
+            "slot_counts": {
+              "09:00": 1152,
+              "10:00": 1152,
+              "11:00": 1152,
+              "13:00": 1152,
+              "14:00": 1152,
+              "21:00": 1120,
+              "22:00": 1120
+            },
+            "slot_minutes": {
+              "09:00": 60.0,
+              "10:00": 60.0,
+              "11:00": 120.0,
+              "13:00": 60.0,
+              "21:00": 60.0
+            },
+            "symbol": "KQ.m@CZCE.MA",
+            "rows": 8000,
+            "ready": true
+          },
+          "TA": {
+            "settled": 8000,
+            "first": "2022-03-03 09:00:00",
+            "last": "2026-12-01 14:00:00",
+            "slot_counts": {
+              "09:00": 1152,
+              "10:00": 1152,
+              "11:00": 1152,
+              "13:00": 1152,
+              "14:00": 1152,
+              "21:00": 1120,
+              "22:00": 1120
+            },
+            "slot_minutes": {
+              "09:00": 60.0,
+              "10:00": 60.0,
+              "11:00": 120.0,
+              "13:00": 60.0,
+              "21:00": 60.0
+            },
+            "symbol": "KQ.m@CZCE.TA",
+            "rows": 8000,
+            "ready": true
+          },
+          "v": {
+            "settled": 8000,
+            "first": "2022-03-03 09:00:00",
+            "last": "2026-12-01 14:00:00",
+            "slot_counts": {
+              "09:00": 1152,
+              "10:00": 1152,
+              "11:00": 1152,
+              "13:00": 1152,
+              "14:00": 1152,
+              "21:00": 1120,
+              "22:00": 1120
+            },
+            "slot_minutes": {
+              "09:00": 60.0,
+              "10:00": 60.0,
+              "11:00": 120.0,
+              "13:00": 60.0,
+              "21:00": 60.0
+            },
+            "symbol": "KQ.m@DCE.v",
+            "rows": 8000,
+            "ready": true
+          },
+          "bu": {
+            "settled": 8000,
+            "first": "2022-03-03 09:00:00",
+            "last": "2026-12-01 14:00:00",
+            "slot_counts": {
+              "09:00": 1152,
+              "10:00": 1152,
+              "11:00": 1152,
+              "13:00": 1152,
+              "14:00": 1152,
+              "21:00": 1120,
+              "22:00": 1120
+            },
+            "slot_minutes": {
+              "09:00": 60.0,
+              "10:00": 60.0,
+              "11:00": 120.0,
+              "13:00": 60.0,
+              "21:00": 60.0
+            },
+            "symbol": "KQ.m@SHFE.bu",
+            "rows": 8000,
+            "ready": true
+          },
+          "rb": {
+            "settled": 8000,
+            "first": "2022-03-03 09:00:00",
+            "last": "2026-12-01 14:00:00",
+            "slot_counts": {
+              "09:00": 1152,
+              "10:00": 1152,
+              "11:00": 1152,
+              "13:00": 1152,
+              "14:00": 1152,
+              "21:00": 1120,
+              "22:00": 1120
+            },
+            "slot_minutes": {
+              "09:00": 60.0,
+              "10:00": 60.0,
+              "11:00": 120.0,
+              "13:00": 60.0,
+              "21:00": 60.0
+            },
+            "symbol": "KQ.m@SHFE.rb",
+            "rows": 8000,
+            "ready": true
+          },
+          "FG": {
+            "settled": 8000,
+            "first": "2022-03-03 09:00:00",
+            "last": "2026-12-01 14:00:00",
+            "slot_counts": {
+              "09:00": 1152,
+              "10:00": 1152,
+              "11:00": 1152,
+              "13:00": 1152,
+              "14:00": 1152,
+              "21:00": 1120,
+              "22:00": 1120
+            },
+            "slot_minutes": {
+              "09:00": 60.0,
+              "10:00": 60.0,
+              "11:00": 120.0,
+              "13:00": 60.0,
+              "21:00": 60.0
+            },
+            "symbol": "KQ.m@CZCE.FG",
+            "rows": 8000,
+            "ready": true
+          },
+          "SA": {
+            "settled": 8000,
+            "first": "2022-03-03 09:00:00",
+            "last": "2026-12-01 14:00:00",
+            "slot_counts": {
+              "09:00": 1152,
+              "10:00": 1152,
+              "11:00": 1152,
+              "13:00": 1152,
+              "14:00": 1152,
+              "21:00": 1120,
+              "22:00": 1120
+            },
+            "slot_minutes": {
+              "09:00": 60.0,
+              "10:00": 60.0,
+              "11:00": 120.0,
+              "13:00": 60.0,
+              "21:00": 60.0
+            },
+            "symbol": "KQ.m@CZCE.SA",
+            "rows": 8000,
+            "ready": true
+          }
+        },
+        "wait_seconds": 25,
+        "elapsed_s": 64.3
+      },
+      "ts": "2026-12-01T19:57:45"
+    },
+    "P2": {
+      "status": "ok",
+      "detail": {
+        "products": {
+          "c": {
+            "symbol": "KQ.m@DCE.c",
+            "rows": 8000,
+            "ready": true,
+            "settled": 2649,
+            "first_date": "2016-01-05",
+            "last_date": "2026-12-01",
+            "all_beijing_midnight": true,
+            "midnight_ratio": 1.0
+          },
+          "m": {
+            "symbol": "KQ.m@DCE.m",
+            "rows": 8000,
+            "ready": true,
+            "settled": 2649,
+            "first_date": "2016-01-05",
+            "last_date": "2026-12-01",
+            "all_beijing_midnight": true,
+            "midnight_ratio": 1.0
+          },
+          "RM": {
+            "symbol": "KQ.m@CZCE.RM",
+            "rows": 8000,
+            "ready": true,
+            "settled": 2649,
+            "first_date": "2016-01-05",
+            "last_date": "2026-12-01",
+            "all_beijing_midnight": true,
+            "midnight_ratio": 1.0
+          },
+          "MA": {
+            "symbol": "KQ.m@CZCE.MA",
+            "rows": 8000,
+            "ready": true,
+            "settled": 2649,
+            "first_date": "2016-01-05",
+            "last_date": "2026-12-01",
+            "all_beijing_midnight": true,
+            "midnight_ratio": 1.0
+          },
+          "TA": {
+            "symbol": "KQ.m@CZCE.TA",
+            "rows": 8000,
+            "ready": true,
+            "settled": 2649,
+            "first_date": "2016-01-05",
+            "last_date": "2026-12-01",
+            "all_beijing_midnight": true,
+            "midnight_ratio": 1.0
+          },
+          "v": {
+            "symbol": "KQ.m@DCE.v",
+            "rows": 8000,
+            "ready": true,
+            "settled": 2649,
+            "first_date": "2016-01-05",
+            "last_date": "2026-12-01",
+            "all_beijing_midnight": true,
+            "midnight_ratio": 1.0
+          },
+          "bu": {
+            "symbol": "KQ.m@SHFE.bu",
+            "rows": 8000,
+            "ready": true,
+            "settled": 2649,
+            "first_date": "2016-01-05",
+            "last_date": "2026-12-01",
+            "all_beijing_midnight": true,
+            "midnight_ratio": 1.0
+          },
+          "rb": {
+            "symbol": "KQ.m@SHFE.rb",
+            "rows": 8000,
+            "ready": true,
+            "settled": 2649,
+            "first_date": "2016-01-05",
+            "last_date": "2026-12-01",
+            "all_beijing_midnight": true,
+            "midnight_ratio": 1.0
+          },
+          "FG": {
+            "symbol": "KQ.m@CZCE.FG",
+            "rows": 8000,
+            "ready": true,
+            "settled": 2649,
+            "first_date": "2016-01-05",
+            "last_date": "2026-12-01",
+            "all_beijing_midnight": true,
+            "midnight_ratio": 1.0
+          },
+          "SA": {
+            "symbol": "KQ.m@CZCE.SA",
+            "rows": 8000,
+            "ready": true,
+            "settled": 1693,
+            "first_date": "2019-12-06",
+            "last_date": "2026-12-01",
+            "all_beijing_midnight": true,
+            "midnight_ratio": 1.0
+          }
+        },
+        "wait_seconds": 25,
+        "elapsed_s": 58.4
+      },
+      "ts": "2026-12-01T19:58:53"
+    },
+    "P3": {
+      "status": "ok",
+      "detail": {
+        "products": {
+          "c": {
+            "underlying_symbol": {
+              "type": "str",
+              "value": "DCE.c2701"
+            },
+            "volume_multiple": {
+              "type": "float",
+              "value": 10.0
+            },
+            "price_tick": {
+              "type": "float",
+              "value": 1.0
+            },
+            "margin": {
+              "type": "NoneType",
+              "value": "None"
+            },
+            "commission": {
+              "type": "NoneType",
+              "value": "None"
+            },
+            "trading_time": {
+              "type": "TradingTime",
+              "value": "{'day': [['09:00:00', '10:15:00'], ['10:30:00', '11:30:00'], ['13:30:00', '15:00:00']], 'night': [['21:00:00', '23:00:00']]}"
+            },
+            "open_min_limit_order_volume": {
+              "type": "int",
+              "value": 0
+            },
+            "open_min_market_order_volume": {
+              "type": "int",
+              "value": 0
+            },
+            "upper_limit": {
+              "type": "int",
+              "value": 2298
+            },
+            "lower_limit": {
+              "type": "int",
+              "value": 2038
+            },
+            "pre_settlement": {
+              "type": "int",
+              "value": 2168
+            },
+            "expire_datetime": {
+              "type": "float",
+              "value": "nan"
+            },
+            "datetime": {
+              "type": "str",
+              "value": "2026-12-01 14:59:59.764004"
+            },
+            "limit_pct_computed": 0.06,
+            "underlying": "DCE.c2701",
+            "underlying_fields": {
+              "underlying_symbol": {
+                "type": "str",
+                "value": ""
+              },
+              "volume_multiple": {
+                "type": "float",
+                "value": 10.0
+              },
+              "price_tick": {
+                "type": "float",
+                "value": 1.0
+              },
+              "margin": {
+                "type": "float",
+                "value": 1517.6
+              },
+              "commission": {
+                "type": "float",
+                "value": 1.2
+              },
+              "trading_time": {
+                "type": "TradingTime",
+                "value": "{'day': [['09:00:00', '10:15:00'], ['10:30:00', '11:30:00'], ['13:30:00', '15:00:00']], 'night': [['21:00:00', '23:00:00']]}"
+              },
+              "open_min_limit_order_volume": {
+                "type": "int",
+                "value": 1
+              },
+              "open_min_market_order_volume": {
+                "type": "int",
+                "value": 1
+              },
+              "upper_limit": {
+                "type": "int",
+                "value": 2298
+              },
+              "lower_limit": {
+                "type": "int",
+                "value": 2038
+              },
+              "pre_settlement": {
+                "type": "int",
+                "value": 2168
+              },
+              "expire_datetime": {
+                "type": "float",
+                "value": 1799996400.0
+              },
+              "datetime": {
+                "type": "str",
+                "value": "2026-12-01 14:59:59.999501"
+              }
+            },
+            "limit_pct_underlying": 0.06
+          },
+          "m": {
+            "underlying_symbol": {
+              "type": "str",
+              "value": "DCE.m2701"
+            },
+            "volume_multiple": {
+              "type": "float",
+              "value": 10.0
+            },
+            "price_tick": {
+              "type": "float",
+              "value": 1.0
+            },
+            "margin": {
+              "type": "NoneType",
+              "value": "None"
+            },
+            "commission": {
+              "type": "NoneType",
+              "value": "None"
+            },
+            "trading_time": {
+              "type": "TradingTime",
+              "value": "{'day': [['09:00:00', '10:15:00'], ['10:30:00', '11:30:00'], ['13:30:00', '15:00:00']], 'night': [['21:00:00', '23:00:00']]}"
+            },
+            "open_min_limit_order_volume": {
+              "type": "int",
+              "value": 0
+            },
+            "open_min_market_order_volume": {
+              "type": "int",
+              "value": 0
+            },
+            "upper_limit": {
+              "type": "int",
+              "value": 3381
+            },
+            "lower_limit": {
+              "type": "int",
+              "value": 2999
+            },
+            "pre_settlement": {
+              "type": "int",
+              "value": 3190
+            },
+            "expire_datetime": {
+              "type": "float",
+              "value": "nan"
+            },
+            "datetime": {
+              "type": "str",
+              "value": "2026-12-01 14:59:59.764004"
+            },
+            "limit_pct_computed": 0.06,
+            "underlying": "DCE.m2701",
+            "underlying_fields": {
+              "underlying_symbol": {
+                "type": "str",
+                "value": ""
+              },
+              "volume_multiple": {
+                "type": "float",
+                "value": 10.0
+              },
+              "price_tick": {
+                "type": "float",
+                "value": 1.0
+              },
+              "margin": {
+                "type": "float",
+                "value": 2233.0
+              },
+              "commission": {
+                "type": "float",
+                "value": 1.5
+              },
+              "trading_time": {
+                "type": "TradingTime",
+                "value": "{'day': [['09:00:00', '10:15:00'], ['10:30:00', '11:30:00'], ['13:30:00', '15:00:00']], 'night': [['21:00:00', '23:00:00']]}"
+              },
+              "open_min_limit_order_volume": {
+                "type": "int",
+                "value": 1
+              },
+              "open_min_market_order_volume": {
+                "type": "int",
+                "value": 1
+              },
+              "upper_limit": {
+                "type": "int",
+                "value": 3381
+              },
+              "lower_limit": {
+                "type": "int",
+                "value": 2999
+              },
+              "pre_settlement": {
+                "type": "int",
+                "value": 3190
+              },
+              "expire_datetime": {
+                "type": "float",
+                "value": 1799996400.0
+              },
+              "datetime": {
+                "type": "str",
+                "value": "2026-12-01 14:59:59.999501"
+              }
+            },
+            "limit_pct_underlying": 0.06
+          },
+          "RM": {
+            "underlying_symbol": {
+              "type": "str",
+              "value": "CZCE.RM701"
+            },
+            "volume_multiple": {
+              "type": "float",
+              "value": 10.0
+            },
+            "price_tick": {
+              "type": "float",
+              "value": 1.0
+            },
+            "margin": {
+              "type": "NoneType",
+              "value": "None"
+            },
+            "commission": {
+              "type": "NoneType",
+              "value": "None"
+            },
+            "trading_time": {
+              "type": "TradingTime",
+              "value": "{'day': [['09:00:00', '10:15:00'], ['10:30:00', '11:30:00'], ['13:30:00', '15:00:00']], 'night': [['21:00:00', '23:00:00']]}"
+            },
+            "open_min_limit_order_volume": {
+              "type": "int",
+              "value": 0
+            },
+            "open_min_market_order_volume": {
+              "type": "int",
+              "value": 0
+            },
+            "upper_limit": {
+              "type": "int",
+              "value": 2451
+            },
+            "lower_limit": {
+              "type": "int",
+              "value": 2173
+            },
+            "pre_settlement": {
+              "type": "int",
+              "value": 2312
+            },
+            "expire_datetime": {
+              "type": "float",
+              "value": "nan"
+            },
+            "datetime": {
+              "type": "str",
+              "value": "2026-12-01 14:59:59.764004"
+            },
+            "limit_pct_computed": 0.06,
+            "underlying": "CZCE.RM701",
+            "underlying_fields": {
+              "underlying_symbol": {
+                "type": "str",
+                "value": ""
+              },
+              "volume_multiple": {
+                "type": "float",
+                "value": 10.0
+              },
+              "price_tick": {
+                "type": "float",
+                "value": 1.0
+              },
+              "margin": {
+                "type": "float",
+                "value": 1618.4
+              },
+              "commission": {
+                "type": "float",
+                "value": 1.5
+              },
+              "trading_time": {
+                "type": "TradingTime",
+                "value": "{'day': [['09:00:00', '10:15:00'], ['10:30:00', '11:30:00'], ['13:30:00', '15:00:00']], 'night': [['21:00:00', '23:00:00']]}"
+              },
+              "open_min_limit_order_volume": {
+                "type": "int",
+                "value": 1
+              },
+              "open_min_market_order_volume": {
+                "type": "int",
+                "value": 1
+              },
+              "upper_limit": {
+                "type": "int",
+                "value": 2451
+              },
+              "lower_limit": {
+                "type": "int",
+                "value": 2173
+              },
+              "pre_settlement": {
+                "type": "int",
+                "value": 2312
+              },
+              "expire_datetime": {
+                "type": "float",
+                "value": 1799996400.0
+              },
+              "datetime": {
+                "type": "str",
+                "value": "2026-12-01 14:59:59.000003"
+              }
+            },
+            "limit_pct_underlying": 0.06
+          },
+          "MA": {
+            "underlying_symbol": {
+              "type": "str",
+              "value": "CZCE.MA701"
+            },
+            "volume_multiple": {
+              "type": "float",
+              "value": 10.0
+            },
+            "price_tick": {
+              "type": "float",
+              "value": 1.0
+            },
+            "margin": {
+              "type": "NoneType",
+              "value": "None"
+            },
+            "commission": {
+              "type": "NoneType",
+              "value": "None"
+            },
+            "trading_time": {
+              "type": "TradingTime",
+              "value": "{'day': [['09:00:00', '10:15:00'], ['10:30:00', '11:30:00'], ['13:30:00', '15:00:00']], 'night': [['21:00:00', '23:00:00']]}"
+            },
+            "open_min_limit_order_volume": {
+              "type": "int",
+              "value": 0
+            },
+            "open_min_market_order_volume": {
+              "type": "int",
+              "value": 0
+            },
+            "upper_limit": {
+              "type": "int",
+              "value": 3434
+            },
+            "lower_limit": {
+              "type": "int",
+              "value": 2924
+            },
+            "pre_settlement": {
+              "type": "int",
+              "value": 3179
+            },
+            "expire_datetime": {
+              "type": "float",
+              "value": "nan"
+            },
+            "datetime": {
+              "type": "str",
+              "value": "2026-12-01 14:59:59.764004"
+            },
+            "limit_pct_computed": 0.08,
+            "underlying": "CZCE.MA701",
+            "underlying_fields": {
+              "underlying_symbol": {
+                "type": "str",
+                "value": ""
+              },
+              "volume_multiple": {
+                "type": "float",
+                "value": 10.0
+              },
+              "price_tick": {
+                "type": "float",
+                "value": 1.0
+              },
+              "margin": {
+                "type": "float",
+                "value": 2225.3
+              },
+              "commission": {
+                "type": "float",
+                "value": 3.179
+              },
+              "trading_time": {
+                "type": "TradingTime",
+                "value": "{'day': [['09:00:00', '10:15:00'], ['10:30:00', '11:30:00'], ['13:30:00', '15:00:00']], 'night': [['21:00:00', '23:00:00']]}"
+              },
+              "open_min_limit_order_volume": {
+                "type": "int",
+                "value": 1
+              },
+              "open_min_market_order_volume": {
+                "type": "int",
+                "value": 1
+              },
+              "upper_limit": {
+                "type": "int",
+                "value": 3434
+              },
+              "lower_limit": {
+                "type": "int",
+                "value": 2924
+              },
+              "pre_settlement": {
+                "type": "int",
+                "value": 3179
+              },
+              "expire_datetime": {
+                "type": "float",
+                "value": 1799996400.0
+              },
+              "datetime": {
+                "type": "str",
+                "value": "2026-12-01 14:59:59.000003"
+              }
+            },
+            "limit_pct_underlying": 0.08
+          },
+          "TA": {
+            "underlying_symbol": {
+              "type": "str",
+              "value": "CZCE.TA701"
+            },
+            "volume_multiple": {
+              "type": "float",
+              "value": 5.0
+            },
+            "price_tick": {
+              "type": "float",
+              "value": 2.0
+            },
+            "margin": {
+              "type": "NoneType",
+              "value": "None"
+            },
+            "commission": {
+              "type": "NoneType",
+              "value": "None"
+            },
+            "trading_time": {
+              "type": "TradingTime",
+              "value": "{'day': [['09:00:00', '10:15:00'], ['10:30:00', '11:30:00'], ['13:30:00', '15:00:00']], 'night': [['21:00:00', '23:00:00']]}"
+            },
+            "open_min_limit_order_volume": {
+              "type": "int",
+              "value": 0
+            },
+            "open_min_market_order_volume": {
+              "type": "int",
+              "value": 0
+            },
+            "upper_limit": {
+              "type": "int",
+              "value": 6544
+            },
+            "lower_limit": {
+              "type": "int",
+              "value": 5572
+            },
+            "pre_settlement": {
+              "type": "int",
+              "value": 6058
+            },
+            "expire_datetime": {
+              "type": "float",
+              "value": "nan"
+            },
+            "datetime": {
+              "type": "str",
+              "value": "2026-12-01 14:59:59.764004"
+            },
+            "limit_pct_computed": 0.08,
+            "underlying": "CZCE.TA701",
+            "underlying_fields": {
+              "underlying_symbol": {
+                "type": "str",
+                "value": ""
+              },
+              "volume_multiple": {
+                "type": "float",
+                "value": 5.0
+              },
+              "price_tick": {
+                "type": "float",
+                "value": 2.0
+              },
+              "margin": {
+                "type": "float",
+                "value": 2120.3
+              },
+              "commission": {
+                "type": "float",
+                "value": 3.0
+              },
+              "trading_time": {
+                "type": "TradingTime",
+                "value": "{'day': [['09:00:00', '10:15:00'], ['10:30:00', '11:30:00'], ['13:30:00', '15:00:00']], 'night': [['21:00:00', '23:00:00']]}"
+              },
+              "open_min_limit_order_volume": {
+                "type": "int",
+                "value": 1
+              },
+              "open_min_market_order_volume": {
+                "type": "int",
+                "value": 1
+              },
+              "upper_limit": {
+                "type": "int",
+                "value": 6544
+              },
+              "lower_limit": {
+                "type": "int",
+                "value": 5572
+              },
+              "pre_settlement": {
+                "type": "int",
+                "value": 6058
+              },
+              "expire_datetime": {
+                "type": "float",
+                "value": 1799996400.0
+              },
+              "datetime": {
+                "type": "str",
+                "value": "2026-12-01 14:59:59.000003"
+              }
+            },
+            "limit_pct_underlying": 0.08
+          },
+          "v": {
+            "underlying_symbol": {
+              "type": "str",
+              "value": "DCE.v2701"
+            },
+            "volume_multiple": {
+              "type": "float",
+              "value": 5.0
+            },
+            "price_tick": {
+              "type": "float",
+              "value": 1.0
+            },
+            "margin": {
+              "type": "NoneType",
+              "value": "None"
+            },
+            "commission": {
+              "type": "NoneType",
+              "value": "None"
+            },
+            "trading_time": {
+              "type": "TradingTime",
+              "value": "{'day': [['09:00:00', '10:15:00'], ['10:30:00', '11:30:00'], ['13:30:00', '15:00:00']], 'night': [['21:00:00', '23:00:00']]}"
+            },
+            "open_min_limit_order_volume": {
+              "type": "int",
+              "value": 0
+            },
+            "open_min_market_order_volume": {
+              "type": "int",
+              "value": 0
+            },
+            "upper_limit": {
+              "type": "int",
+              "value": 5366
+            },
+            "lower_limit": {
+              "type": "int",
+              "value": 4760
+            },
+            "pre_settlement": {
+              "type": "int",
+              "value": 5063
+            },
+            "expire_datetime": {
+              "type": "float",
+              "value": "nan"
+            },
+            "datetime": {
+              "type": "str",
+              "value": "2026-12-01 14:59:59.764004"
+            },
+            "limit_pct_computed": 0.06,
+            "underlying": "DCE.v2701",
+            "underlying_fields": {
+              "underlying_symbol": {
+                "type": "str",
+                "value": ""
+              },
+              "volume_multiple": {
+                "type": "float",
+                "value": 5.0
+              },
+              "price_tick": {
+                "type": "float",
+                "value": 1.0
+              },
+              "margin": {
+                "type": "float",
+                "value": 1772.05
+              },
+              "commission": {
+                "type": "float",
+                "value": 1.0
+              },
+              "trading_time": {
+                "type": "TradingTime",
+                "value": "{'day': [['09:00:00', '10:15:00'], ['10:30:00', '11:30:00'], ['13:30:00', '15:00:00']], 'night': [['21:00:00', '23:00:00']]}"
+              },
+              "open_min_limit_order_volume": {
+                "type": "int",
+                "value": 1
+              },
+              "open_min_market_order_volume": {
+                "type": "int",
+                "value": 1
+              },
+              "upper_limit": {
+                "type": "int",
+                "value": 5366
+              },
+              "lower_limit": {
+                "type": "int",
+                "value": 4760
+              },
+              "pre_settlement": {
+                "type": "int",
+                "value": 5063
+              },
+              "expire_datetime": {
+                "type": "float",
+                "value": 1799996400.0
+              },
+              "datetime": {
+                "type": "str",
+                "value": "2026-12-01 14:59:59.999501"
+              }
+            },
+            "limit_pct_underlying": 0.06
+          },
+          "bu": {
+            "underlying_symbol": {
+              "type": "str",
+              "value": "SHFE.bu2701"
+            },
+            "volume_multiple": {
+              "type": "float",
+              "value": 10.0
+            },
+            "price_tick": {
+              "type": "float",
+              "value": 1.0
+            },
+            "margin": {
+              "type": "NoneType",
+              "value": "None"
+            },
+            "commission": {
+              "type": "NoneType",
+              "value": "None"
+            },
+            "trading_time": {
+              "type": "TradingTime",
+              "value": "{'day': [['09:00:00', '10:15:00'], ['10:30:00', '11:30:00'], ['13:30:00', '15:00:00']], 'night': [['21:00:00', '23:00:00']]}"
+            },
+            "open_min_limit_order_volume": {
+              "type": "int",
+              "value": 0
+            },
+            "open_min_market_order_volume": {
+              "type": "int",
+              "value": 0
+            },
+            "upper_limit": {
+              "type": "int",
+              "value": 4936
+            },
+            "lower_limit": {
+              "type": "int",
+              "value": 3723
+            },
+            "pre_settlement": {
+              "type": "int",
+              "value": 4330
+            },
+            "expire_datetime": {
+              "type": "float",
+              "value": "nan"
+            },
+            "datetime": {
+              "type": "str",
+              "value": "2026-12-01 14:59:59.764002"
+            },
+            "limit_pct_computed": 0.14,
+            "underlying": "SHFE.bu2701",
+            "underlying_fields": {
+              "underlying_symbol": {
+                "type": "str",
+                "value": ""
+              },
+              "volume_multiple": {
+                "type": "float",
+                "value": 10.0
+              },
+              "price_tick": {
+                "type": "float",
+                "value": 1.0
+              },
+              "margin": {
+                "type": "float",
+                "value": 5196.0
+              },
+              "commission": {
+                "type": "float",
+                "value": 2.165
+              },
+              "trading_time": {
+                "type": "TradingTime",
+                "value": "{'day': [['09:00:00', '10:15:00'], ['10:30:00', '11:30:00'], ['13:30:00', '15:00:00']], 'night': [['21:00:00', '23:00:00']]}"
+              },
+              "open_min_limit_order_volume": {
+                "type": "int",
+                "value": 1
+              },
+              "open_min_market_order_volume": {
+                "type": "int",
+                "value": 1
+              },
+              "upper_limit": {
+                "type": "int",
+                "value": 4936
+              },
+              "lower_limit": {
+                "type": "int",
+                "value": 3723
+              },
+              "pre_settlement": {
+                "type": "int",
+                "value": 4330
+              },
+              "expire_datetime": {
+                "type": "float",
+                "value": 1799996400.0
+              },
+              "datetime": {
+                "type": "str",
+                "value": "2026-12-01 14:59:59.999500"
+              }
+            },
+            "limit_pct_underlying": 0.14
+          },
+          "rb": {
+            "underlying_symbol": {
+              "type": "str",
+              "value": "SHFE.rb2701"
+            },
+            "volume_multiple": {
+              "type": "float",
+              "value": 10.0
+            },
+            "price_tick": {
+              "type": "float",
+              "value": 1.0
+            },
+            "margin": {
+              "type": "NoneType",
+              "value": "None"
+            },
+            "commission": {
+              "type": "NoneType",
+              "value": "None"
+            },
+            "trading_time": {
+              "type": "TradingTime",
+              "value": "{'day': [['09:00:00', '10:15:00'], ['10:30:00', '11:30:00'], ['13:30:00', '15:00:00']], 'night': [['21:00:00', '23:00:00']]}"
+            },
+            "open_min_limit_order_volume": {
+              "type": "int",
+              "value": 0
+            },
+            "open_min_market_order_volume": {
+              "type": "int",
+              "value": 0
+            },
+            "upper_limit": {
+              "type": "int",
+              "value": 3224
+            },
+            "lower_limit": {
+              "type": "int",
+              "value": 2917
+            },
+            "pre_settlement": {
+              "type": "int",
+              "value": 3071
+            },
+            "expire_datetime": {
+              "type": "float",
+              "value": "nan"
+            },
+            "datetime": {
+              "type": "str",
+              "value": "2026-12-01 14:59:59.764002"
+            },
+            "limit_pct_computed": 0.05,
+            "underlying": "SHFE.rb2701",
+            "underlying_fields": {
+              "underlying_symbol": {
+                "type": "str",
+                "value": ""
+              },
+              "volume_multiple": {
+                "type": "float",
+                "value": 10.0
+              },
+              "price_tick": {
+                "type": "float",
+                "value": 1.0
+              },
+              "margin": {
+                "type": "float",
+                "value": 2149.7
+              },
+              "commission": {
+                "type": "float",
+                "value": 0.3071
+              },
+              "trading_time": {
+                "type": "TradingTime",
+                "value": "{'day': [['09:00:00', '10:15:00'], ['10:30:00', '11:30:00'], ['13:30:00', '15:00:00']], 'night': [['21:00:00', '23:00:00']]}"
+              },
+              "open_min_limit_order_volume": {
+                "type": "int",
+                "value": 1
+              },
+              "open_min_market_order_volume": {
+                "type": "int",
+                "value": 1
+              },
+              "upper_limit": {
+                "type": "int",
+                "value": 3224
+              },
+              "lower_limit": {
+                "type": "int",
+                "value": 2917
+              },
+              "pre_settlement": {
+                "type": "int",
+                "value": 3071
+              },
+              "expire_datetime": {
+                "type": "float",
+                "value": 1799996400.0
+              },
+              "datetime": {
+                "type": "str",
+                "value": "2026-12-01 14:59:59.999500"
+              }
+            },
+            "limit_pct_underlying": 0.05
+          },
+          "FG": {
+            "underlying_symbol": {
+              "type": "str",
+              "value": "CZCE.FG701"
+            },
+            "volume_multiple": {
+              "type": "float",
+              "value": 20.0
+            },
+            "price_tick": {
+              "type": "float",
+              "value": 1.0
+            },
+            "margin": {
+              "type": "NoneType",
+              "value": "None"
+            },
+            "commission": {
+              "type": "NoneType",
+              "value": "None"
+            },
+            "trading_time": {
+              "type": "TradingTime",
+              "value": "{'day': [['09:00:00', '10:15:00'], ['10:30:00', '11:30:00'], ['13:30:00', '15:00:00']], 'night': [['21:00:00', '23:00:00']]}"
+            },
+            "open_min_limit_order_volume": {
+              "type": "int",
+              "value": 0
+            },
+            "open_min_market_order_volume": {
+              "type": "int",
+              "value": 0
+            },
+            "upper_limit": {
+              "type": "int",
+              "value": 961
+            },
+            "lower_limit": {
+              "type": "int",
+              "value": 817
+            },
+            "pre_settlement": {
+              "type": "int",
+              "value": 889
+            },
+            "expire_datetime": {
+              "type": "float",
+              "value": "nan"
+            },
+            "datetime": {
+              "type": "str",
+              "value": "2026-12-01 14:59:59.764004"
+            },
+            "limit_pct_computed": 0.081,
+            "underlying": "CZCE.FG701",
+            "underlying_fields": {
+              "underlying_symbol": {
+                "type": "str",
+                "value": ""
+              },
+              "volume_multiple": {
+                "type": "float",
+                "value": 20.0
+              },
+              "price_tick": {
+                "type": "float",
+                "value": 1.0
+              },
+              "margin": {
+                "type": "float",
+                "value": 1600.2
+              },
+              "commission": {
+                "type": "float",
+                "value": 2.0
+              },
+              "trading_time": {
+                "type": "TradingTime",
+                "value": "{'day': [['09:00:00', '10:15:00'], ['10:30:00', '11:30:00'], ['13:30:00', '15:00:00']], 'night': [['21:00:00', '23:00:00']]}"
+              },
+              "open_min_limit_order_volume": {
+                "type": "int",
+                "value": 1
+              },
+              "open_min_market_order_volume": {
+                "type": "int",
+                "value": 1
+              },
+              "upper_limit": {
+                "type": "int",
+                "value": 961
+              },
+              "lower_limit": {
+                "type": "int",
+                "value": 817
+              },
+              "pre_settlement": {
+                "type": "int",
+                "value": 889
+              },
+              "expire_datetime": {
+                "type": "float",
+                "value": 1799996400.0
+              },
+              "datetime": {
+                "type": "str",
+                "value": "2026-12-01 14:59:59.000003"
+              }
+            },
+            "limit_pct_underlying": 0.081
+          },
+          "SA": {
+            "underlying_symbol": {
+              "type": "str",
+              "value": "CZCE.SA701"
+            },
+            "volume_multiple": {
+              "type": "float",
+              "value": 20.0
+            },
+            "price_tick": {
+              "type": "float",
+              "value": 1.0
+            },
+            "margin": {
+              "type": "NoneType",
+              "value": "None"
+            },
+            "commission": {
+              "type": "NoneType",
+              "value": "None"
+            },
+            "trading_time": {
+              "type": "TradingTime",
+              "value": "{'day': [['09:00:00', '10:15:00'], ['10:30:00', '11:30:00'], ['13:30:00', '15:00:00']], 'night': [['21:00:00', '23:00:00']]}"
+            },
+            "open_min_limit_order_volume": {
+              "type": "int",
+              "value": 0
+            },
+            "open_min_market_order_volume": {
+              "type": "int",
+              "value": 0
+            },
+            "upper_limit": {
+              "type": "int",
+              "value": 1042
+            },
+            "lower_limit": {
+              "type": "int",
+              "value": 904
+            },
+            "pre_settlement": {
+              "type": "int",
+              "value": 973
+            },
+            "expire_datetime": {
+              "type": "float",
+              "value": "nan"
+            },
+            "datetime": {
+              "type": "str",
+              "value": "2026-12-01 14:59:59.764004"
+            },
+            "limit_pct_computed": 0.071,
+            "underlying": "CZCE.SA701",
+            "underlying_fields": {
+              "underlying_symbol": {
+                "type": "str",
+                "value": ""
+              },
+              "volume_multiple": {
+                "type": "float",
+                "value": 20.0
+              },
+              "price_tick": {
+                "type": "float",
+                "value": 1.0
+              },
+              "margin": {
+                "type": "float",
+                "value": 1556.8
+              },
+              "commission": {
+                "type": "float",
+                "value": 1.946
+              },
+              "trading_time": {
+                "type": "TradingTime",
+                "value": "{'day': [['09:00:00', '10:15:00'], ['10:30:00', '11:30:00'], ['13:30:00', '15:00:00']], 'night': [['21:00:00', '23:00:00']]}"
+              },
+              "open_min_limit_order_volume": {
+                "type": "int",
+                "value": 1
+              },
+              "open_min_market_order_volume": {
+                "type": "int",
+                "value": 1
+              },
+              "upper_limit": {
+                "type": "int",
+                "value": 1042
+              },
+              "lower_limit": {
+                "type": "int",
+                "value": 904
+              },
+              "pre_settlement": {
+                "type": "int",
+                "value": 973
+              },
+              "expire_datetime": {
+                "type": "float",
+                "value": 1799996400.0
+              },
+              "datetime": {
+                "type": "str",
+                "value": "2026-12-01 14:59:59.000003"
+              }
+            },
+            "limit_pct_underlying": 0.071
+          },
+          "hc": {
+            "underlying_symbol": {
+              "type": "str",
+              "value": "SHFE.hc2701"
+            },
+            "volume_multiple": {
+              "type": "float",
+              "value": 10.0
+            },
+            "price_tick": {
+              "type": "float",
+              "value": 1.0
+            },
+            "margin": {
+              "type": "NoneType",
+              "value": "None"
+            },
+            "commission": {
+              "type": "NoneType",
+              "value": "None"
+            },
+            "trading_time": {
+              "type": "TradingTime",
+              "value": "{'day': [['09:00:00', '10:15:00'], ['10:30:00', '11:30:00'], ['13:30:00', '15:00:00']], 'night': [['21:00:00', '23:00:00']]}"
+            },
+            "open_min_limit_order_volume": {
+              "type": "int",
+              "value": 0
+            },
+            "open_min_market_order_volume": {
+              "type": "int",
+              "value": 0
+            },
+            "upper_limit": {
+              "type": "int",
+              "value": 3350
+            },
+            "lower_limit": {
+              "type": "int",
+              "value": 3031
+            },
+            "pre_settlement": {
+              "type": "int",
+              "value": 3191
+            },
+            "expire_datetime": {
+              "type": "float",
+              "value": "nan"
+            },
+            "datetime": {
+              "type": "str",
+              "value": "2026-12-01 14:59:59.764002"
+            },
+            "limit_pct_computed": 0.05,
+            "underlying": "SHFE.hc2701",
+            "underlying_fields": {
+              "underlying_symbol": {
+                "type": "str",
+                "value": ""
+              },
+              "volume_multiple": {
+                "type": "float",
+                "value": 10.0
+              },
+              "price_tick": {
+                "type": "float",
+                "value": 1.0
+              },
+              "margin": {
+                "type": "float",
+                "value": 2233.7
+              },
+              "commission": {
+                "type": "float",
+                "value": 3.191
+              },
+              "trading_time": {
+                "type": "TradingTime",
+                "value": "{'day': [['09:00:00', '10:15:00'], ['10:30:00', '11:30:00'], ['13:30:00', '15:00:00']], 'night': [['21:00:00', '23:00:00']]}"
+              },
+              "open_min_limit_order_volume": {
+                "type": "int",
+                "value": 1
+              },
+              "open_min_market_order_volume": {
+                "type": "int",
+                "value": 1
+              },
+              "upper_limit": {
+                "type": "int",
+                "value": 3350
+              },
+              "lower_limit": {
+                "type": "int",
+                "value": 3031
+              },
+              "pre_settlement": {
+                "type": "int",
+                "value": 3191
+              },
+              "expire_datetime": {
+                "type": "float",
+                "value": 1799996400.0
+              },
+              "datetime": {
+                "type": "str",
+                "value": "2026-12-01 14:59:59.999500"
+              }
+            },
+            "limit_pct_underlying": 0.05
+          },
+          "eg": {
+            "underlying_symbol": {
+              "type": "str",
+              "value": "DCE.eg2701"
+            },
+            "volume_multiple": {
+              "type": "float",
+              "value": 10.0
+            },
+            "price_tick": {
+              "type": "float",
+              "value": 1.0
+            },
+            "margin": {
+              "type": "NoneType",
+              "value": "None"
+            },
+            "commission": {
+              "type": "NoneType",
+              "value": "None"
+            },
+            "trading_time": {
+              "type": "TradingTime",
+              "value": "{'day': [['09:00:00', '10:15:00'], ['10:30:00', '11:30:00'], ['13:30:00', '15:00:00']], 'night': [['21:00:00', '23:00:00']]}"
+            },
+            "open_min_limit_order_volume": {
+              "type": "int",
+              "value": 0
+            },
+            "open_min_market_order_volume": {
+              "type": "int",
+              "value": 0
+            },
+            "upper_limit": {
+              "type": "int",
+              "value": 5593
+            },
+            "lower_limit": {
+              "type": "int",
+              "value": 4961
+            },
+            "pre_settlement": {
+              "type": "int",
+              "value": 5277
+            },
+            "expire_datetime": {
+              "type": "float",
+              "value": "nan"
+            },
+            "datetime": {
+              "type": "str",
+              "value": "2026-12-01 14:59:59.764004"
+            },
+            "limit_pct_computed": 0.06,
+            "underlying": "DCE.eg2701",
+            "underlying_fields": {
+              "underlying_symbol": {
+                "type": "str",
+                "value": ""
+              },
+              "volume_multiple": {
+                "type": "float",
+                "value": 10.0
+              },
+              "price_tick": {
+                "type": "float",
+                "value": 1.0
+              },
+              "margin": {
+                "type": "float",
+                "value": 3693.9
+              },
+              "commission": {
+                "type": "float",
+                "value": 3.0
+              },
+              "trading_time": {
+                "type": "TradingTime",
+                "value": "{'day': [['09:00:00', '10:15:00'], ['10:30:00', '11:30:00'], ['13:30:00', '15:00:00']], 'night': [['21:00:00', '23:00:00']]}"
+              },
+              "open_min_limit_order_volume": {
+                "type": "int",
+                "value": 1
+              },
+              "open_min_market_order_volume": {
+                "type": "int",
+                "value": 1
+              },
+              "upper_limit": {
+                "type": "int",
+                "value": 5593
+              },
+              "lower_limit": {
+                "type": "int",
+                "value": 4961
+              },
+              "pre_settlement": {
+                "type": "int",
+                "value": 5277
+              },
+              "expire_datetime": {
+                "type": "float",
+                "value": 1800946800.0
+              },
+              "datetime": {
+                "type": "str",
+                "value": "2026-12-01 14:59:59.999501"
+              }
+            },
+            "limit_pct_underlying": 0.06
+          },
+          "pp": {
+            "underlying_symbol": {
+              "type": "str",
+              "value": "DCE.pp2701"
+            },
+            "volume_multiple": {
+              "type": "float",
+              "value": 5.0
+            },
+            "price_tick": {
+              "type": "float",
+              "value": 1.0
+            },
+            "margin": {
+              "type": "NoneType",
+              "value": "None"
+            },
+            "commission": {
+              "type": "NoneType",
+              "value": "None"
+            },
+            "trading_time": {
+              "type": "TradingTime",
+              "value": "{'day': [['09:00:00', '10:15:00'], ['10:30:00', '11:30:00'], ['13:30:00', '15:00:00']], 'night': [['21:00:00', '23:00:00']]}"
+            },
+            "open_min_limit_order_volume": {
+              "type": "int",
+              "value": 0
+            },
+            "open_min_market_order_volume": {
+              "type": "int",
+              "value": 0
+            },
+            "upper_limit": {
+              "type": "int",
+              "value": 9419
+            },
+            "lower_limit": {
+              "type": "int",
+              "value": 8353
+            },
+            "pre_settlement": {
+              "type": "int",
+              "value": 8886
+            },
+            "expire_datetime": {
+              "type": "float",
+              "value": "nan"
+            },
+            "datetime": {
+              "type": "str",
+              "value": "2026-12-01 14:59:59.764004"
+            },
+            "limit_pct_computed": 0.06,
+            "underlying": "DCE.pp2701",
+            "underlying_fields": {
+              "underlying_symbol": {
+                "type": "str",
+                "value": ""
+              },
+              "volume_multiple": {
+                "type": "float",
+                "value": 5.0
+              },
+              "price_tick": {
+                "type": "float",
+                "value": 1.0
+              },
+              "margin": {
+                "type": "float",
+                "value": 3110.1
+              },
+              "commission": {
+                "type": "float",
+                "value": 1.0
+              },
+              "trading_time": {
+                "type": "TradingTime",
+                "value": "{'day': [['09:00:00', '10:15:00'], ['10:30:00', '11:30:00'], ['13:30:00', '15:00:00']], 'night': [['21:00:00', '23:00:00']]}"
+              },
+              "open_min_limit_order_volume": {
+                "type": "int",
+                "value": 1
+              },
+              "open_min_market_order_volume": {
+                "type": "int",
+                "value": 1
+              },
+              "upper_limit": {
+                "type": "int",
+                "value": 9419
+              },
+              "lower_limit": {
+                "type": "int",
+                "value": 8353
+              },
+              "pre_settlement": {
+                "type": "int",
+                "value": 8886
+              },
+              "expire_datetime": {
+                "type": "float",
+                "value": 1799996400.0
+              },
+              "datetime": {
+                "type": "str",
+                "value": "2026-12-01 14:59:59.999501"
+              }
+            },
+            "limit_pct_underlying": 0.06
+          },
+          "l": {
+            "underlying_symbol": {
+              "type": "str",
+              "value": "DCE.l2701"
+            },
+            "volume_multiple": {
+              "type": "float",
+              "value": 5.0
+            },
+            "price_tick": {
+              "type": "float",
+              "value": 1.0
+            },
+            "margin": {
+              "type": "NoneType",
+              "value": "None"
+            },
+            "commission": {
+              "type": "NoneType",
+              "value": "None"
+            },
+            "trading_time": {
+              "type": "TradingTime",
+              "value": "{'day': [['09:00:00', '10:15:00'], ['10:30:00', '11:30:00'], ['13:30:00', '15:00:00']], 'night': [['21:00:00', '23:00:00']]}"
+            },
+            "open_min_limit_order_volume": {
+              "type": "int",
+              "value": 0
+            },
+            "open_min_market_order_volume": {
+              "type": "int",
+              "value": 0
+            },
+            "upper_limit": {
+              "type": "int",
+              "value": 8966
+            },
+            "lower_limit": {
+              "type": "int",
+              "value": 7952
+            },
+            "pre_settlement": {
+              "type": "int",
+              "value": 8459
+            },
+            "expire_datetime": {
+              "type": "float",
+              "value": "nan"
+            },
+            "datetime": {
+              "type": "str",
+              "value": "2026-12-01 14:59:59.764003"
+            },
+            "limit_pct_computed": 0.06,
+            "underlying": "DCE.l2701",
+            "underlying_fields": {
+              "underlying_symbol": {
+                "type": "str",
+                "value": ""
+              },
+              "volume_multiple": {
+                "type": "float",
+                "value": 5.0
+              },
+              "price_tick": {
+                "type": "float",
+                "value": 1.0
+              },
+              "margin": {
+                "type": "float",
+                "value": 2960.65
+              },
+              "commission": {
+                "type": "float",
+                "value": 1.0
+              },
+              "trading_time": {
+                "type": "TradingTime",
+                "value": "{'day': [['09:00:00', '10:15:00'], ['10:30:00', '11:30:00'], ['13:30:00', '15:00:00']], 'night': [['21:00:00', '23:00:00']]}"
+              },
+              "open_min_limit_order_volume": {
+                "type": "int",
+                "value": 1
+              },
+              "open_min_market_order_volume": {
+                "type": "int",
+                "value": 1
+              },
+              "upper_limit": {
+                "type": "int",
+                "value": 8966
+              },
+              "lower_limit": {
+                "type": "int",
+                "value": 7952
+              },
+              "pre_settlement": {
+                "type": "int",
+                "value": 8459
+              },
+              "expire_datetime": {
+                "type": "float",
+                "value": 1799996400.0
+              },
+              "datetime": {
+                "type": "str",
+                "value": "2026-12-01 14:59:59.999500"
+              }
+            },
+            "limit_pct_underlying": 0.06
+          },
+          "fu": {
+            "underlying_symbol": {
+              "type": "str",
+              "value": "SHFE.fu2701"
+            },
+            "volume_multiple": {
+              "type": "float",
+              "value": 10.0
+            },
+            "price_tick": {
+              "type": "float",
+              "value": 1.0
+            },
+            "margin": {
+              "type": "NoneType",
+              "value": "None"
+            },
+            "commission": {
+              "type": "NoneType",
+              "value": "None"
+            },
+            "trading_time": {
+              "type": "TradingTime",
+              "value": "{'day': [['09:00:00', '10:15:00'], ['10:30:00', '11:30:00'], ['13:30:00', '15:00:00']], 'night': [['21:00:00', '23:00:00']]}"
+            },
+            "open_min_limit_order_volume": {
+              "type": "int",
+              "value": 0
+            },
+            "open_min_market_order_volume": {
+              "type": "int",
+              "value": 0
+            },
+            "upper_limit": {
+              "type": "int",
+              "value": 4689
+            },
+            "lower_limit": {
+              "type": "int",
+              "value": 3258
+            },
+            "pre_settlement": {
+              "type": "int",
+              "value": 3974
+            },
+            "expire_datetime": {
+              "type": "float",
+              "value": "nan"
+            },
+            "datetime": {
+              "type": "str",
+              "value": "2026-12-01 14:59:59.764002"
+            },
+            "limit_pct_computed": 0.18,
+            "underlying": "SHFE.fu2701",
+            "underlying_fields": {
+              "underlying_symbol": {
+                "type": "str",
+                "value": ""
+              },
+              "volume_multiple": {
+                "type": "float",
+                "value": 10.0
+              },
+              "price_tick": {
+                "type": "float",
+                "value": 1.0
+              },
+              "margin": {
+                "type": "float",
+                "value": 6358.4
+              },
+              "commission": {
+                "type": "float",
+                "value": 0.3974
+              },
+              "trading_time": {
+                "type": "TradingTime",
+                "value": "{'day': [['09:00:00', '10:15:00'], ['10:30:00', '11:30:00'], ['13:30:00', '15:00:00']], 'night': [['21:00:00', '23:00:00']]}"
+              },
+              "open_min_limit_order_volume": {
+                "type": "int",
+                "value": 1
+              },
+              "open_min_market_order_volume": {
+                "type": "int",
+                "value": 1
+              },
+              "upper_limit": {
+                "type": "int",
+                "value": 4689
+              },
+              "lower_limit": {
+                "type": "int",
+                "value": 3258
+              },
+              "pre_settlement": {
+                "type": "int",
+                "value": 3974
+              },
+              "expire_datetime": {
+                "type": "float",
+                "value": 1798700400.0
+              },
+              "datetime": {
+                "type": "str",
+                "value": "2026-12-01 14:59:59.999500"
+              }
+            },
+            "limit_pct_underlying": 0.18
+          },
+          "SR": {
+            "underlying_symbol": {
+              "type": "str",
+              "value": "CZCE.SR701"
+            },
+            "volume_multiple": {
+              "type": "float",
+              "value": 10.0
+            },
+            "price_tick": {
+              "type": "float",
+              "value": 1.0
+            },
+            "margin": {
+              "type": "NoneType",
+              "value": "None"
+            },
+            "commission": {
+              "type": "NoneType",
+              "value": "None"
+            },
+            "trading_time": {
+              "type": "TradingTime",
+              "value": "{'day': [['09:00:00', '10:15:00'], ['10:30:00', '11:30:00'], ['13:30:00', '15:00:00']], 'night': [['21:00:00', '23:00:00']]}"
+            },
+            "open_min_limit_order_volume": {
+              "type": "int",
+              "value": 0
+            },
+            "open_min_market_order_volume": {
+              "type": "int",
+              "value": 0
+            },
+            "upper_limit": {
+              "type": "int",
+              "value": 5487
+            },
+            "lower_limit": {
+              "type": "int",
+              "value": 4963
+            },
+            "pre_settlement": {
+              "type": "int",
+              "value": 5225
+            },
+            "expire_datetime": {
+              "type": "float",
+              "value": "nan"
+            },
+            "datetime": {
+              "type": "str",
+              "value": "2026-12-01 14:59:59.764004"
+            },
+            "limit_pct_computed": 0.05,
+            "underlying": "CZCE.SR701",
+            "underlying_fields": {
+              "underlying_symbol": {
+                "type": "str",
+                "value": ""
+              },
+              "volume_multiple": {
+                "type": "float",
+                "value": 10.0
+              },
+              "price_tick": {
+                "type": "float",
+                "value": 1.0
+              },
+              "margin": {
+                "type": "float",
+                "value": 3135.0
+              },
+              "commission": {
+                "type": "float",
+                "value": 2.0
+              },
+              "trading_time": {
+                "type": "TradingTime",
+                "value": "{'day': [['09:00:00', '10:15:00'], ['10:30:00', '11:30:00'], ['13:30:00', '15:00:00']], 'night': [['21:00:00', '23:00:00']]}"
+              },
+              "open_min_limit_order_volume": {
+                "type": "int",
+                "value": 1
+              },
+              "open_min_market_order_volume": {
+                "type": "int",
+                "value": 1
+              },
+              "upper_limit": {
+                "type": "int",
+                "value": 5487
+              },
+              "lower_limit": {
+                "type": "int",
+                "value": 4963
+              },
+              "pre_settlement": {
+                "type": "int",
+                "value": 5225
+              },
+              "expire_datetime": {
+                "type": "float",
+                "value": 1799996400.0
+              },
+              "datetime": {
+                "type": "str",
+                "value": "2026-12-01 14:59:59.000003"
+              }
+            },
+            "limit_pct_underlying": 0.05
+          },
+          "cs": {
+            "underlying_symbol": {
+              "type": "str",
+              "value": "DCE.cs2701"
+            },
+            "volume_multiple": {
+              "type": "float",
+              "value": 10.0
+            },
+            "price_tick": {
+              "type": "float",
+              "value": 1.0
+            },
+            "margin": {
+              "type": "NoneType",
+              "value": "None"
+            },
+            "commission": {
+              "type": "NoneType",
+              "value": "None"
+            },
+            "trading_time": {
+              "type": "TradingTime",
+              "value": "{'day': [['09:00:00', '10:15:00'], ['10:30:00', '11:30:00'], ['13:30:00', '15:00:00']], 'night': [['21:00:00', '23:00:00']]}"
+            },
+            "open_min_limit_order_volume": {
+              "type": "int",
+              "value": 0
+            },
+            "open_min_market_order_volume": {
+              "type": "int",
+              "value": 0
+            },
+            "upper_limit": {
+              "type": "int",
+              "value": 2567
+            },
+            "lower_limit": {
+              "type": "int",
+              "value": 2323
+            },
+            "pre_settlement": {
+              "type": "int",
+              "value": 2445
+            },
+            "expire_datetime": {
+              "type": "float",
+              "value": "nan"
+            },
+            "datetime": {
+              "type": "str",
+              "value": "2026-12-01 14:59:59.764004"
+            },
+            "limit_pct_computed": 0.05,
+            "underlying": "DCE.cs2701",
+            "underlying_fields": {
+              "underlying_symbol": {
+                "type": "str",
+                "value": ""
+              },
+              "volume_multiple": {
+                "type": "float",
+                "value": 10.0
+              },
+              "price_tick": {
+                "type": "float",
+                "value": 1.0
+              },
+              "margin": {
+                "type": "float",
+                "value": 1467.0
+              },
+              "commission": {
+                "type": "float",
+                "value": 1.5
+              },
+              "trading_time": {
+                "type": "TradingTime",
+                "value": "{'day': [['09:00:00', '10:15:00'], ['10:30:00', '11:30:00'], ['13:30:00', '15:00:00']], 'night': [['21:00:00', '23:00:00']]}"
+              },
+              "open_min_limit_order_volume": {
+                "type": "int",
+                "value": 1
+              },
+              "open_min_market_order_volume": {
+                "type": "int",
+                "value": 1
+              },
+              "upper_limit": {
+                "type": "int",
+                "value": 2567
+              },
+              "lower_limit": {
+                "type": "int",
+                "value": 2323
+              },
+              "pre_settlement": {
+                "type": "int",
+                "value": 2445
+              },
+              "expire_datetime": {
+                "type": "float",
+                "value": 1799996400.0
+              },
+              "datetime": {
+                "type": "str",
+                "value": "2026-12-01 14:59:59.999501"
+              }
+            },
+            "limit_pct_underlying": 0.05
+          }
+        },
+        "fields": [
+          "underlying_symbol",
+          "volume_multiple",
+          "price_tick",
+          "margin",
+          "commission",
+          "trading_time",
+          "open_min_limit_order_volume",
+          "open_min_market_order_volume",
+          "upper_limit",
+          "lower_limit",
+          "pre_settlement",
+          "expire_datetime",
+          "datetime"
+        ],
+        "missing_underlying": [],
+        "elapsed_s": 173.2
+      },
+      "ts": "2026-12-01T20:02:23"
+    },
+    "P4": {
+      "status": "ok",
+      "detail": {
+        "max_n": 2000,
+        "fully_served": true,
+        "attempts": [
+          {
+            "n": 2000,
+            "rows": 2000,
+            "first": "2018-08-31",
+            "last": "2026-12-02"
+          },
+          {
+            "n": 1500,
+            "rows": 1500,
+            "first": "2020-09-22",
+            "last": "2026-12-02"
+          },
+          {
+            "n": 1000,
+            "rows": 1000,
+            "first": "2022-10-20",
+            "last": "2026-12-02"
+          },
+          {
+            "n": 500,
+            "rows": 500,
+            "first": "2024-11-12",
+            "last": "2026-12-02"
+          },
+          {
+            "n": 250,
+            "rows": 250,
+            "first": "2025-11-21",
+            "last": "2026-12-02"
+          }
+        ],
+        "products": {
+          "c": {
+            "rows": 2000,
+            "unique_contracts": 35,
+            "first": "2018-08-31",
+            "last": "2026-12-02",
+            "recent_contracts": [
+              "DCE.c2511",
+              "DCE.c2601",
+              "DCE.c2603",
+              "DCE.c2605",
+              "DCE.c2607",
+              "DCE.c2609",
+              "DCE.c2611",
+              "DCE.c2701"
+            ]
+          },
+          "m": {
+            "rows": 2000,
+            "unique_contracts": 25,
+            "first": "2018-08-31",
+            "last": "2026-12-02",
+            "recent_contracts": [
+              "DCE.m2409",
+              "DCE.m2501",
+              "DCE.m2505",
+              "DCE.m2509",
+              "DCE.m2601",
+              "DCE.m2605",
+              "DCE.m2609",
+              "DCE.m2701"
+            ]
+          },
+          "RM": {
+            "rows": 2000,
+            "unique_contracts": 27,
+            "first": "2018-08-31",
+            "last": "2026-12-02",
+            "recent_contracts": [
+              "CZCE.RM501",
+              "CZCE.RM505",
+              "CZCE.RM509",
+              "CZCE.RM601",
+              "CZCE.RM605",
+              "CZCE.RM609",
+              "CZCE.RM611",
+              "CZCE.RM701"
+            ]
+          },
+          "MA": {
+            "rows": 2000,
+            "unique_contracts": 27,
+            "first": "2018-08-31",
+            "last": "2026-12-02",
+            "recent_contracts": [
+              "CZCE.MA505",
+              "CZCE.MA509",
+              "CZCE.MA601",
+              "CZCE.MA605",
+              "CZCE.MA609",
+              "CZCE.MA610",
+              "CZCE.MA611",
+              "CZCE.MA701"
+            ]
+          },
+          "TA": {
+            "rows": 2000,
+            "unique_contracts": 25,
+            "first": "2018-08-31",
+            "last": "2026-12-02",
+            "recent_contracts": [
+              "CZCE.TA409",
+              "CZCE.TA501",
+              "CZCE.TA505",
+              "CZCE.TA509",
+              "CZCE.TA601",
+              "CZCE.TA605",
+              "CZCE.TA609",
+              "CZCE.TA701"
+            ]
+          },
+          "v": {
+            "rows": 2000,
+            "unique_contracts": 25,
+            "first": "2018-08-31",
+            "last": "2026-12-02",
+            "recent_contracts": [
+              "DCE.v2409",
+              "DCE.v2501",
+              "DCE.v2505",
+              "DCE.v2509",
+              "DCE.v2601",
+              "DCE.v2605",
+              "DCE.v2609",
+              "DCE.v2701"
+            ]
+          },
+          "bu": {
+            "rows": 2000,
+            "unique_contracts": 44,
+            "first": "2018-08-31",
+            "last": "2026-12-02",
+            "recent_contracts": [
+              "SHFE.bu2602",
+              "SHFE.bu2603",
+              "SHFE.bu2604",
+              "SHFE.bu2606",
+              "SHFE.bu2609",
+              "SHFE.bu2610",
+              "SHFE.bu2611",
+              "SHFE.bu2701"
+            ]
+          },
+          "rb": {
+            "rows": 2000,
+            "unique_contracts": 26,
+            "first": "2018-08-31",
+            "last": "2026-12-02",
+            "recent_contracts": [
+              "SHFE.rb2501",
+              "SHFE.rb2505",
+              "SHFE.rb2510",
+              "SHFE.rb2601",
+              "SHFE.rb2605",
+              "SHFE.rb2610",
+              "SHFE.rb2701",
+              "SHFE.rb2705"
+            ]
+          },
+          "FG": {
+            "rows": 2000,
+            "unique_contracts": 25,
+            "first": "2018-08-31",
+            "last": "2026-12-02",
+            "recent_contracts": [
+              "CZCE.FG409",
+              "CZCE.FG501",
+              "CZCE.FG505",
+              "CZCE.FG509",
+              "CZCE.FG601",
+              "CZCE.FG605",
+              "CZCE.FG609",
+              "CZCE.FG701"
+            ]
+          },
+          "SA": {
+            "rows": 2000,
+            "unique_contracts": 21,
+            "first": "2018-08-31",
+            "last": "2026-12-02",
+            "recent_contracts": [
+              "CZCE.SA409",
+              "CZCE.SA501",
+              "CZCE.SA505",
+              "CZCE.SA509",
+              "CZCE.SA601",
+              "CZCE.SA605",
+              "CZCE.SA609",
+              "CZCE.SA701"
+            ]
+          }
+        },
+        "elapsed_s": 7.2
+      },
+      "ts": "2026-12-01T20:02:38"
+    },
+    "P6": {
+      "status": "ok",
+      "detail": {
+        "start": "2022-03-03",
+        "end": "2026-12-31",
+        "rows": 1765,
+        "columns": [
+          "date",
+          "trading"
+        ],
+        "trading_days": 1174,
+        "first": "2022-03-03",
+        "last": "2026-12-31",
+        "elapsed_s": 4.3
+      },
+      "ts": "2026-12-01T20:02:43"
+    },
+    "P7": {
+      "status": "ok",
+      "detail": {
+        "symbol": "DCE.c2701",
+        "result": "{'symbol': 'DCE.c2701', 'trade_status': 'NOTRADING'}",
+        "elapsed_s": 9.9
+      },
+      "ts": "2026-12-01T20:02:55"
+    },
+    "P9": {
+      "status": "ok",
+      "detail": {
+        "products": {
+          "c": {
+            "underlying": "DCE.c2701",
+            "last_price": 2161.0,
+            "price_source": "pre_settlement",
+            "quote_margin": 1512.7,
+            "scenario_delta": 1512.7,
+            "risk_ratio": 0.0015127018152421782,
+            "order_status": "FINISHED",
+            "volume_left": 0,
+            "last_msg": "全部成交"
+          },
+          "m": {
+            "underlying": "DCE.m2701",
+            "last_price": 3205.0,
+            "price_source": "pre_settlement",
+            "quote_margin": 2243.5,
+            "scenario_delta": 2243.5,
+            "risk_ratio": 0.002243503365255048,
+            "order_status": "FINISHED",
+            "volume_left": 0,
+            "last_msg": "全部成交"
+          },
+          "RM": {
+            "underlying": "CZCE.RM701",
+            "last_price": 2341.0,
+            "price_source": "pre_settlement",
+            "quote_margin": 1638.7,
+            "scenario_delta": 1638.7,
+            "risk_ratio": 0.0016387024580536871,
+            "order_status": "FINISHED",
+            "volume_left": 0,
+            "last_msg": "全部成交"
+          },
+          "MA": {
+            "underlying": "CZCE.MA701",
+            "last_price": 3287.0,
+            "price_source": "pre_settlement",
+            "quote_margin": 2300.9,
+            "scenario_delta": 2300.9,
+            "risk_ratio": 0.0023009075630831604,
+            "order_status": "FINISHED",
+            "volume_left": 0,
+            "last_msg": "全部成交"
+          },
+          "TA": {
+            "underlying": "CZCE.TA701",
+            "last_price": 6014.0,
+            "price_source": "pre_settlement",
+            "quote_margin": 2104.9,
+            "scenario_delta": 2104.9,
+            "risk_ratio": 0.002104906314718944,
+            "order_status": "FINISHED",
+            "volume_left": 0,
+            "last_msg": "全部成交"
+          },
+          "v": {
+            "underlying": "DCE.v2701",
+            "last_price": 5096.0,
+            "price_source": "pre_settlement",
+            "quote_margin": 1783.6,
+            "scenario_delta": 1783.6,
+            "risk_ratio": 0.0017836017836017838,
+            "order_status": "FINISHED",
+            "volume_left": 0,
+            "last_msg": "全部成交"
+          },
+          "bu": {
+            "underlying": "SHFE.bu2701",
+            "last_price": 4367.0,
+            "price_source": "pre_settlement",
+            "quote_margin": 5240.4,
+            "scenario_delta": 5240.4,
+            "risk_ratio": 0.005240411442438384,
+            "order_status": "FINISHED",
+            "volume_left": 0,
+            "last_msg": "全部成交"
+          },
+          "rb": {
+            "underlying": "SHFE.rb2701",
+            "last_price": 3069.0,
+            "price_source": "pre_settlement",
+            "quote_margin": 2148.3,
+            "scenario_delta": 2148.3,
+            "risk_ratio": 0.0021483006593134724,
+            "order_status": "FINISHED",
+            "volume_left": 0,
+            "last_msg": "全部成交"
+          },
+          "FG": {
+            "underlying": "CZCE.FG701",
+            "last_price": 878.0,
+            "price_source": "pre_settlement",
+            "quote_margin": 1580.4,
+            "scenario_delta": 1580.4,
+            "risk_ratio": 0.0015804031608063216,
+            "order_status": "FINISHED",
+            "volume_left": 0,
+            "last_msg": "全部成交"
+          },
+          "SA": {
+            "underlying": "CZCE.SA701",
+            "last_price": 983.0,
+            "price_source": "pre_settlement",
+            "quote_margin": 1572.8,
+            "scenario_delta": 1572.8,
+            "risk_ratio": 0.001572803092130879,
+            "order_status": "FINISHED",
+            "volume_left": 0,
+            "last_msg": "全部成交"
+          }
+        },
+        "init_balance": 1000000.0,
+        "elapsed_s": 72.1
+      },
+      "ts": "2026-12-01T20:08:40"
+    },
+    "P5": {
+      "status": "ok",
+      "detail": {
+        "max_n_used": 2000,
+        "source": "P4",
+        "products": {
+          "c": {
+            "underlying": "DCE.c2701",
+            "contracts": {
+              "DCE.c2605": {
+                "rows": 8000,
+                "settled": 1682,
+                "first": "2025-05-19 21:00:00",
+                "last": "2026-05-19 14:00:00"
+              },
+              "DCE.c2607": {
+                "rows": 8000,
+                "settled": 1682,
+                "first": "2025-07-14 21:00:00",
+                "last": "2026-07-14 14:00:00"
+              },
+              "DCE.c2609": {
+                "rows": 8000,
+                "settled": 1682,
+                "first": "2025-09-12 21:00:00",
+                "last": "2026-09-14 14:00:00"
+              },
+              "DCE.c2611": {
+                "rows": 8000,
+                "settled": 1673,
+                "first": "2025-11-14 21:00:00",
+                "last": "2026-11-13 14:00:00"
+              }
+            },
+            "symbol_info_fields": [
+              "ins_class",
+              "instrument_id",
+              "instrument_name",
+              "price_tick",
+              "price_decs",
+              "volume_multiple",
+              "open_limit",
+              "max_limit_order_volume",
+              "max_market_order_volume",
+              "min_limit_order_volume",
+              "min_market_order_volume",
+              "open_max_market_order_volume",
+              "open_max_limit_order_volume",
+              "open_min_market_order_volume",
+              "open_min_limit_order_volume",
+              "underlying_symbol",
+              "strike_price",
+              "exchange_id",
+              "product_id",
+              "expired",
+              "expire_datetime",
+              "expire_rest_days",
+              "delivery_year",
+              "delivery_month",
+              "last_exercise_datetime",
+              "exercise_year",
+              "exercise_month",
+              "option_class",
+              "upper_limit",
+              "lower_limit",
+              "pre_settlement",
+              "pre_open_interest",
+              "pre_close",
+              "trading_time_day",
+              "trading_time_night"
+            ],
+            "symbol_info_rows": 4,
+            "symbol_info_sample": {
+              "DCE.c2605": {
+                "expire_datetime": "1779174000.0",
+                "price_tick": "1.0",
+                "volume_multiple": "10.0"
+              },
+              "DCE.c2607": {
+                "expire_datetime": "1784012400.0",
+                "price_tick": "1.0",
+                "volume_multiple": "10.0"
+              },
+              "DCE.c2609": {
+                "expire_datetime": "1789369200.0",
+                "price_tick": "1.0",
+                "volume_multiple": "10.0"
+              },
+              "DCE.c2611": {
+                "expire_datetime": "1794553200.0",
+                "price_tick": "1.0",
+                "volume_multiple": "10.0"
+              }
+            }
+          },
+          "m": {
+            "underlying": "DCE.m2701",
+            "contracts": {
+              "DCE.m2509": {
+                "rows": 8000,
+                "settled": 1673,
+                "first": "2024-09-18 09:00:00",
+                "last": "2025-09-12 14:00:00"
+              },
+              "DCE.m2601": {
+                "rows": 8000,
+                "settled": 1689,
+                "first": "2025-01-15 21:00:00",
+                "last": "2026-01-16 14:00:00"
+              },
+              "DCE.m2605": {
+                "rows": 8000,
+                "settled": 1682,
+                "first": "2025-05-19 21:00:00",
+                "last": "2026-05-19 14:00:00"
+              },
+              "DCE.m2609": {
+                "rows": 8000,
+                "settled": 1682,
+                "first": "2025-09-12 21:00:00",
+                "last": "2026-09-14 14:00:00"
+              }
+            },
+            "symbol_info_fields": [
+              "ins_class",
+              "instrument_id",
+              "instrument_name",
+              "price_tick",
+              "price_decs",
+              "volume_multiple",
+              "open_limit",
+              "max_limit_order_volume",
+              "max_market_order_volume",
+              "min_limit_order_volume",
+              "min_market_order_volume",
+              "open_max_market_order_volume",
+              "open_max_limit_order_volume",
+              "open_min_market_order_volume",
+              "open_min_limit_order_volume",
+              "underlying_symbol",
+              "strike_price",
+              "exchange_id",
+              "product_id",
+              "expired",
+              "expire_datetime",
+              "expire_rest_days",
+              "delivery_year",
+              "delivery_month",
+              "last_exercise_datetime",
+              "exercise_year",
+              "exercise_month",
+              "option_class",
+              "upper_limit",
+              "lower_limit",
+              "pre_settlement",
+              "pre_open_interest",
+              "pre_close",
+              "trading_time_day",
+              "trading_time_night"
+            ],
+            "symbol_info_rows": 4,
+            "symbol_info_sample": {
+              "DCE.m2509": {
+                "expire_datetime": "1757660400.0",
+                "price_tick": "1.0",
+                "volume_multiple": "10.0"
+              },
+              "DCE.m2601": {
+                "expire_datetime": "1768546800.0",
+                "price_tick": "1.0",
+                "volume_multiple": "10.0"
+              },
+              "DCE.m2605": {
+                "expire_datetime": "1779174000.0",
+                "price_tick": "1.0",
+                "volume_multiple": "10.0"
+              },
+              "DCE.m2609": {
+                "expire_datetime": "1789369200.0",
+                "price_tick": "1.0",
+                "volume_multiple": "10.0"
+              }
+            }
+          },
+          "RM": {
+            "underlying": "CZCE.RM701",
+            "contracts": {
+              "CZCE.RM601": {
+                "rows": 8000,
+                "settled": 1766,
+                "first": "2016-01-04 09:00:00",
+                "last": "2026-01-16 14:00:00"
+              },
+              "CZCE.RM605": {
+                "rows": 8000,
+                "settled": 2382,
+                "first": "2016-01-04 09:00:00",
+                "last": "2026-05-19 14:00:00"
+              },
+              "CZCE.RM609": {
+                "rows": 8000,
+                "settled": 3051,
+                "first": "2016-01-04 09:00:00",
+                "last": "2026-09-14 14:00:00"
+              },
+              "CZCE.RM611": {
+                "rows": 8000,
+                "settled": 3244,
+                "first": "2016-01-04 09:00:00",
+                "last": "2026-11-13 14:00:00"
+              }
+            },
+            "symbol_info_fields": [
+              "ins_class",
+              "instrument_id",
+              "instrument_name",
+              "price_tick",
+              "price_decs",
+              "volume_multiple",
+              "open_limit",
+              "max_limit_order_volume",
+              "max_market_order_volume",
+              "min_limit_order_volume",
+              "min_market_order_volume",
+              "open_max_market_order_volume",
+              "open_max_limit_order_volume",
+              "open_min_market_order_volume",
+              "open_min_limit_order_volume",
+              "underlying_symbol",
+              "strike_price",
+              "exchange_id",
+              "product_id",
+              "expired",
+              "expire_datetime",
+              "expire_rest_days",
+              "delivery_year",
+              "delivery_month",
+              "last_exercise_datetime",
+              "exercise_year",
+              "exercise_month",
+              "option_class",
+              "upper_limit",
+              "lower_limit",
+              "pre_settlement",
+              "pre_open_interest",
+              "pre_close",
+              "trading_time_day",
+              "trading_time_night"
+            ],
+            "symbol_info_rows": 4,
+            "symbol_info_sample": {
+              "CZCE.RM601": {
+                "expire_datetime": "1768546800.0",
+                "price_tick": "1.0",
+                "volume_multiple": "10.0"
+              },
+              "CZCE.RM605": {
+                "expire_datetime": "1779174000.0",
+                "price_tick": "1.0",
+                "volume_multiple": "10.0"
+              },
+              "CZCE.RM609": {
+                "expire_datetime": "1789369200.0",
+                "price_tick": "1.0",
+                "volume_multiple": "10.0"
+              },
+              "CZCE.RM611": {
+                "expire_datetime": "1794553200.0",
+                "price_tick": "1.0",
+                "volume_multiple": "10.0"
+              }
+            }
+          },
+          "MA": {
+            "underlying": "CZCE.MA701",
+            "contracts": {
+              "CZCE.MA605": {
+                "rows": 8000,
+                "settled": 2358,
+                "first": "2016-01-04 09:00:00",
+                "last": "2026-05-19 14:00:00"
+              },
+              "CZCE.MA609": {
+                "rows": 8000,
+                "settled": 3051,
+                "first": "2016-01-04 09:00:00",
+                "last": "2026-09-14 14:00:00"
+              },
+              "CZCE.MA610": {
+                "rows": 8000,
+                "settled": 2264,
+                "first": "2016-01-21 09:00:00",
+                "last": "2026-10-21 14:00:00"
+              },
+              "CZCE.MA611": {
+                "rows": 8000,
+                "settled": 2187,
+                "first": "2016-01-04 09:00:00",
+                "last": "2026-11-13 14:00:00"
+              }
+            },
+            "symbol_info_fields": [
+              "ins_class",
+              "instrument_id",
+              "instrument_name",
+              "price_tick",
+              "price_decs",
+              "volume_multiple",
+              "open_limit",
+              "max_limit_order_volume",
+              "max_market_order_volume",
+              "min_limit_order_volume",
+              "min_market_order_volume",
+              "open_max_market_order_volume",
+              "open_max_limit_order_volume",
+              "open_min_market_order_volume",
+              "open_min_limit_order_volume",
+              "underlying_symbol",
+              "strike_price",
+              "exchange_id",
+              "product_id",
+              "expired",
+              "expire_datetime",
+              "expire_rest_days",
+              "delivery_year",
+              "delivery_month",
+              "last_exercise_datetime",
+              "exercise_year",
+              "exercise_month",
+              "option_class",
+              "upper_limit",
+              "lower_limit",
+              "pre_settlement",
+              "pre_open_interest",
+              "pre_close",
+              "trading_time_day",
+              "trading_time_night"
+            ],
+            "symbol_info_rows": 4,
+            "symbol_info_sample": {
+              "CZCE.MA605": {
+                "expire_datetime": "1779174000.0",
+                "price_tick": "1.0",
+                "volume_multiple": "10.0"
+              },
+              "CZCE.MA609": {
+                "expire_datetime": "1789369200.0",
+                "price_tick": "1.0",
+                "volume_multiple": "10.0"
+              },
+              "CZCE.MA610": {
+                "expire_datetime": "1792566000.0",
+                "price_tick": "1.0",
+                "volume_multiple": "10.0"
+              },
+              "CZCE.MA611": {
+                "expire_datetime": "1794553200.0",
+                "price_tick": "1.0",
+                "volume_multiple": "10.0"
+              }
+            }
+          },
+          "TA": {
+            "underlying": "CZCE.TA701",
+            "contracts": {
+              "CZCE.TA509": {
+                "rows": 8000,
+                "settled": 1673,
+                "first": "2024-09-18 09:00:00",
+                "last": "2025-09-12 14:00:00"
+              },
+              "CZCE.TA601": {
+                "rows": 8000,
+                "settled": 1766,
+                "first": "2016-01-04 09:00:00",
+                "last": "2026-01-16 14:00:00"
+              },
+              "CZCE.TA605": {
+                "rows": 8000,
+                "settled": 2382,
+                "first": "2016-01-04 09:00:00",
+                "last": "2026-05-19 14:00:00"
+              },
+              "CZCE.TA609": {
+                "rows": 8000,
+                "settled": 3059,
+                "first": "2016-01-04 09:00:00",
+                "last": "2026-09-14 14:00:00"
+              }
+            },
+            "symbol_info_fields": [
+              "ins_class",
+              "instrument_id",
+              "instrument_name",
+              "price_tick",
+              "price_decs",
+              "volume_multiple",
+              "open_limit",
+              "max_limit_order_volume",
+              "max_market_order_volume",
+              "min_limit_order_volume",
+              "min_market_order_volume",
+              "open_max_market_order_volume",
+              "open_max_limit_order_volume",
+              "open_min_market_order_volume",
+              "open_min_limit_order_volume",
+              "underlying_symbol",
+              "strike_price",
+              "exchange_id",
+              "product_id",
+              "expired",
+              "expire_datetime",
+              "expire_rest_days",
+              "delivery_year",
+              "delivery_month",
+              "last_exercise_datetime",
+              "exercise_year",
+              "exercise_month",
+              "option_class",
+              "upper_limit",
+              "lower_limit",
+              "pre_settlement",
+              "pre_open_interest",
+              "pre_close",
+              "trading_time_day",
+              "trading_time_night"
+            ],
+            "symbol_info_rows": 4,
+            "symbol_info_sample": {
+              "CZCE.TA509": {
+                "expire_datetime": "1757660400.0",
+                "price_tick": "2.0",
+                "volume_multiple": "5.0"
+              },
+              "CZCE.TA601": {
+                "expire_datetime": "1768546800.0",
+                "price_tick": "2.0",
+                "volume_multiple": "5.0"
+              },
+              "CZCE.TA605": {
+                "expire_datetime": "1779174000.0",
+                "price_tick": "2.0",
+                "volume_multiple": "5.0"
+              },
+              "CZCE.TA609": {
+                "expire_datetime": "1789369200.0",
+                "price_tick": "2.0",
+                "volume_multiple": "5.0"
+              }
+            }
+          },
+          "v": {
+            "underlying": "DCE.v2701",
+            "contracts": {
+              "DCE.v2509": {
+                "rows": 8000,
+                "settled": 1673,
+                "first": "2024-09-18 09:00:00",
+                "last": "2025-09-12 14:00:00"
+              },
+              "DCE.v2601": {
+                "rows": 8000,
+                "settled": 1689,
+                "first": "2025-01-15 21:00:00",
+                "last": "2026-01-16 14:00:00"
+              },
+              "DCE.v2605": {
+                "rows": 8000,
+                "settled": 1682,
+                "first": "2025-05-19 21:00:00",
+                "last": "2026-05-19 14:00:00"
+              },
+              "DCE.v2609": {
+                "rows": 8000,
+                "settled": 1682,
+                "first": "2025-09-12 21:00:00",
+                "last": "2026-09-14 14:00:00"
+              }
+            },
+            "symbol_info_fields": [
+              "ins_class",
+              "instrument_id",
+              "instrument_name",
+              "price_tick",
+              "price_decs",
+              "volume_multiple",
+              "open_limit",
+              "max_limit_order_volume",
+              "max_market_order_volume",
+              "min_limit_order_volume",
+              "min_market_order_volume",
+              "open_max_market_order_volume",
+              "open_max_limit_order_volume",
+              "open_min_market_order_volume",
+              "open_min_limit_order_volume",
+              "underlying_symbol",
+              "strike_price",
+              "exchange_id",
+              "product_id",
+              "expired",
+              "expire_datetime",
+              "expire_rest_days",
+              "delivery_year",
+              "delivery_month",
+              "last_exercise_datetime",
+              "exercise_year",
+              "exercise_month",
+              "option_class",
+              "upper_limit",
+              "lower_limit",
+              "pre_settlement",
+              "pre_open_interest",
+              "pre_close",
+              "trading_time_day",
+              "trading_time_night"
+            ],
+            "symbol_info_rows": 4,
+            "symbol_info_sample": {
+              "DCE.v2509": {
+                "expire_datetime": "1757660400.0",
+                "price_tick": "1.0",
+                "volume_multiple": "5.0"
+              },
+              "DCE.v2601": {
+                "expire_datetime": "1768546800.0",
+                "price_tick": "1.0",
+                "volume_multiple": "5.0"
+              },
+              "DCE.v2605": {
+                "expire_datetime": "1779174000.0",
+                "price_tick": "1.0",
+                "volume_multiple": "5.0"
+              },
+              "DCE.v2609": {
+                "expire_datetime": "1789369200.0",
+                "price_tick": "1.0",
+                "volume_multiple": "5.0"
+              }
+            }
+          },
+          "bu": {
+            "underlying": "SHFE.bu2701",
+            "contracts": {
+              "SHFE.bu2606": {
+                "rows": 8000,
+                "settled": 3351,
+                "first": "2024-06-18 14:00:00",
+                "last": "2026-06-15 14:00:00"
+              },
+              "SHFE.bu2609": {
+                "rows": 8000,
+                "settled": 3351,
+                "first": "2024-09-19 14:00:00",
+                "last": "2026-09-15 14:00:00"
+              },
+              "SHFE.bu2610": {
+                "rows": 8000,
+                "settled": 1674,
+                "first": "2025-10-16 14:00:00",
+                "last": "2026-10-15 14:00:00"
+              },
+              "SHFE.bu2611": {
+                "rows": 8000,
+                "settled": 1667,
+                "first": "2025-11-18 14:00:00",
+                "last": "2026-11-16 14:00:00"
+              }
+            },
+            "symbol_info_fields": [
+              "ins_class",
+              "instrument_id",
+              "instrument_name",
+              "price_tick",
+              "price_decs",
+              "volume_multiple",
+              "open_limit",
+              "max_limit_order_volume",
+              "max_market_order_volume",
+              "min_limit_order_volume",
+              "min_market_order_volume",
+              "open_max_market_order_volume",
+              "open_max_limit_order_volume",
+              "open_min_market_order_volume",
+              "open_min_limit_order_volume",
+              "underlying_symbol",
+              "strike_price",
+              "exchange_id",
+              "product_id",
+              "expired",
+              "expire_datetime",
+              "expire_rest_days",
+              "delivery_year",
+              "delivery_month",
+              "last_exercise_datetime",
+              "exercise_year",
+              "exercise_month",
+              "option_class",
+              "upper_limit",
+              "lower_limit",
+              "pre_settlement",
+              "pre_open_interest",
+              "pre_close",
+              "trading_time_day",
+              "trading_time_night"
+            ],
+            "symbol_info_rows": 4,
+            "symbol_info_sample": {
+              "SHFE.bu2606": {
+                "expire_datetime": "1781506800.0",
+                "price_tick": "1.0",
+                "volume_multiple": "10.0"
+              },
+              "SHFE.bu2609": {
+                "expire_datetime": "1789455600.0",
+                "price_tick": "1.0",
+                "volume_multiple": "10.0"
+              },
+              "SHFE.bu2610": {
+                "expire_datetime": "1792047600.0",
+                "price_tick": "1.0",
+                "volume_multiple": "10.0"
+              },
+              "SHFE.bu2611": {
+                "expire_datetime": "1794812400.0",
+                "price_tick": "1.0",
+                "volume_multiple": "10.0"
+              }
+            }
+          },
+          "rb": {
+            "underlying": "SHFE.rb2701",
+            "contracts": {
+              "SHFE.rb2601": {
+                "rows": 8000,
+                "settled": 1682,
+                "first": "2025-01-15 21:00:00",
+                "last": "2026-01-15 14:00:00"
+              },
+              "SHFE.rb2605": {
+                "rows": 8000,
+                "settled": 1682,
+                "first": "2025-05-15 21:00:00",
+                "last": "2026-05-15 14:00:00"
+              },
+              "SHFE.rb2610": {
+                "rows": 8000,
+                "settled": 1680,
+                "first": "2025-10-15 21:00:00",
+                "last": "2026-10-15 14:00:00"
+              },
+              "SHFE.rb2705": {
+                "rows": 8000,
+                "settled": 939,
+                "first": "2026-05-15 21:00:00",
+                "last": "2026-12-01 14:00:00"
+              }
+            },
+            "symbol_info_fields": [
+              "ins_class",
+              "instrument_id",
+              "instrument_name",
+              "price_tick",
+              "price_decs",
+              "volume_multiple",
+              "open_limit",
+              "max_limit_order_volume",
+              "max_market_order_volume",
+              "min_limit_order_volume",
+              "min_market_order_volume",
+              "open_max_market_order_volume",
+              "open_max_limit_order_volume",
+              "open_min_market_order_volume",
+              "open_min_limit_order_volume",
+              "underlying_symbol",
+              "strike_price",
+              "exchange_id",
+              "product_id",
+              "expired",
+              "expire_datetime",
+              "expire_rest_days",
+              "delivery_year",
+              "delivery_month",
+              "last_exercise_datetime",
+              "exercise_year",
+              "exercise_month",
+              "option_class",
+              "upper_limit",
+              "lower_limit",
+              "pre_settlement",
+              "pre_open_interest",
+              "pre_close",
+              "trading_time_day",
+              "trading_time_night"
+            ],
+            "symbol_info_rows": 4,
+            "symbol_info_sample": {
+              "SHFE.rb2601": {
+                "expire_datetime": "1768460400.0",
+                "price_tick": "1.0",
+                "volume_multiple": "10.0"
+              },
+              "SHFE.rb2605": {
+                "expire_datetime": "1778828400.0",
+                "price_tick": "1.0",
+                "volume_multiple": "10.0"
+              },
+              "SHFE.rb2610": {
+                "expire_datetime": "1792047600.0",
+                "price_tick": "1.0",
+                "volume_multiple": "10.0"
+              },
+              "SHFE.rb2705": {
+                "expire_datetime": "1810537200.0",
+                "price_tick": "1.0",
+                "volume_multiple": "10.0"
+              }
+            }
+          },
+          "FG": {
+            "underlying": "CZCE.FG701",
+            "contracts": {
+              "CZCE.FG509": {
+                "rows": 8000,
+                "settled": 1673,
+                "first": "2024-09-18 09:00:00",
+                "last": "2025-09-12 14:00:00"
+              },
+              "CZCE.FG601": {
+                "rows": 8000,
+                "settled": 1758,
+                "first": "2016-01-04 09:00:00",
+                "last": "2026-01-16 14:00:00"
+              },
+              "CZCE.FG605": {
+                "rows": 8000,
+                "settled": 2350,
+                "first": "2016-01-04 09:00:00",
+                "last": "2026-05-19 14:00:00"
+              },
+              "CZCE.FG609": {
+                "rows": 8000,
+                "settled": 3019,
+                "first": "2016-01-04 09:00:00",
+                "last": "2026-09-14 14:00:00"
+              }
+            },
+            "symbol_info_fields": [
+              "ins_class",
+              "instrument_id",
+              "instrument_name",
+              "price_tick",
+              "price_decs",
+              "volume_multiple",
+              "open_limit",
+              "max_limit_order_volume",
+              "max_market_order_volume",
+              "min_limit_order_volume",
+              "min_market_order_volume",
+              "open_max_market_order_volume",
+              "open_max_limit_order_volume",
+              "open_min_market_order_volume",
+              "open_min_limit_order_volume",
+              "underlying_symbol",
+              "strike_price",
+              "exchange_id",
+              "product_id",
+              "expired",
+              "expire_datetime",
+              "expire_rest_days",
+              "delivery_year",
+              "delivery_month",
+              "last_exercise_datetime",
+              "exercise_year",
+              "exercise_month",
+              "option_class",
+              "upper_limit",
+              "lower_limit",
+              "pre_settlement",
+              "pre_open_interest",
+              "pre_close",
+              "trading_time_day",
+              "trading_time_night"
+            ],
+            "symbol_info_rows": 4,
+            "symbol_info_sample": {
+              "CZCE.FG509": {
+                "expire_datetime": "1757660400.0",
+                "price_tick": "1.0",
+                "volume_multiple": "20.0"
+              },
+              "CZCE.FG601": {
+                "expire_datetime": "1768546800.0",
+                "price_tick": "1.0",
+                "volume_multiple": "20.0"
+              },
+              "CZCE.FG605": {
+                "expire_datetime": "1779174000.0",
+                "price_tick": "1.0",
+                "volume_multiple": "20.0"
+              },
+              "CZCE.FG609": {
+                "expire_datetime": "1789369200.0",
+                "price_tick": "1.0",
+                "volume_multiple": "20.0"
+              }
+            }
+          },
+          "SA": {
+            "underlying": "CZCE.SA701",
+            "contracts": {
+              "CZCE.SA509": {
+                "rows": 8000,
+                "settled": 1673,
+                "first": "2024-09-18 09:00:00",
+                "last": "2025-09-12 14:00:00"
+              },
+              "CZCE.SA601": {
+                "rows": 8000,
+                "settled": 1689,
+                "first": "2025-01-15 21:00:00",
+                "last": "2026-01-16 14:00:00"
+              },
+              "CZCE.SA605": {
+                "rows": 8000,
+                "settled": 1682,
+                "first": "2025-05-19 21:00:00",
+                "last": "2026-05-19 14:00:00"
+              },
+              "CZCE.SA609": {
+                "rows": 8000,
+                "settled": 1682,
+                "first": "2025-09-12 21:00:00",
+                "last": "2026-09-14 14:00:00"
+              }
+            },
+            "symbol_info_fields": [
+              "ins_class",
+              "instrument_id",
+              "instrument_name",
+              "price_tick",
+              "price_decs",
+              "volume_multiple",
+              "open_limit",
+              "max_limit_order_volume",
+              "max_market_order_volume",
+              "min_limit_order_volume",
+              "min_market_order_volume",
+              "open_max_market_order_volume",
+              "open_max_limit_order_volume",
+              "open_min_market_order_volume",
+              "open_min_limit_order_volume",
+              "underlying_symbol",
+              "strike_price",
+              "exchange_id",
+              "product_id",
+              "expired",
+              "expire_datetime",
+              "expire_rest_days",
+              "delivery_year",
+              "delivery_month",
+              "last_exercise_datetime",
+              "exercise_year",
+              "exercise_month",
+              "option_class",
+              "upper_limit",
+              "lower_limit",
+              "pre_settlement",
+              "pre_open_interest",
+              "pre_close",
+              "trading_time_day",
+              "trading_time_night"
+            ],
+            "symbol_info_rows": 4,
+            "symbol_info_sample": {
+              "CZCE.SA509": {
+                "expire_datetime": "1757660400.0",
+                "price_tick": "1.0",
+                "volume_multiple": "20.0"
+              },
+              "CZCE.SA601": {
+                "expire_datetime": "1768546800.0",
+                "price_tick": "1.0",
+                "volume_multiple": "20.0"
+              },
+              "CZCE.SA605": {
+                "expire_datetime": "1779174000.0",
+                "price_tick": "1.0",
+                "volume_multiple": "20.0"
+              },
+              "CZCE.SA609": {
+                "expire_datetime": "1789369200.0",
+                "price_tick": "1.0",
+                "volume_multiple": "20.0"
+              }
+            }
+          }
+        },
+        "elapsed_s": 222.9
+      },
+      "ts": "2026-12-01T20:12:30"
+    },
+    "P8": {
+      "status": "ok",
+      "detail": {
+        "symbol": "KQ.m@DCE.c",
+        "start": "2026-11-27",
+        "end": "2026-12-01",
+        "steps": 43,
+        "elapsed_s": 11.9
+      },
+      "ts": "2026-12-01T20:13:53"
+    },
+    "P10": {
+      "status": "ok",
+      "detail": {
+        "symbol_a": "KQ.m@DCE.c",
+        "symbol_b": "KQ.m@DCE.m",
+        "a_ready": true,
+        "a_updates_before": 0,
+        "b_connected": true,
+        "b_datetime": "2026-12-01 14:59:59.764004",
+        "a_updates_after": 0,
+        "b_updates": 0,
+        "a_request_after_b": 6,
+        "note": "非交易时段无行情更新，故以「B 建立后 A 仍能完成新请求」作为在线判据",
+        "elapsed_s": 51.8
+      },
+      "ts": "2026-12-01T20:14:47"
+    }
+  }
+}

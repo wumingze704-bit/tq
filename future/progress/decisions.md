@@ -17,3 +17,59 @@
 11. `quote.commission` 的计量口径按品种混用：m 1.5、c 1.2、TA 3.0 为元/手，rb 0.3075、MA 3.438 为成交额比例口径，因此费率表必须带 `fee_type`。来源：旧实测，未复测。
 12. 在市合约数量实测 946、已下市合约数量实测 4742（需 `expired=False/True` 两次查询拼接）。来源：旧实测，未复测。
 13. `TqBacktest` 在免费版是否可用，旧实测未执行、未得出结论。来源：旧实测，未复测。
+
+## 第 6 步复测（2026-12-01，probe/probe_20261201.json）
+
+| 旧条目 | 复测结论 |
+| --- | --- |
+| 1 日线 datetime 为交易日 00:00 | 已复测确认（P2：10 个核心品种 `all_beijing_midnight = true`） |
+| 2 `datetime == 0` 填充行 | 已复测确认（P1/P5 过滤后 settled 行数小于序列长度） |
+| 3 无成交行 `close = NaN` | 已复测确认（P5 具体合约 8000 行中 settled 约 1,700 行） |
+| 5 `query_his_cont_quotes` n=2000 | 已复测确认；`n=2000` 完整返回 2000 行，最早 2018-08-31（旧值 2018-08-28 为 rb 单品种） |
+| 9 `query_symbol_info` 字段 | 已复测确认（35 列，含 `expire_datetime`、`price_tick`、`volume_multiple`、`trading_time_day/night`） |
+| 10 `quote.margin` 为每手金额 | 已复测确认（具体合约 rb 2148.3、c 1512.7），但主连 `KQ.m@` 为 None，见 DC-01 |
+| 11 `quote.commission` 口径混用 | 已复测确认（c 1.2、MA 3.179、rb 0.3071），费率表仍按 `fee_type` 区分 |
+| 13 `TqBacktest` 免费版可用性 | 已复测确认：可用（P8 在最近 3 个交易日回测至 `BacktestFinished`） |
+| 4、6、7、8、12 | 本次未复测，仍按"未复测"保留 |
+
+### DC-01 主连 quote 的 margin / commission / expire_datetime 为空
+
+- 问题：设计 §3.1 与规则页 K10 表述 `quote.margin` 为每手保证金；实测主连 `KQ.m@` 的 `margin`、`commission` 均为 None，
+  `expire_datetime` 为 nan，`open_min_limit_order_volume` 为 0。
+- 证据：`progress/probe/probe_20261201.json` P3（17 个品种主连全部 margin=None；具体合约 rb2701 margin=2148.3、commission=0.3071）。
+- 改法：主连只用于价格序列与换月映射；保证金、手续费、最小开仓手数、到期日一律取 `underlying_symbol` 具体合约的 quote / `query_symbol_info`。
+- 影响：`01-data.md` §3.1 接口口径、`02-risk.md` §4.3 MarginSource 回退行。
+
+### DC-02 CZCE 三位合约代码十年歧义
+
+- 问题：CZCE 合约代码不含年代（如 `RM601`），`get_kline_serial` 返回的序列会混入 10 年前同名合约的 K 线。
+- 证据：`CZCE.RM601`（expire 2026-01-16）已结算 1766 根，其中 2016 年 77 根、2025 年 1621 根、2026 年 68 根；
+  `CZCE.MA605` 2016 年 676 根；`DCE.c2605` 无此问题。`query_symbol_info` 无上市日字段，只能以 `expire_datetime` 为锚。
+- 改法：具体合约 K 线一律按 `(expire_datetime − 900 天, expire_datetime]` 截取，§3.7 增加"合约区间"校验拒绝区间外的行。
+- 影响：`01-data.md` §3.1、§3.2、§3.7；`scripts/snapshot_raw.py` 的实现。
+
+### DC-03 `get_trading_status` 实测可用但本项目仍禁用
+
+- 证据：P7 返回 `{'symbol': 'DCE.c2701', 'trade_status': 'NOTRADING'}`，无权限错误。
+- 改法：`01-data.md` §3.1 的禁止理由由"需付费权限"改为"本项目不使用"；规则页 K1 的禁用不变，代码中不依赖该接口。
+- 影响：`01-data.md` §3.1。
+
+### DC-04 1H 槽位与换月表覆盖范围
+
+- 证据：P1：主连 1H 8000 根覆盖 2022-03-03 至 2026-12-01，槽位 09/10/11/13/14/21/22 共 7 个，
+  其中 11:00 槽位实际跨度 120 分钟（含 11:30–13:30 休市）。P4：`n=2000` 完整返回，最早 2018-08-31。
+- 改法：§3.2 的"8000 根约覆盖 5 年、每日约 6 根"改为实测值；§3.5 写明 `n` 上限与最早日期。
+- 影响：`01-data.md` §3.2、§3.5。
+
+### DC-05 TqScenario 增量保证金等于具体合约 quote.margin
+
+- 证据：P9 十个核心品种的 `scenario_delta` 与 `quote_margin` 完全相等（如 rb 2148.3、bu 5240.4）。
+- 改法：无需改接口；确认 §4.3 回退口径可用，账户专属保证金率仍以 `TqScenario(account=当前账户)` 为准。
+- 影响：`02-risk.md` §4.3（说明性）。
+
+### DC-06 两个 TqApi 会话可同时在线
+
+- 证据：P10：会话 A 取到 1H 数据后建立会话 B，B 收到 `quote.datetime = 2026-12-01 14:59:59.764004`，
+  A 在 B 在线期间仍完成新请求（`get_trading_calendar` 返回 6 行）。非交易时段无业务更新，故以"新请求成功"作为在线判据。
+- 改法：§3.4 的"未验证前，回填只在实盘进程停止时运行"改为"实测可同时在线；仍按串行礼仪取数"。
+- 影响：`01-data.md` §3.4。

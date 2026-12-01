@@ -9,7 +9,7 @@
 | 1 | 环境 | done | Python 3.11.9 / TqSdk 3.10.6 / module_path 指向 future\.venv\Lib\site-packages\tqsdk |
 | 2 | git 与留档快照 | done | 仓库根 = 本仓库（沿用），分支 develop，remote origin；快照提交 5b354c3 |
 | 3 | 提取旧实测并删除旧文件 | pending | |
-| 4 | 工程骨架与配置 | pending | |
+| 4 | 工程骨架与配置 | done | cta/、backtest/、scripts/、tests/、config/ 四份配置、.env.example；pytest 1 passed |
 | 5 | 进度系统与自检脚本 | pending | |
 | 6 | TqSdk 免费版实测 | pending | |
 | 7 | 原始数据快照 | pending | |

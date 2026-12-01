@@ -1,0 +1,136 @@
+[default]
+slip_entry_ticks = 1
+slip_exit_ticks = 1
+slip_stop_ticks = 2
+slip_session_open_extra = 1     # 时段首根 K 线额外滑点
+fee_markup = 1.0                # 交易所手续费之上的期货公司加收倍数
+margin_markup = 1.0
+
+[scenario.base]
+slip_mult = 1
+fee_mult = 1.0
+[scenario.stress]
+slip_mult = 2
+fee_mult = 1.5
+[scenario.extreme]
+slip_mult = 3
+fee_mult = 2.0
+
+[c]
+fee_type = "per_lot"            # per_lot（元/手） | ratio（成交额比例）
+open_fee = nan                  # 待使用者按期货公司费率填写
+close_fee = nan
+close_today_fee = nan
+broker_margin_rate = nan
+
+[m]
+fee_type = "per_lot"
+open_fee = nan
+close_fee = nan
+close_today_fee = nan
+broker_margin_rate = nan
+
+[RM]
+fee_type = "per_lot"
+open_fee = nan
+close_fee = nan
+close_today_fee = nan
+broker_margin_rate = nan
+
+[MA]
+fee_type = "per_lot"
+open_fee = nan
+close_fee = nan
+close_today_fee = nan
+broker_margin_rate = nan
+
+[TA]
+fee_type = "per_lot"
+open_fee = nan
+close_fee = nan
+close_today_fee = nan
+broker_margin_rate = nan
+
+[v]
+fee_type = "per_lot"
+open_fee = nan
+close_fee = nan
+close_today_fee = nan
+broker_margin_rate = nan
+
+[bu]
+fee_type = "per_lot"
+open_fee = nan
+close_fee = nan
+close_today_fee = nan
+broker_margin_rate = nan
+
+[rb]
+fee_type = "per_lot"
+open_fee = nan
+close_fee = nan
+close_today_fee = nan
+broker_margin_rate = nan
+
+[FG]
+fee_type = "per_lot"
+open_fee = nan
+close_fee = nan
+close_today_fee = nan
+broker_margin_rate = nan
+
+[SA]
+fee_type = "per_lot"
+open_fee = nan
+close_fee = nan
+close_today_fee = nan
+broker_margin_rate = nan
+
+[hc]
+fee_type = "per_lot"
+open_fee = nan
+close_fee = nan
+close_today_fee = nan
+broker_margin_rate = nan
+
+[eg]
+fee_type = "per_lot"
+open_fee = nan
+close_fee = nan
+close_today_fee = nan
+broker_margin_rate = nan
+
+[pp]
+fee_type = "per_lot"
+open_fee = nan
+close_fee = nan
+close_today_fee = nan
+broker_margin_rate = nan
+
+[l]
+fee_type = "per_lot"
+open_fee = nan
+close_fee = nan
+close_today_fee = nan
+broker_margin_rate = nan
+
+[fu]
+fee_type = "per_lot"
+open_fee = nan
+close_fee = nan
+close_today_fee = nan
+broker_margin_rate = nan
+
+[SR]
+fee_type = "per_lot"
+open_fee = nan
+close_fee = nan
+close_today_fee = nan
+broker_margin_rate = nan
+
+[cs]
+fee_type = "per_lot"
+open_fee = nan
+close_fee = nan
+close_today_fee = nan
+broker_margin_rate = nan

@@ -34,8 +34,11 @@ def write_series(store: KlineStore, symbol: str, rows: list[tuple[int, float, in
 @pytest.fixture()
 def store(tmp_path) -> KlineStore:
     store = KlineStore(tmp_path)
-    store.save_contracts({"DCE.c2501": {"price_tick": 1.0}, "DCE.c2505": {"price_tick": 1.0}})
+    store.save_contracts(
+        {"DCE.c2501": {"price_tick": 1.0}, "DCE.c2505": {"price_tick": 1.0}, "DCE.c2509": {"price_tick": 1.0}}
+    )
     store.save_rolls("c", pd.DataFrame({"trading_day": [20261201, 20261204], "contract": ["DCE.c2501", "DCE.c2505"]}))
+    # KQ.m 主连：只用于换月表与实时，价格故意与具体合约不同（20261203 = 104），用来验证信号序列不取它
     write_series(
         store,
         "KQ.m@DCE.c",
@@ -62,17 +65,65 @@ def test_gap_uses_last_bar_with_volume(store: KlineStore) -> None:
 def test_adjusted_series(store: KlineStore) -> None:
     rollmap = RollMap(store)
     adjusted = rollmap.adjusted("c", "1h")
-    # gap = close_c2505(20261203)=110 − close_c2501 最后一根有成交(20261202)=102 → 8
-    assert list(adjusted["close"]) == pytest.approx([108.0, 110.0, 112.0, 112.0])
-    assert list(adjusted["adj"]) == pytest.approx([8.0, 8.0, 8.0, 0.0])
-    assert list(adjusted["contract"]) == ["DCE.c2501", "DCE.c2501", "DCE.c2501", "DCE.c2505"]
-    assert list(adjusted["open"]) == pytest.approx([108.0, 110.0, 112.0, 112.0])
+    # gap = close_c2505(20261203)=110 − close_c2501 最后一根有成交(20261202)=102 → 8；
+    # 20261203 的 c2501 无成交（volume=0）被剔除，该日无信号行
+    assert list(adjusted["close"]) == pytest.approx([108.0, 110.0, 112.0])
+    assert list(adjusted["adj"]) == pytest.approx([8.0, 8.0, 0.0])
+    assert list(adjusted["contract"]) == ["DCE.c2501", "DCE.c2501", "DCE.c2505"]
+    assert list(adjusted["open"]) == pytest.approx([108.0, 110.0, 112.0])
+
+
+def test_spliced_uses_concrete_contract_prices(store: KlineStore) -> None:
+    """信号序列的价格必须来自具体合约 1H（设计 §3.5 第 4 条），不得取 KQ.m 的收盘价。"""
+    spliced = RollMap(store).spliced("c", "1h")
+    assert list(spliced["close"]) == pytest.approx([100.0, 102.0, 112.0])
+    assert list(spliced["contract"]) == ["DCE.c2501", "DCE.c2501", "DCE.c2505"]
+    assert 104.0 not in set(spliced["close"])  # KQ.m 的 20261203 = 104 不在信号序列中
+
+
+def test_spliced_drops_zero_volume_rows(store: KlineStore) -> None:
+    """无成交行（volume=0）的收盘价是占位/陈旧价，不得进入信号序列（规则页 K4）。"""
+    spliced = RollMap(store).spliced("c", "1h")
+    assert 999.0 not in set(spliced["close"])
+    assert int(spliced["volume"].min()) > 0
+
+
+def test_splice_diagnostics_counts_dropped_zero_volume(store: KlineStore) -> None:
+    diagnostics = RollMap(store).splice_diagnostics("c", "1h")
+    assert diagnostics["dropped_zero_volume"] == 1
+    assert diagnostics["rows_traded"] == 3
+    assert diagnostics["day_counts"] == {20261201: 1, 20261202: 1, 20261204: 1}
+
+
+def test_roll_alignment_detects_roll_table_lag(store: KlineStore) -> None:
+    """KQ.m 在换月日仍等于旧合约价 → kq_match='old'（换月表比 KQ.m 晚一天，记录在数据报告中）。"""
+    rollmap = RollMap(store)
+    rollmap.store.save_rolls(
+        "c", pd.DataFrame({"trading_day": [20261201, 20261204], "contract": ["DCE.c2501", "DCE.c2505"]})
+    )
+    write_series(
+        store,
+        "KQ.m@DCE.c",
+        [(20261201, 100.0, 10), (20261202, 102.0, 10), (20261203, 104.0, 10), (20261204, 102.0, 10)],
+    )
+    # 换月日旧合约仍在成交（KQ.m 滞后一天时旧合约当日有价）
+    write_series(
+        store,
+        "DCE.c2501",
+        [(20261201, 100.0, 10), (20261202, 102.0, 10), (20261203, 999.0, 0), (20261204, 102.0, 10)],
+    )
+    alignment = rollmap.roll_alignment("c", "1h")
+    assert len(alignment) == 1
+    assert alignment[0]["trading_day"] == 20261204
+    assert alignment[0]["old"] == "DCE.c2501" and alignment[0]["new"] == "DCE.c2505"
+    assert alignment[0]["kq_match"] == "old"
 
 
 def test_anchor_no_future(store: KlineStore) -> None:
     rollmap = RollMap(store)
     before = rollmap.adjusted("c", "1h", end=20261203)
-    assert list(before["adj"]) == pytest.approx([0.0, 0.0, 0.0])
+    # E=20261203：换月（20261204）不在锚点内，只保留 c2501 有成交的行，adj 恒为 0
+    assert list(before["adj"]) == pytest.approx([0.0, 0.0])
     # 在 E 之后追加一次换月，E 之前的结果不变
     store.save_rolls(
         "c",

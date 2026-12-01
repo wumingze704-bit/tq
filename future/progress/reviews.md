@@ -68,6 +68,19 @@
 - **D-07 CLOSED**：`.gitignore` 的 `data/` 规则把 `cta/data/`（整个数据层源码）一并排除，导致任务 1 的
   `store.py`/`sync.py`/`roll.py`/`bars.py`/`term.py` 从未进入版本库（本地能跑、克隆后会缺代码）。复现：`git check-ignore -v cta/data/sync.py`。
   修复：规则改为 `/data/`、`/state/`、`/logs/`（仅仓库根目录），补提交 6 个数据层文件，提交 `f0602f9`。
+- **D-08 CLOSED**：`RollMap.adjusted` 以主连 `KQ.m@` 的 1H 作为复权序列价格来源，与具体合约真实价不重合
+  （段内 1–2 跳差异、`KQ.m` 零成交行陈旧价 20230410、换月日 1 天偏差，最大 661 跳），使 §3.5 第 7 条的
+  `复权价 − adj == 真实价 ≤ 0.5 跳` 门禁在真实数据上 17/17 品种不通过（`c5` 无法验收）。
+  复现：`scripts/sync_data.py --from-raw data/raw/20261201`（改造前 `watch_products` 17 个、`max_error_ticks` 2–661）。
+  修复：设计变更 DC-08（信号序列由具体合约 1H 按换月表拼接），新增 `RollMap.spliced` /
+  `RollMap.splice_diagnostics` / `RollMap.roll_alignment`，测试
+  `tests/test_roll.py::test_spliced_uses_concrete_contract_prices`、`test_spliced_drops_zero_volume_rows`、
+  `test_splice_diagnostics_counts_dropped_zero_volume`、`test_roll_alignment_detects_roll_table_lag`。
+  修复后 `max_error_ticks = 0.0`（17/17），`watch_products` 为空。
+- **D-09 CLOSED**：`scripts/sync_data.py` 缺少 `sys.path` 引导，直接运行 `python scripts/sync_data.py` 报
+  `ModuleNotFoundError: No module named 'cta'`（只有设了 `PYTHONPATH=.` 才能跑；另设 `PYTHONPATH=.` 会让
+  `tests/test_verify_progress.py::test_all_pass` 的子进程误导入真实 `cta.config` 而失败）。
+  修复：与 `snapshot_raw.py` / `probe_tqsdk.py` 一致，把 `future/` 插入 `sys.path`；此后不依赖 `PYTHONPATH`。
 
 ## 任务2 机械复核（2026-12-01）
 
@@ -176,4 +189,37 @@ P10 双会话。全部写 `progress/probe/probe_20261201.json`，无一项以"�
 
 TqSdk 口径抽查：新增脚本全部 `wait_update(deadline=...)`（R8 通过）；`get_kline_serial` 只在 for 循环中订阅一次、`data_length=8000`、
 `duration` ∈ {3600, 86400}；无 `time.sleep`、无 `TargetPosTask`、无 `insert_order`、无批量结束进程；凭据只从环境变量读取，输出与清单中无凭据值。
+
+
+## 任务1 c4–c6 机械复核（2026-12-01）
+
+| 命令 | 结果 |
+| --- | --- |
+| `scripts/guard_run.py --timeout 900 -- .venv/Scripts/python.exe -m pytest tests -q` | `257 passed in 22.83s`（exit 0） |
+| `.venv/Scripts/python.exe scripts/check_rules.py` | `违规 0 条，警告 0 条`（exit 0） |
+| `.venv/Scripts/python.exe scripts/verify_progress.py` | `V1–V18 全 PASS，FAILURES 0`（exit 0） |
+| `scripts/guard_run.py --timeout 1800 -- ... scripts/sync_data.py --from-raw data/raw/20261201` | `{"date": "20261201", "klines": 1023, "failures": 0, "core_missing": [], "watch_products": []}`（exit 0） |
+
+数据报告（`data/meta/report_20261201.json` 与 `progress/data_manifest/report_20261201.json`，`adjust_mode = concrete-splice`）：
+
+- c4：1023 个 K 线文件（`KQ.m` 1H/1D、`KQ.i` 1D、全部具体合约 1H/1D）导入成功，`failures = 0`，核心 10 品种 `core_missing = []`。
+- c5：17 品种复权序列 `max_error_ticks = 0.0`（门禁 ≤ 0.5 跳）；与 `KQ.i@` 日收益相关系数最小为 `cs 0.9737`、
+  `bu 0.9764`、`fu 0.9782`，全部 ≥ 0.95，`watch_products = []`；总行数 248,635。
+  剔除与缺口：无成交行剔除合计 837 行（fu 586、bu 158、pp 35、SR 21，其余 ≤ 10）；`missing_days = 0`（交易日历内无整日缺失）；
+  局部缺口（前后交易日槽位完整而本日缺）每品种 47–108 日、93–194 槽，`missing_slots`（含历史未开夜盘整段）另计；
+  换月核对 `roll_events_checked = 301`，与 `KQ.m` 拼接日不一致 2 个（TA、m 的 20230410，系 `KQ.m` 零成交陈旧价），已写入 `roll_alignment_mismatch`。
+- c6：核心 10 品种各随机抽 20 根夜盘 + 20 根日盘 1H（共 400 根），交易日归属重算不一致 0，槽位非法 0
+  （判据：起点为整点且落在 §3.6 的 21:00–03:00 / 09:00–11:30 / 13:30–15:00 时间窗）。
+
+对照表补充（设计条目 → 测试函数）：
+
+| 设计条目 | 测试函数 |
+| --- | --- |
+| §3.5 第 4、10 条 信号序列价格取自具体合约拼接（不取 `KQ.m`） | `tests/test_roll.py::test_spliced_uses_concrete_contract_prices` |
+| §3.5 第 10 条 无成交行不进信号序列 | `test_spliced_drops_zero_volume_rows`、`test_splice_diagnostics_counts_dropped_zero_volume` |
+| §3.5 第 1、11 条 换月表与 `KQ.m` 拼接日核对 | `test_roll_alignment_detects_roll_table_lag` |
+| §3.5 第 7 条 复权一致性 ≤ 0.5 跳（拼接口径） | `test_adjusted_consistency` |
+
+TqSdk 口径抽查：本次改动不新增联网调用；`sync_data.py` 的 `--from-raw` 只读快照（不建会话）；拼接只用已结算 K 线，
+零成交行与 `datetime=0`/NaN 行均被剔除（K4）；`KQ.m` 不再作为价格来源，符合 K6「主连只看不下单」的分工。
 

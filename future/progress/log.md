@@ -120,3 +120,23 @@
 - 第 8 步：snapshot_end = **2026-12-01**；holdout = **2026-06-01 ~ 2026-12-01**（`used=false`）；research_end = **2026-05-29**，写入 ledger.data。
 - 复核：pytest 253 passed、check_rules 0/0、verify_progress V1–V18 全 PASS（FAILURES 0）。
 
+
+## 2026-12-01 任务1 c4–c6 完成（数据层用真实快照验收；DC-08）
+
+- 开场检查：HEAD=ee640f8 与 last_green_commit=f1aad9d 不一致 → 全量自检 `253 passed`、check_rules 0/0、
+  verify_progress V1–V18 全 PASS，更新 `last_green_commit`（提交 25a08cd）；`job.py status` 快照作业 done（exit 0）；
+  `check_environment.py` ready、TqSdk 3.10.6；凭据 TQ_AUTH_USER/TQ_AUTH_PASSWORD 可用（只检测存在性）；北京时间 22:24 不在 K12 运维时段。
+- 缺陷 D-08（本次核心）：复权序列原以 `KQ.m@` 1H 为价格来源，与具体合约真实价在段内相差 1–2 跳（10%~25% 行）、
+  `KQ.m` 零成交行带陈旧价（2023-04-10 TA 6260 vs 5906）、换月日 `KQ.m` 领先换月表 1 天，导致 §3.5 第 7 条的
+  ≤0.5 跳门禁 17/17 品种不通过（最大 661 跳），c5 无法验收。
+- 设计变更 DC-08：信号序列改由**具体合约 1H 按换月表逐交易日拼接**（`RollMap.spliced`），再按 gap 做加法前复权；
+  `volume == 0` 行不进信号序列并计入报告；`KQ.m` 只保留换月表来源/实时/校验用途。新增
+  `RollMap.splice_diagnostics`、`RollMap.roll_alignment`；设计 01-data §3.2/§3.5/§3.9、04-live-ops §6.2、00-overview §2.6 同步。
+- 缺陷 D-09：`scripts/sync_data.py` 缺 `sys.path` 引导（必须设 `PYTHONPATH=.` 才能跑，而设了又会让
+  `test_verify_progress::test_all_pass` 误导入真实 `cta.config` 而失败）。已按 `snapshot_raw.py` 的方式修复。
+- `scripts/sync_data.py --from-raw data/raw/20261201`（guard_run 1800s）：1023 个 K 线文件、0 失败、核心 10 品种齐全；
+  17 品种复权序列 248,635 行、`max_error_ticks = 0.0`、`KQ.i@` 相关系数 0.9737–0.9961（无 WATCH）；
+  无成交行剔除 837；`missing_days = 0`；换月核对 301 次、2 次与 `KQ.m` 拼接日不一致（TA/m 20230410）；
+  交易日与槽位抽查 400 根、0 错。报告写 `data/meta/report_20261201.json` 与 `progress/data_manifest/`。
+- 复核：`pytest` 257 passed（guard_run 900s）、`check_rules` 违规 0 警告 0、`verify_progress` FAILURES 0；任务 1 记为 done。
+

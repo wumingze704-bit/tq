@@ -7,13 +7,19 @@ E 之前最新一段保持真实价格（§3.5 第 8 条）；价格域划分见
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable, Iterable, Sequence
+from typing import Any, Callable, Iterable, Sequence
 
 import numpy as np
 import pandas as pd
 
-from cta.data.store import KlineStore, empty_frame, ADJUSTED_COLUMNS
+from cta.data.store import ADJUSTED_COLUMNS, BAR_COLUMNS, KlineStore, empty_frame
 from cta.models import RollEvent, RollPlan
+
+#: 具体合约拼接序列的列（设计 §3.5 第 4 条：真实价格 + 所属合约）。
+SPLICED_COLUMNS: tuple[str, ...] = BAR_COLUMNS + ("contract",)
+
+#: 换月表与 `KQ.m` 拼接日核对时允许的价差（跳）。
+ROLL_ALIGN_TOLERANCE_TICKS = 2.0
 
 
 @dataclass(frozen=True)
@@ -126,26 +132,202 @@ class RollMap:
 
 
     def adjusted(self, product: str, period: str = "1h", end: int | None = None) -> pd.DataFrame:
-        """加法前复权主连序列（设计 §3.5 第 2、3、8 条）。
+        """加法前复权信号序列（设计 §3.5 第 2~4、8、10 条）。
 
-        由 `data/kline/<period>/KQ.m@<交易所>.<品种>.csv` 与换月表重算：`trading_day ≤ E` 的换月记录的 gap
-        累加到该换月日之前的全部行；E 之前最新一段保持真实价格（`adj = 0`）。返回列含 `contract`、`adj`。
+        价格来自**具体合约 1H 序列**按换月表逐交易日拼接（`spliced`），`trading_day ≤ E` 的换月记录的 gap
+        累加到该换月日之前的全部行；E 之前最新一段保持真实价格（`adj = 0`）。因此
+        `复权价 − adj == 该行所属具体合约的真实价` 逐行成立（§3.5 第 7 条门禁按 0 误差通过）。
         """
-        rolls = self.rolls(product, end)
-        frame = self.store.load(self.main_symbol(product), period, end=end)
+        frame = self.spliced(product, period, end)
         if frame.empty:
             return empty_frame(ADJUSTED_COLUMNS)
-        frame = frame.reset_index(drop=True).copy()
-        frame["contract"] = self.contract_series(product, frame["trading_day"], rolls)
         gaps = self._roll_gaps(product, end, period)
-        adj = np.zeros(len(frame), dtype=float)
-        days = frame["trading_day"].to_numpy(dtype="int64")
+        out = frame.reset_index(drop=True).copy()
+        adj = np.zeros(len(out), dtype=float)
+        days = out["trading_day"].to_numpy(dtype="int64")
         for roll_day, gap in gaps:
             adj += np.where(days < roll_day, gap, 0.0)
-        frame["adj"] = adj
+        out["adj"] = adj
         for column in ("open", "high", "low", "close"):
-            frame[column] = frame[column].astype(float) + adj
-        return frame.loc[:, [c for c in ADJUSTED_COLUMNS if c in frame.columns]]
+            out[column] = out[column].astype(float) + adj
+        return out.loc[:, [c for c in ADJUSTED_COLUMNS if c in out.columns]]
+
+    # -- 具体合约拼接的真实价格序列 -------------------------------------------
+    def _splice_parts(
+        self,
+        product: str,
+        period: str,
+        end: int | None,
+        cache: dict[str, pd.DataFrame] | None = None,
+    ) -> tuple[pd.DataFrame, list[tuple[str, pd.DataFrame]]]:
+        """按换月表逐交易日切分具体合约序列，返回 (换月表, [(合约, 该段原始行)])（设计 §3.5 第 1、4 条）。"""
+        rolls = self.rolls(product, end)
+        parts: list[tuple[str, pd.DataFrame]] = []
+        if rolls.empty:
+            return rolls, parts
+        loaded: dict[str, pd.DataFrame] = {} if cache is None else cache
+
+        def series_of(contract: str) -> pd.DataFrame:
+            if contract not in loaded:
+                loaded[contract] = self.store.load(contract, period, end=end)
+            return loaded[contract]
+
+        days = [int(day) for day in rolls["trading_day"].to_numpy(dtype="int64")]
+        contracts = [str(name) for name in rolls["contract"].to_numpy()]
+        for index, contract in enumerate(contracts):
+            series = series_of(contract)
+            if series.empty:
+                continue
+            start = None if index == 0 else days[index]
+            stop = days[index + 1] if index + 1 < len(days) else None
+            mask = pd.Series(True, index=series.index)
+            if start is not None:
+                mask &= series["trading_day"] >= start
+            if stop is not None:
+                mask &= series["trading_day"] < stop
+            parts.append((contract, series[mask]))
+        return rolls, parts
+
+    def spliced(self, product: str, period: str = "1h", end: int | None = None) -> pd.DataFrame:
+        """具体合约拼接的真实价格主连序列（设计 §3.5 第 1、4、10 条）。
+
+        每根 K 线取换月表归属合约自身的 1H 行；`volume == 0` 的无成交行剔除（其收盘价是占位/陈旧价，
+        不可作为信号输入，K4）。同一 datetime 只保留最后一根。
+        """
+        _rolls, parts = self._splice_parts(product, period, end)
+        frames: list[pd.DataFrame] = []
+        for contract, part in parts:
+            if part.empty:
+                continue
+            traded = part[part["volume"] > 0]
+            if traded.empty:
+                continue
+            piece = traded.copy()
+            piece["contract"] = contract
+            frames.append(piece)
+        if not frames:
+            return empty_frame(SPLICED_COLUMNS)
+        out = pd.concat(frames, ignore_index=True)
+        out = out.drop_duplicates("datetime", keep="last").sort_values("datetime").reset_index(drop=True)
+        return out.loc[:, [c for c in SPLICED_COLUMNS if c in out.columns]]
+
+    def splice_diagnostics(self, product: str, period: str = "1h", end: int | None = None) -> dict[str, Any]:
+        """拼接统计（设计 §3.9 数据报告口径）：剔除的无成交行数与每个交易日的有成交槽位数。"""
+        _rolls, parts = self._splice_parts(product, period, end)
+        checked = 0
+        dropped_zero = 0
+        per_day: dict[int, int] = {}
+        for _contract, part in parts:
+            if part.empty:
+                continue
+            checked += int(len(part))
+            traded = part[part["volume"] > 0]
+            dropped_zero += int(len(part) - len(traded))
+            for day, count in traded["trading_day"].astype("int64").value_counts().items():
+                per_day[int(day)] = per_day.get(int(day), 0) + int(count)
+        counts = list(per_day.values())
+        ordered_days = sorted(per_day)
+        ordered_counts = [per_day[day] for day in ordered_days]
+        expected = max(set(counts), key=counts.count) if counts else 0  # 众数：该品种每个交易日的有成交槽位数
+        gap_days = 0
+        gap_missing = 0
+        for index, count in enumerate(ordered_counts):
+            if count >= expected:
+                continue
+            neighbours = []
+            if index > 0:
+                neighbours.append(ordered_counts[index - 1])
+            if index + 1 < len(ordered_counts):
+                neighbours.append(ordered_counts[index + 1])
+            # 只把"前后交易日都有完整槽位、本日缺"的日算作数据缺口；历史上未开夜盘的整段不算缺口
+            if neighbours and max(neighbours) >= expected:
+                gap_days += 1
+                gap_missing += expected - count
+        return {
+            "rows_checked": checked,
+            "rows_traded": sum(counts),
+            "dropped_zero_volume": dropped_zero,
+            "expected_slots_per_day": expected,
+            "missing_slots": sum(max(0, expected - count) for count in counts),
+            "gap_days": gap_days,
+            "gap_missing_slots": gap_missing,
+            "day_counts": per_day,
+        }
+
+    def roll_alignment(self, product: str, period: str = "1h", end: int | None = None) -> list[dict[str, Any]]:
+        """换月表的换月日与 `KQ.m` 实际拼接日核对（设计 §3.5 第 1、11 条，只用于数据报告）。
+
+        对每个换月日 d，取该日第一根有成交的 K 线，比较 `KQ.m` 的收盘价与新/旧合约各自在该时刻的收盘价：
+        `kq_match = "new"` 表示 `KQ.m` 在 d 已切换到新合约；`"old"` 表示 `KQ.m` 仍用旧合约（换月表比
+        `KQ.m` 晚一天）；其余为 `"other"` / `"missing"`。价差容忍 `ROLL_ALIGN_TOLERANCE_TICKS` 跳。
+        """
+        rolls = self.rolls(product, end)
+        if rolls.empty:
+            return []
+        meta = self.store.load_contracts()
+        main = self.store.load(self.main_symbol(product), period, end=end)
+        main_close = (
+            {}
+            if main.empty
+            else {int(k): float(v) for k, v in zip(main["datetime"].astype("int64"), main["close"].astype(float))}
+        )
+        cache: dict[str, pd.DataFrame] = {}
+        _rolls, parts = self._splice_parts(product, period, end, cache)
+        first_bar: dict[tuple[str, int], int] = {}
+        for contract, part in parts:
+            if part.empty:
+                continue
+            traded = part[part["volume"] > 0]
+            if traded.empty:
+                continue
+            grouped = traded.groupby(traded["trading_day"].astype("int64"))
+            for day, frame in grouped:
+                first_bar.setdefault((contract, int(day)), int(frame["datetime"].astype("int64").min()))
+
+        def close_at(contract: str | None, stamp: int | None) -> float | None:
+            if not contract or stamp is None:
+                return None
+            series = cache.get(contract)
+            if series is None:
+                series = self.store.load(contract, period, end=end)
+                cache[contract] = series
+            if series is None or series.empty:
+                return None
+            hit = series[series["datetime"].astype("int64") == int(stamp)]
+            return None if hit.empty else float(hit["close"].iloc[0])
+
+        out: list[dict[str, Any]] = []
+        previous: str | None = None
+        for row in rolls.itertuples(index=False):
+            day, contract = int(row.trading_day), str(row.contract)
+            if previous is not None and contract != previous:
+                stamp = first_bar.get((contract, day))
+                tick = float(meta.get(contract, {}).get("price_tick", 0) or 0) or 1.0
+                kq = None if stamp is None else main_close.get(int(stamp))
+                new_close = close_at(contract, stamp)
+                old_close = close_at(previous, stamp)
+                match = "missing"
+                if kq is not None:
+                    scale = ROLL_ALIGN_TOLERANCE_TICKS * tick
+                    if new_close is not None and abs(kq - new_close) <= scale:
+                        match = "new"
+                    elif old_close is not None and abs(kq - old_close) <= scale:
+                        match = "old"
+                    else:
+                        match = "other"
+                out.append(
+                    {
+                        "trading_day": day,
+                        "old": previous,
+                        "new": contract,
+                        "kq_close": kq,
+                        "old_close": old_close,
+                        "new_close": new_close,
+                        "kq_match": match,
+                    }
+                )
+            previous = contract
+        return out
 
     def contract_series(
         self, product: str, trading_days: Iterable[int], rolls: pd.DataFrame | None = None

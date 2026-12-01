@@ -11,20 +11,24 @@ from __future__ import annotations
 import argparse
 import json
 import random
+import sys
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Mapping
 
 import pandas as pd
 
-from cta.clock import TradingCalendar
-from cta.config import Config, load_research
-from cta.data import bars as bars_module
-from cta.data.roll import RollMap, index_symbol
-from cta.data.store import BAR_COLUMNS, KlineStore, atomic_write_text
-from cta.data.sync import assign_trading_day, product_of, sanitize_remote
-
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:  # 以 future/ 为导入根，避免依赖当前工作目录
+    sys.path.insert(0, str(ROOT))
+
+from cta.clock import TradingCalendar, from_ns  # noqa: E402
+from cta.config import Config, load_research  # noqa: E402
+from cta.data import bars as bars_module  # noqa: E402
+from cta.data.roll import RollMap, index_symbol  # noqa: E402
+from cta.data.store import BAR_COLUMNS, KlineStore, atomic_write_text  # noqa: E402
+from cta.data.sync import assign_trading_day, product_of, sanitize_remote  # noqa: E402
+
 CORR_WATCH_THRESHOLD = 0.95
 MAX_ERROR_TICKS = 0.5
 
@@ -158,8 +162,8 @@ def _correlation_with_index(store: KlineStore, product: str, rollmap: RollMap) -
     return float(merged["index"].corr(merged["real"]))
 
 
-def _build_adjusted(store: KlineStore, cfg: Config) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """重算复权序列写 `data/adjusted/1h`，并给出一致性误差与 KQ.i@ 相关性（设计 §3.5、§3.9）。"""
+def _build_adjusted(store: KlineStore, cfg: Config, calendar: TradingCalendar) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """重算复权序列写 `data/adjusted/1h`，并给出一致性误差、缺口、换月核对与 KQ.i@ 相关性（设计 §3.5、§3.9）。"""
     stats: dict[str, Any] = {}
     failures: list[dict[str, Any]] = []
     for product in sorted(cfg.universe.products):
@@ -171,6 +175,18 @@ def _build_adjusted(store: KlineStore, cfg: Config) -> tuple[dict[str, Any], lis
             store.save_adjusted(product, adjusted)
             error_ticks = rollmap.adjusted_consistency(product, "1h", end=None)
             corr = _correlation_with_index(store, product, rollmap)
+            diagnostics = rollmap.splice_diagnostics(product, "1h", end=None)
+            day_counts = diagnostics["day_counts"]
+            first_day, last_day = min(day_counts), max(day_counts)
+            expected_days = calendar.trading_days_between(first_day, last_day)
+            missing_days = [day for day in expected_days if day not in day_counts]
+            alignment = rollmap.roll_alignment(product, "1h", end=None)
+            comparable = [item for item in alignment if item["kq_match"] != "missing"]
+            mismatch = [
+                {"trading_day": item["trading_day"], "old": item["old"], "new": item["new"], "kq_match": item["kq_match"]}
+                for item in comparable
+                if item["kq_match"] != "new"
+            ]
             status = "OK"
             if error_ticks > MAX_ERROR_TICKS or (corr is not None and corr < CORR_WATCH_THRESHOLD):
                 status = "WATCH"
@@ -179,6 +195,15 @@ def _build_adjusted(store: KlineStore, cfg: Config) -> tuple[dict[str, Any], lis
                 "max_error_ticks": None if error_ticks == float("inf") else round(float(error_ticks), 6),
                 "corr_index": None if corr is None else round(float(corr), 6),
                 "status": status,
+                "dropped_zero_volume": int(diagnostics["dropped_zero_volume"]),
+                "expected_slots_per_day": int(diagnostics["expected_slots_per_day"]),
+                "missing_slots": int(diagnostics["missing_slots"]),
+                "gap_days": int(diagnostics["gap_days"]),
+                "gap_missing_slots": int(diagnostics["gap_missing_slots"]),
+                "missing_days": len(missing_days),
+                "missing_days_sample": missing_days[:10],
+                "roll_events_checked": len(comparable),
+                "roll_alignment_mismatch": mismatch,
             }
         except Exception as exc:  # noqa: BLE001 - 单品种失败如实记录
             failures.append({"product": product, "error": f"{type(exc).__name__}: {exc}"})
@@ -186,47 +211,65 @@ def _build_adjusted(store: KlineStore, cfg: Config) -> tuple[dict[str, Any], lis
 
 
 def _slot_check(
-    store: KlineStore,
     product: str,
+    frame: pd.DataFrame,
     calendar: TradingCalendar,
     sample: int = 20,
     seed: int = 7,
 ) -> dict[str, Any]:
-    """c6：随机抽夜盘与日盘各 20 根 1H，核对交易日归属与槽位（设计 §3.6）。"""
-    symbol = f"KQ.m@{_exchange_of(store, product)}.{product}"
-    frame = store.load(symbol, "1h")
+    """c6：随机抽夜盘与日盘各 20 根 1H，核对交易日归属与槽位（设计 §3.6）。
+
+    `frame` 为复权 1H 序列（列含 `datetime`、`trading_day`）；时间一律用 `cta.clock.from_ns` 解释为北京时间
+    （规则页 K5）。交易日用 `TradingCalendar.trading_day_of` 重算后与序列值比对；槽位与"该品种常见槽位集合"
+    比对（出现率 ≥ 50% 交易日的槽位视为标准槽位）。
+    """
     if frame.empty:
-        frame = store.load(product, "1h")
-    if frame.empty:
-        return {"rows": 0, "note": "无 1H 数据"}
-    stamps = pd.to_datetime(frame["datetime"].astype("int64"), unit="ns")
-    frame = frame.assign(_stamp=stamps, _slot=stamps.dt.strftime("%H:%M"))
-    night_mask = (frame["_stamp"].dt.hour >= 18) | (frame["_stamp"].dt.hour < 3)
-    day_mask = (frame["_stamp"].dt.hour >= 8) & (frame["_stamp"].dt.hour < 16)
+        return {"product": product, "rows": 0, "note": "无 1H 数据"}
+    stamps = [from_ns(int(value)) for value in frame["datetime"].astype("int64")]
+    work = frame.assign(_slot=[moment.strftime("%H:%M") for moment in stamps])
+    slots = work["_slot"].to_numpy()
+    days = work["trading_day"].astype("int64").to_numpy()
+    night = [(moment.hour >= 18) or (moment.hour < 3) for moment in stamps]
+    session = [(8 <= moment.hour < 16) for moment in stamps]
+    work = work.assign(_night=night, _session=session)
+    day_total = max(len(set(days.tolist())), 1)
+    slot_days: dict[str, set[int]] = {}
+    for slot, day in zip(slots, days):
+        slot_days.setdefault(str(slot), set()).add(int(day))
+    standard = {slot for slot, seen in slot_days.items() if len(seen) >= 0.5 * day_total}
     rng = random.Random(seed)
     picks: list[dict[str, Any]] = []
-    for label, mask in (("night", night_mask), ("day", day_mask)):
-        pool = frame[mask]
+    for label, mask in (("night", work["_night"]), ("day", work["_session"])):
+        pool = work[mask]
         if pool.empty:
             continue
         positions = sorted(rng.sample(range(len(pool)), min(sample, len(pool))))
         for position in positions:
             row = pool.iloc[position]
-            moment = pd.Timestamp(int(row["datetime"]), unit="ns").to_pydatetime()
-            expected = calendar.trading_day_of(moment)
+            moment = from_ns(int(row["datetime"]))
+            expected_day = int(calendar.trading_day_of(moment))
             picks.append(
                 {
                     "kind": label,
                     "datetime": int(row["datetime"]),
+                    "beijing_time": moment.strftime("%Y-%m-%d %H:%M"),
                     "slot": str(row["_slot"]),
+                    "contract": str(row.get("contract", "")),
                     "trading_day": int(row["trading_day"]),
-                    "recomputed_trading_day": int(expected),
-                    "match": int(row["trading_day"]) == int(expected),
+                    "recomputed_trading_day": expected_day,
+                    "trading_day_match": int(row["trading_day"]) == expected_day,
+                    # 槽位口径（设计 §3.6 数据驱动时间窗）：起点整点且落在 21:00–03:00 / 09:00–11:30 / 13:30–15:00
+                    "slot_valid": moment.minute == 0
+                    and (moment.hour >= 21 or moment.hour < 3 or 8 <= moment.hour < 16),
+                    "slot_is_standard": str(row["_slot"]) in standard,
                 }
             )
     return {
+        "product": product,
         "rows": len(picks),
-        "mismatch": sum(1 for item in picks if not item["match"]),
+        "trading_day_mismatch": sum(1 for item in picks if not item["trading_day_match"]),
+        "slot_mismatch": sum(1 for item in picks if not item["slot_valid"]),
+        "standard_slots": sorted(standard),
         "samples": picks,
     }
 
@@ -249,12 +292,16 @@ def build_from_raw(
     contracts = _load_contracts(raw_dir, store)
     rolls = _import_rolls(raw_dir, store)
     klines, kline_failures = _import_raw_klines(raw_dir, store, calendar, cfg)
-    adjusted, adjusted_failures = _build_adjusted(store, cfg)
-    slot_checks = {
-        product: _slot_check(store, product, calendar)
-        for product in CORE_PRODUCTS
-        if product in cfg.universe.products
-    }
+    adjusted, adjusted_failures = _build_adjusted(store, cfg, calendar)
+    slot_checks = {}
+    for product in CORE_PRODUCTS:
+        if product not in cfg.universe.products:
+            continue
+        frame = store.load_adjusted(product)
+        if not frame.empty:
+            frame["datetime"] = frame["datetime"].astype("int64")
+            frame["trading_day"] = frame["trading_day"].astype("int64")
+        slot_checks[product] = _slot_check(product, frame, calendar)
     coverage: dict[str, Any] = {}
     for product in CORE_PRODUCTS:
         coverage[product] = {}
@@ -268,6 +315,7 @@ def build_from_raw(
         "raw_dir": str(raw_dir),
         "calendar_days": len(calendar.days),
         "contracts": len(contracts),
+        "adjust_mode": "concrete-splice",
         "rolls": rolls,
         "klines": klines,
         "adjusted": adjusted,

@@ -49,10 +49,19 @@ stage: build
 
 | 任务 | 状态 | 检查项 |
 | --- | --- | --- |
-| 1 基础与数据层 | in_progress | c1/c2/c3/c7 pass；c4/c5/c6 blocked（等原始快照） |
+| 1 基础与数据层 | done | c1–c7 全部 pass（c4/c5/c6 于 2026-12-01 用真实快照验收，见 reviews.md） |
 | 2 风控与组合 | done | c1–c4 pass |
 | 3 回测引擎 | pending | — |
 | 5 实盘工程与本地模拟 | pending | — |
+
+## 数据层验收摘要（任务1 c4–c6，2026-12-01）
+
+- `scripts/sync_data.py --from-raw data/raw/20261201`：1023 个 K 线文件、0 失败、核心 10 品种齐全
+- 复权序列（`adjust_mode = concrete-splice`，具体合约 1H 按换月表拼接）：17 品种共 248,635 行，
+  `max_error_ticks = 0.0`（门禁 ≤ 0.5 跳），与 `KQ.i@` 日收益相关系数 0.9737–0.9961（全部 ≥ 0.95，无 WATCH）
+- 剔除与缺口：无成交行剔除 837 行；`missing_days = 0`；局部缺口每品种 47–108 日；换月核对 301 次、2 次与 `KQ.m` 拼接日不一致（已记录）
+- 交易日与槽位抽查：10 品种 × 40 根（夜盘 20 + 日盘 20），交易日 0 错、槽位 0 错
+- 报告：`data/meta/report_20261201.json`（副本 `progress/data_manifest/report_20261201.json`）
 
 ## 设计变更（DC）
 
@@ -62,6 +71,8 @@ stage: build
 - DC-04 1H 槽位与换月表覆盖范围实测值
 - DC-05 TqScenario 增量保证金 = 具体合约 quote.margin
 - DC-06 两个 TqApi 会话可同时在线
+- DC-07 `config/costs.toml` 以 2026-12-01 行情实测值占位（待使用者开户后替换）
+- DC-08 复权信号序列改由具体合约 1H 拼接（`KQ.m` 不作价格来源；门禁不变）
 
 ## blockers
 
@@ -77,7 +88,7 @@ stage: build
 
 ## 下一步
 
-- 回到 build：先做任务 1 的 c4–c6（用真实快照验收数据层；D-06/D-07 已修复），再做任务 3 回测引擎。
+- 任务 1 完成 → 任务 2 已完成 → 下一步执行 `plan/3-回测引擎.txt`（本地回测、成本、指标、Walk-Forward、蒙特卡洛、TqBacktest 交叉验证）。
 
 ## 使用者本人要做的事
 

@@ -674,7 +674,7 @@ class PositionState:
     exit_reason: str              # STOP | BREAKEVEN | TRAIL | TIME | STRATEGY | HOLIDAY | GUARD | ROLL_ABORT | SIM_RESET | ""
 
 @dataclass(frozen=True)
-class RollEvent:                  # 信号序列（KQ.m）换月
+class RollEvent:                  # 信号序列换月（换月表口径）
     product: str
     trading_day: int
     old: str

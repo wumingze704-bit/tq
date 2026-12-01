@@ -51,3 +51,86 @@
 - **D-03 CLOSED**：`cta/data/bars.py::session_group` 把上午第二段（10:30–11:30）错归到下午段，与数据驱动分组不一致。
   复现：`tests/test_clock.py::test_two_h4_grouping_functions_agree`。修复：按 12:00 分界划分上午/下午，提交 `e7f9006`。
 
+## 任务2 机械复核（2026-12-01）
+
+| 命令 | 结果 |
+| --- | --- |
+| `scripts/guard_run.py --timeout 900 -- .venv/Scripts/python.exe -m pytest tests -q` | `249 passed in 22.79s`（exit 0） |
+| `.venv/Scripts/python.exe scripts/check_rules.py` | `违规 0 条，警告 0 条`（exit 0） |
+| `.venv/Scripts/python.exe scripts/verify_progress.py` | `V1–V18 全 PASS，FAILURES 0`（exit 0） |
+
+复核抽查：`cta/universe.py`、`cta/risk.py`、`cta/stops.py`、`cta/guard.py`、`cta/fuse.py`、`cta/portfolio.py`、
+`cta/strategies/base.py` 均无 `import tqsdk` / `from tqsdk`（`Select-String` 无命中）；所有阈值取自 config 对象；
+§4.5 的校验顺序即 `risk.CHECK_ORDER`；§4.6 的阶段常量、止损单调（多头 max / 空头 min）与换月平移（只平移价格字段、
+`r_price` 与 `r_money` 不变）与设计一致；`UniverseFilter.status` 在未计算时返回 `EXCLUDED`（失败即保守）；
+§5.11 尺度只向保守方向移动。本次未新增设计变更，未发现新缺陷，无研究判定受影响。
+
+## 任务2 对照表
+
+| 设计条目 | 测试函数 |
+| --- | --- |
+| §4.2 规则 1 主力合约可交易 | `test_universe.py::test_rule1_expiry_excludes` |
+| §4.2 规则 2 单手保证金预估 ≤ 5,000 | `test_rule2_margin_cap_excludes`、`test_rule2_missing_rate_excludes_and_warns` |
+| §4.2 规则 3 流动性（10 万/5 万两档） | `test_rule3_liquidity_watch_and_exclude` |
+| §4.2 规则 4 风险可行性（点数×乘数+手续费 ≤ 550） | `test_rule4_feasibility_units_points_times_multiplier_plus_fee` |
+| §4.2 规则 5 价格颗粒度 | `test_rule5_granularity_watch` |
+| §4.2 规则 6 封板剔除 5 日 | `test_rule6_limit_lock_excludes_and_countdown`、`test_is_limit_locked` |
+| §4.2 规则 7 数据完整 | `test_rule7_data_gap_watch` |
+| §4.2 规则 8 最小开仓手数 | `test_rule8_min_open_volume_excludes` |
+| §4.2 保证金来源（回测真实价格 / quote.margin 回退 / TqScenario 失败回退告警） | `test_backtest_margin_uses_real_price_not_adjusted`、`test_quote_margin_source_and_fallback` |
+| §4.3 板块与相关性簇限额、60 日复核 | `test_group_limits_cluster_and_sector`、`test_correlation_clusters_merges_high_correlation` |
+| §4.2 结果作用于下一交易日（有效日/状态查询） | `test_universe_filter_effective_day_and_status` |
+| §4.5 第 1 项 系统状态（熔断/PAUSE/单日亏损/风险度） | `test_risk.py::test_check1_system_state_rejects` |
+| §4.5 第 2 项 交易池 ACTIVE | `test_check2_universe_rejects_non_active` |
+| §4.5 第 3 项 品种锁（持仓/在途/冷却） | `test_check3_product_lock` |
+| §4.5 第 4 项 全局槽位（档位 3/4） | `test_check4_global_slots_tier` |
+| §4.5 第 5 项 策略槽位与 allow_open | `test_check5_strategy_slots_and_allow_open` |
+| §4.5 第 6 项 板块限额 | `test_check6_sector_and_cluster_limits` |
+| §4.5 第 7 项 单手保证金红线 | `test_check7_per_lot_margin_cap` |
+| §4.5 第 8 项 总保证金 45% / 50% | `test_check8_total_margin_target_and_hard` |
+| §4.5 第 9 项 单笔风险 R_max | `test_check9_risk_money_cap` |
+| §4.5 第 10 项 组合 Heat | `test_check10_heat_cap` |
+| §4.5 第 11 项 止损距离下限 | `test_check11_stop_distance_floor` |
+| §4.5 第 12 项 市场状态（时段/新鲜度/价差/涨跌停/开盘延迟） | `test_check12_market_state` |
+| §4.5 第 13、14 项 换月窗口与节假日 | `test_check13_and_14_roll_and_holiday` |
+| §4.5 第 15 项 资金余量 | `test_check15_available` |
+| §4.5 批内累计保证金与 Heat、被拒不占用 | `test_batch_accumulates_margin_and_heat` |
+| §4.4 末尾槽位取 min（CAUTION / conditional / overlay） | `test_caution_tightens_slots_risk_and_heat`、`test_conditional_and_overlay_slots` |
+| §4.5 占用/释放/成交/平仓/保本记账 | `test_release_fill_close_flow`、`test_release_restores_capacity` |
+
+| §4.6 止损距离 clip 与取整 | `test_stops.py::test_clip_stop_distance_bounds_and_rounding` |
+| §4.6 成交定止损与 1R 金额 | `test_on_fill_sets_initial_stop_and_r_money` |
+| §4.6 保本 1.5R 与取整（含空头） | `test_breakeven_triggers_at_1_5r_and_rounds_up`、`test_short_side_symmetry` |
+| §4.6 吊灯 ATR 下限与 TRAILING | `test_chandelier_uses_entry_atr_floor_and_moves_to_trailing` |
+| §4.6 止损单调 | `test_stop_is_monotonic_and_never_retreats` |
+| §4.6 入场根参与、bars_held 只计有成交 | `test_bars_held_counts_only_bars_with_volume` |
+| §4.6 时间止损 | `test_time_stop_exits_when_mfe_stays_below_half_r`、`test_time_stop_keeps_position_when_mfe_above_half_r` |
+| §4.6 节前处理（仅 INITIAL、14:50） | `test_holiday_exit_only_for_initial_at_exit_time`、`test_holiday_exit_skips_breakeven_and_trailing` |
+| §4.6 触发机制（盘口确认 / 连续 3 次 / bid 无效即触发） | `test_trigger_requires_book_confirmation_when_bid_valid`、`test_trigger_immediately_when_bid_below_stop`、`test_limit_down_nan_bid_triggers`、`test_no_trigger_when_last_above_stop_and_counter_resets`、`test_short_trigger_uses_ask_side` |
+| §4.6 冷却期 | `test_cooldown_after_stop_exit` |
+| §4.6 / §6.2 ROLLING 三条返回与 ROLL_ABORT | `test_roll_returns_to_phase_before_roll_and_preserves_r`、`test_roll_abort_closes_position` |
+| §4.4 净值单位（入金/出金） | `test_guard.py::test_nav_units_and_deposit_continuity`、`test_withdraw_does_not_move_nav` |
+| §4.7 NORMAL↔CAUTION、HALT_NEW、FLATTEN/LOCKED | `test_caution_and_recover`、`test_halt_new_at_twelve_percent`、`test_flatten_locked_and_manual_reset` |
+| §4.7 halt_trigger 重新武装（不振荡） | `test_halt_rearm_no_oscillation`、`test_manual_resume_also_rearms` |
+| §4.7 单日亏损 | `test_day_loss_lock_and_new_day_reset` |
+| §4.7 策略连亏降档/暂停/影子恢复 | `test_strategy_loss_demote_pause_and_shadow_resume`、`test_strategy_win_resets_and_new_high_clears_demotion` |
+| §4.7 保证金风险度两档 | `test_risk_ratio_blocks_and_reduce_order` |
+| §6.3 状态持久化字段 | `test_snapshot_contains_state_fields` |
+| §4.8 DISCONNECTED / DATA_STALE | `test_fuse.py::test_disconnected_triggers_after_30s_and_recovers_after_60s`、`test_disconnect_not_checked_outside_session`、`test_data_stale_is_per_product` |
+| §4.8 ORDER_REJECT / POSITION_MISMATCH | `test_order_reject_blocks_next_day_clears`、`test_position_mismatch_blocks_globally_until_reconciled` |
+| §4.8 PRICE_SPIKE（本根与下一根） | `test_price_spike_blocks_this_and_next_bar`、`test_price_spike_ignored_outside_session` |
+| §4.8 ORDER_RATE（只计开仓） | `test_order_rate_counts_open_orders_only`、`test_order_rate_cancel_limit` |
+| §4.8 EXCEPTION 与重启对账 | `test_exception_fuse_and_restart_reconcile` |
+| §5.1 通用信号状态机全部迁移 | `test_strategies_base.py::test_state_machine_lifecycle`、`test_context_loss_returns_to_gated`、`test_invalid_transition_raises` |
+| §5.1 Strategy 参数加载与快照恢复 | `test_strategy_loads_scale_params_and_snapshot`、`test_aggressive_scale_differs` |
+| §5.1 止损距离统一约束（策略只给 stop_raw） | `test_size_stop_dist_clips_to_atr_bounds` |
+| §5.1 信号 id 与 ENTRY/EXIT 字段 | `test_entry_signal_id_and_stop_distance`、`test_exit_signal_has_no_stop` |
+| §5.10 第 1 条 先退出后开仓 | `test_portfolio.py::test_exits_are_emitted_before_entries_and_free_slot` |
+| §5.10 第 2 条 品种锁 | `test_product_lock_blocks_other_strategy`、`test_non_owner_exit_is_ignored` |
+| §5.10 第 3 条 同品种冲突 | `test_opposite_entries_same_product_are_all_dropped`、`test_same_direction_keeps_highest_priority` |
+| §5.10 第 4 条 反向信号不反手 | `test_reverse_signal_does_not_flip_position` |
+| §5.10 第 5 条 排序与并列 | `test_ranking_and_tie_break_by_risk_money` |
+| §5.10 第 6、7 条 逐笔校验与被拒影子账本 | `test_watch_status_signal_rejected_into_shadow`、`test_strategy_allow_open_false_blocks`、`test_pending_product_is_not_opened_twice` |
+| §5.11 尺度切换（CAUTION / conditional / overlay 只收紧） | `test_caution_forces_conservative_scale` |
+| 验收 c4 端到端（开仓→保本→吊灯→离场 / 换月） | `test_trade_path.py::test_full_path_open_breakeven_trailing_exit`、`test_roll_path_returns_to_breakeven_with_preserved_r` |
+

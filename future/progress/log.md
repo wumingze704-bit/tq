@@ -70,3 +70,14 @@
   §4.4 槽位 min 收紧、批内保证金与 Heat 累计、占用/释放/成交/平仓/保本记账）。
   测试：`tests/test_universe.py`（16 项）、`tests/test_risk.py`（20 项），均离线。
 
+- 本轮继续交付：`cta/stops.py`（§4.6 状态机与保本/吊灯/时间止损/节前/触发确认/冷却/换月平移）、
+  `cta/guard.py`（§4.4 净值单位、§4.7 五态状态机与重新武装、单日亏损、策略连亏、风险度降仓）、
+  `cta/fuse.py`（§4.8 七种熔断）、`cta/strategies/base.py`（§5.1 接口与信号状态机）、
+  `cta/portfolio.py`（§5.10 七条仲裁规则、§5.11 尺度切换、影子账本）。
+  测试新增 `tests/test_stops.py`(20)、`test_guard.py`(12)、`test_fuse.py`(10)、`test_strategies_base.py`(8)、
+  `test_portfolio.py`(12)、`test_trade_path.py`(2，验收 c4 端到端)。
+- 复核：pytest 249 passed（guard_run 900 秒）；check_rules 违规 0 警告 0；verify_progress V1–V18 全 PASS。
+  七个新模块均无 tqsdk 导入（Select-String 无命中）。无新缺陷、无设计变更、无研究判定受影响。
+- ledger：tasks."2" = done，c1–c4 全 pass；last_green_commit 待本轮提交后更新。
+- 未执行联网步骤（K12 运维时段），setup_steps 6~8 仍 deferred，任务 1 的 c4–c6 仍 blocked（B-SNAP）。
+

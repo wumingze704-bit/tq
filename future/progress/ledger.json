@@ -43,7 +43,7 @@
   },
   "tasks": {
     "1": {"name": "基础与数据层", "status": "in_progress", "checks": {"c1": "pass", "c2": "pass", "c3": "pass", "c4": "blocked", "c5": "blocked", "c6": "blocked", "c7": "pass"}},
-    "2": {"name": "风控与组合", "status": "in_progress", "checks": {}},
+    "2": {"name": "风控与组合", "status": "done", "checks": {"c1": "pass", "c2": "pass", "c3": "pass", "c4": "pass"}},
     "3": {"name": "回测引擎", "status": "pending", "checks": {}},
     "5": {"name": "实盘工程与本地模拟", "status": "pending", "checks": {}}
   },

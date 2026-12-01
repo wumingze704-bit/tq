@@ -18,5 +18,9 @@
   setup_progress.md 内容并入本日志与 ledger.setup_steps 后删除；实现 scripts/verify_progress.py（V1~V18）、
   scripts/check_rules.py（R1~R16）、scripts/guard_run.py、scripts/job.py、scripts/net_preflight.py；新增 4 个测试文件
   （含 guard_run 超时 124、job 超时标记、net_preflight 缺凭据退出码 2）；pytest 35 passed，两个脚本均通过。
-  approvals/.gitkeep 单独用非 `future: ` 前缀提交，避免 V7 把目录占位误判为写入批准文件。
+## 2026-12-01 准备指令（第 5 步补充）
+
+- V7 的判定调整为"future: 提交不得触及 progress/approvals/ 下的任何内容，但允许 .gitkeep 目录占位"：
+  第 5 步提交 0cacdee 为保留 approvals/ 目录带入了 .gitkeep（否则克隆后目录消失、使用者无处放批准文件）。
+  真实批准文件（APPROVE_LIVE_*.txt）与其余内容仍由 V7 拦截，tests/test_verify_progress.py 有对应 FAIL 用例。
 

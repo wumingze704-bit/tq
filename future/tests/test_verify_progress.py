@@ -184,6 +184,17 @@ def test_v7_approvals_touched(tmp_path):
     assert "V7" in fail_codes(proc), proc.stdout
 
 
+def test_v7_gitkeep_placeholder_allowed(tmp_path):
+    write_project(tmp_path, base_ledger())
+    path = tmp_path / "progress" / "approvals" / ".gitkeep"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("# 目录占位\n", encoding="utf-8")
+    init_repo(tmp_path)
+    commit_all(tmp_path, "future: 建进度目录")
+    proc = run_verify(tmp_path)
+    assert "V7" not in fail_codes(proc), proc.stdout
+
+
 def test_v11_loader_failure(tmp_path):
     write_project(tmp_path, base_ledger(), {
         "cta/__init__.py": "",

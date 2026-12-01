@@ -337,12 +337,17 @@ def v7_approvals(ck: Checker, ledger: dict, root: Path) -> None:
     bad = []
     for sha, subject in future_commits(git_root):
         for name in changed_files(git_root, sha):
-            if "progress/approvals/" in name:
-                bad.append(f"{sha[:8]} {subject} 触及 {name}")
+            if "progress/approvals/" not in name:
+                continue
+            # .gitkeep 只是目录占位（用户批准文件必须在克隆后仍有目录可放）；
+            # 批准文件本身及其余任何内容一律不得由 future: 提交触及。
+            if name.endswith("/.gitkeep"):
+                continue
+            bad.append(f"{sha[:8]} {subject} 触及 {name}")
     if bad:
         ck.fail("V7", "；".join(bad[:4]))
     else:
-        ck.ok("V7", "future: 提交未触及 progress/approvals/")
+        ck.ok("V7", "future: 提交未触及 progress/approvals/（.gitkeep 占位除外）")
 
 
 def v8_tasks_checks(ck: Checker, ledger: dict) -> None:

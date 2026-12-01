@@ -58,6 +58,13 @@
 - **D-05 CLOSED**：`scripts/check_rules.py` 的 R12 把 `TqScenario.scenario_insert_order(` 当成真实委托，
   设计 §3.1 明确保证金试算属于允许用途，属误报。修复：R12 扫描前剔除 `scenario_insert_order(`，
   `tests/test_check_rules.py::test_scenario_insert_order_is_not_r12` 覆盖，提交 `01c6522`。
+- **D-06 CLOSED**：`cta/clock.py` 的 `_EPOCH` 用 `datetime(1970,1,1)`（UTC 零点）解释纳秒时间戳，与 TqSdk 的 Unix epoch 口径
+  及"北京时间 naive datetime"的约定相差 **8 小时**。复现：快照文件 `KQ.m@DCE.c` 最后一根 1H 柱 `datetime=1796104800000000000`，
+  真实北京时间是 2026-12-01 14:00，而 `from_ns` 返回 06:00；`to_ns(2026-12-01 14:00)` 返回 1796133600000000000（差 8 小时）。
+  连带影响 `cta/data/bars.py`（H4 分组、时段外剔除）与 `cta/data/sync.py`（`trading_day` 归属，夜盘柱会被判成当日日盘）、
+  `cta/stops.py`（节前与收盘时刻判断）。修复：`_EPOCH = datetime(1970,1,1,8,0)`，三处 `pd.to_datetime(..., unit="ns")`
+  改为 `from_ns`，新增 `tests/test_clock.py::test_ns_matches_tqsdk_semantics`（固定实测值断言），提交 `见 log`。
+  验证（真实快照）：2026-11-30 21:00/22:00 柱归属 20261201，日盘柱归属当日，H4 每交易日 3 根。
 
 ## 任务2 机械复核（2026-12-01）
 

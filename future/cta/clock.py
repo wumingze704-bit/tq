@@ -27,7 +27,9 @@ H4_WINDOWS: tuple[tuple[time, time], ...] = (
     (time(13, 30), time(15, 0)),    # 下午段
 )
 
-_EPOCH = datetime(1970, 1, 1)
+#: 北京时间 = UTC+8；TqSdk 的纳秒时间戳为 Unix epoch（UTC），故与北京时间 naive datetime
+#: 互转时以 1970-01-01 08:00 为北京时间的零点（规则页 K5；实测 2026-12-01 14:00 柱 = 1796104800000000000）。
+_EPOCH = datetime(1970, 1, 1, 8, 0)
 
 
 def to_ns(moment: datetime) -> int:

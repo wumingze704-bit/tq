@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 import pandas as pd
 import pytest
 
-from cta.clock import BarClock, TradingCalendar, h4_group, to_ns
+from cta.clock import BarClock, TradingCalendar, from_ns, h4_group, to_ns
 from cta.data import bars as bars_module
 from tests.fixtures.synth import hours_with_night, ns, weekday_calendar
 
@@ -126,14 +126,23 @@ def test_two_h4_grouping_functions_agree() -> None:
         "2026-11-30 13:30",
         "2026-11-30 14:30",
     ]
-    window_groups = [h4_group(pd.Timestamp(ns(item), unit="ns").to_pydatetime()) for item in stamps]
+    window_groups = [h4_group(from_ns(ns(item))) for item in stamps]
     session_groups = [
-        bars_module.session_group(pd.Timestamp(ns(item), unit="ns").to_pydatetime(), hours) for item in stamps
+        bars_module.session_group(from_ns(ns(item)), hours) for item in stamps
     ]
     assert window_groups == session_groups
 
 
 def test_to_ns_roundtrip() -> None:
     moment = datetime(2026, 11, 30, 21, 0)
-    assert datetime(1970, 1, 1) + timedelta(microseconds=to_ns(moment) // 1000) == moment
+    assert datetime(1970, 1, 1, 8, 0) + timedelta(microseconds=to_ns(moment) // 1000) == moment
+
+
+def test_ns_matches_tqsdk_semantics() -> None:
+    """D-06：TqSdk 纳秒时间戳是 Unix epoch（UTC），北京时间需 +8 小时（规则页 K5）。"""
+    # 2026-12-01 14:00 北京时间的一根 1H K 线，实测 datetime = 1796104800000000000。
+    assert from_ns(1796104800000000000) == datetime(2026, 12, 1, 14, 0)
+    assert to_ns(datetime(2026, 12, 1, 14, 0)) == 1796104800000000000
+    # 夜盘 21:00 的柱：北京 21:00 = 同一自然日 13:00 UTC。
+    assert from_ns(to_ns(datetime(2026, 11, 30, 21, 0))) == datetime(2026, 11, 30, 21, 0)
 

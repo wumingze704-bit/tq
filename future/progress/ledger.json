@@ -42,7 +42,7 @@
     }
   },
   "tasks": {
-    "1": {"name": "基础与数据层", "status": "pending", "checks": {}},
+    "1": {"name": "基础与数据层", "status": "in_progress", "checks": {"c1": "pending", "c2": "pending", "c3": "pending", "c4": "pending", "c5": "pending", "c6": "pending", "c7": "pending"}},
     "2": {"name": "风控与组合", "status": "pending", "checks": {}},
     "3": {"name": "回测引擎", "status": "pending", "checks": {}},
     "5": {"name": "实盘工程与本地模拟", "status": "pending", "checks": {}}

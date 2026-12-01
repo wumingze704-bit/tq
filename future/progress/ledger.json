@@ -5,7 +5,7 @@
   "stage": "build",
   "halt_reason": "",
   "capital_cny": 30000,
-  "last_green_commit": "c551ade04975ae8abb9535c0c66880b8b2f4ce7b",
+  "last_green_commit": "acb0934e1b0d4fc835ae1cd4774974c65fede16c",
   "env": {
     "python": "C:/Users/32837/Desktop/tqsdk-python-master/tqsdk-python-master/future/.venv/Scripts/python.exe",
     "python_version": "3.11.9",
@@ -43,7 +43,7 @@
   },
   "tasks": {
     "1": {"name": "基础与数据层", "status": "in_progress", "checks": {"c1": "pass", "c2": "pass", "c3": "pass", "c4": "blocked", "c5": "blocked", "c6": "blocked", "c7": "pass"}},
-    "2": {"name": "风控与组合", "status": "pending", "checks": {}},
+    "2": {"name": "风控与组合", "status": "in_progress", "checks": {}},
     "3": {"name": "回测引擎", "status": "pending", "checks": {}},
     "5": {"name": "实盘工程与本地模拟", "status": "pending", "checks": {}}
   },

@@ -59,3 +59,14 @@
 
 
 
+## 2026-12-01 任务2 风控与组合（进行中，0-总控调度）
+
+- 开场检查：北京时间 19:30 落在 K12 运维时段 18:55–19:35 → 本会话不执行联网步骤，setup_steps 6~8 仍 deferred；
+  `job.py status` = no jobs；工作区接收前次提交后干净（HEAD=acb0934），pytest 150 passed、check_rules 0/0、verify V1–V18 PASS，
+  `last_green_commit` 更新为 acb0934。
+- 任务 1 的 c4–c6 仍因原始数据快照（B-SNAP）无法执行 → 按三.5 转做任务的离线部分。
+- 任务 2 已交付（本轮）：`cta/universe.py`（§4.2 八条规则、封板判定与剔除倒计时、§4.3 板块/簇限额与 60 日相关性复核、
+  MarginSource 抽象：回测真实价格口径 / quote.margin 回退 / TqScenario 失败回退告警）、`cta/risk.py`（§4.5 十五项顺序校验、
+  §4.4 槽位 min 收紧、批内保证金与 Heat 累计、占用/释放/成交/平仓/保本记账）。
+  测试：`tests/test_universe.py`（16 项）、`tests/test_risk.py`（20 项），均离线。
+

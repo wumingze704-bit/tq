@@ -5,7 +5,7 @@
   "stage": "build",
   "halt_reason": "",
   "capital_cny": 30000,
-  "last_green_commit": "c468eaa1af43a980fd8382238ee459612edb3c18",
+  "last_green_commit": "5be7fc11901ea7f3b3930ef60733e628efccbcd8",
   "env": {
     "python": "C:/Users/32837/Desktop/tqsdk-python-master/tqsdk-python-master/future/.venv/Scripts/python.exe",
     "python_version": "3.11.9",

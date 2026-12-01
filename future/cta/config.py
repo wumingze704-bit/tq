@@ -673,6 +673,13 @@ def _parse_universe(data: Any) -> UniverseConfig:
 # strategies.toml（设计 §2.5、§5.3–§5.9）
 # ---------------------------------------------------------------------------
 
+def _period(path: str, value: Any) -> str:
+    """信号周期只允许 1H / H4（规则页 C7）。"""
+    if not isinstance(value, str) or value not in SIGNAL_PERIODS:
+        _fail(path, f"C7：信号周期只允许 {list(SIGNAL_PERIODS)}，实际 {value!r}")
+    return value
+
+
 _STRAT_COMMON = {
     "enabled": _bool,
     "scale": lambda p, v: _str(p, v, SCALES),
@@ -722,7 +729,7 @@ _STRAT_EXTRA: Mapping[str, Mapping[str, Callable[[str, Any], Any]]] = MappingPro
 _STRAT_PARAMS: Mapping[str, Mapping[str, Callable[[str, Any], Any]]] = MappingProxyType(
     {
         "A": {
-            "period": lambda p, v: _str(p, v, SIGNAL_PERIODS),  # C7
+            "period": _period,
             "N": _int,
             "k_atr": _num,
             "delta_atr": _num,

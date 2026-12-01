@@ -105,3 +105,14 @@
 - 影响：`01-data.md` §3.2（主连/具体合约用途）、§3.5 第 2、4、5、6、10 条、§3.9（`RollMap.spliced`）；
   `04-live-ops.md` §6.2 换月说明；`00-overview.md` §2.6 `RollEvent` 注释。不可变约束（第四节 C1–C8）不受影响。
 
+### DC-09 `StrategyContext` 增加 `price_tick(product)`
+
+- 问题：设计 §4.6 要求 `stop_dist` 向上取整到跳，`base.size_stop_dist` 需要最小变动价位；但 §2.6 的
+  `StrategyContext` 没有提供该字段，策略只能读 `data/contracts.json`（越过只读上下文的边界），
+  或放弃取整（与 §4.6 不符）。
+- 证据：`cta/stops.py::clip_stop_distance` 需要 `price_tick`；`backtest/engine.py` 的 `Market.spec()` 已持有
+  具体合约的 `price_tick`（来自 `data/contracts.json`），只是未暴露给策略。
+- 改法：`StrategyContext` 增加 `price_tick(product) -> float`（当前结算时刻所交易具体合约的最小变动价位）；
+  回测由 `BacktestEngine.price_tick_value` 实现（按信号帧 `contract` 取 `Market.spec`），实盘上下文在任务 5 实现。
+- 影响：`00-overview.md` §2.6（`StrategyContext` 列表）、`03-strategy.md` §5.1（上下文说明）；
+  `cta/strategies/base.py`、`backtest/engine.py`。不可变约束（第四节 C1–C8）不受影响。

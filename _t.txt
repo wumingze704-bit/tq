@@ -1,0 +1,86 @@
+﻿
+cta\risk.py:59:    price_tick: float
+cta\risk.py:192:            (float(facts.stop_dist) + slip * float(facts.price_tick)) * f
+loat(facts.multiplier)
+cta\risk.py:278:            float(risk_cfg.min_stop_ticks) * float(facts.price_tick),
+cta\stops.py:61:    ref_price: float, stop_raw: float | None, atr: float, price_tick: flo
+at, cfg: StopsCfg
+cta\stops.py:71:    return ceil_tick(distance, float(price_tick))
+cta\stops.py:95:    price_tick: float
+cta\stops.py:114:        return (float(stop_dist) + slip * meta.price_tick) * meta.multip
+lier + meta.roundtrip_fee
+cta\stops.py:118:        offset = meta.roundtrip_fee / meta.multiplier + meta.price_tick
+cta\stops.py:120:            return ceil_tick(pos.entry_price + offset, meta.price_tick)
+cta\stops.py:121:        return floor_tick(pos.entry_price - offset, meta.price_tick)
+cta\stops.py:129:            return floor_tick(pos.mfe_price - distance, meta.price_tick)
+cta\stops.py:130:        return ceil_tick(pos.mfe_price + distance, meta.price_tick)
+cta\universe.py:55:    price_tick: float = math.nan
+cta\universe.py:170:    price_tick: float,
+cta\universe.py:180:        if abs(high - float(limit)) <= price_tick + 1e-9:
+cta\universe.py:252:    if math.isnan(atr) or math.isnan(snap.price_tick) or math.isnan(s
+nap.multiplier):
+cta\universe.py:257:            (rules.feasible_atr_mult * atr + rules.feasible_slip_tick
+s * float(snap.price_tick))
+cta\universe.py:267:    # 规则 5：价格颗粒度 ATR / price_tick ≥ min_atr_ticks
+cta\universe.py:268:    if math.isnan(atr) or math.isnan(snap.price_tick) or snap.price_t
+ick <= 0:
+cta\universe.py:271:    elif atr / float(snap.price_tick) < rules.min_atr_ticks:
+cta\universe.py:272:        verdicts["5_granularity"] = f"atr_ticks_{atr / float(snap.pri
+ce_tick):.1f}<{rules.min_atr_ticks:.0f}"
+cta\data\bars.py:219:    price_tick: float,
+cta\data\bars.py:226:    if adjusted.empty or real.empty or price_tick <= 0:
+cta\data\bars.py:234:    return float(error.max() / price_tick)
+cta\data\roll.py:305:                tick = float(meta.get(contract, {}).get("price_tick"
+, 0) or 0) or 1.0
+cta\data\roll.py:364:            tick = float(meta.get(contract, {}).get("price_tick", 0)
+ or 0)
+cta\data\roll.py:368:            worst = max(worst, check_adjusted_consistency(adjusted[a
+djusted["contract"] == contract], real, price_tick=tick))
+backtest\engine.py:118:            tick = float(meta.get("price_tick", math.nan))
+backtest\engine.py:693:        if math.isfinite(float(spec.price_tick)) and math.isfinite
+(float(spec.multiplier)):
+backtest\engine.py:857:            price_tick=float(spec.price_tick),
+backtest\engine.py:1004:            price_tick=float(spec.price_tick),
+backtest\engine.py:1132:                price_tick=float(spec.price_tick),
+backtest\engine.py:1294:        risk_money = (float(pos.r_price) + slip * spec.price_tick
+) * spec.multiplier + fee
+backtest\verify_tq.py:164:                "price_tick": float(getattr(quote, "price_tick"
+, 0.0) or 0.0),
+
+
+
+cta\data\store.py:35:def _ensure_parent(path: Path) -> None:
+cta\data\store.py:39:def _atomic_write_bytes(path: Path, payload: bytes) -> None:
+cta\data\store.py:49:def atomic_write_text(path: Path, text: str) -> None:
+cta\data\store.py:54:def empty_frame(columns: Iterable[str] = BAR_COLUMNS) -> pd.DataFram
+e:
+cta\data\store.py:58:class KlineStore:
+cta\data\store.py:61:    def __init__(self, root: str | Path) -> None:
+cta\data\store.py:65:    def kline_path(self, symbol: str, period: str) -> Path:
+cta\data\store.py:72:    def adjusted_path(self, product: str) -> Path:
+cta\data\store.py:75:    def rolls_path(self, product: str) -> Path:
+cta\data\store.py:79:    def contracts_path(self) -> Path:
+cta\data\store.py:83:    def calendar_path(self) -> Path:
+cta\data\store.py:87:    def sync_state_path(self) -> Path:
+cta\data\store.py:91:    def load(self, symbol: str, period: str, end: int | None = None)
+ -> pd.DataFrame:
+cta\data\store.py:106:    def save_atomic(self, symbol: str, period: str, frame: pd.DataF
+rame) -> None:
+cta\data\store.py:114:    def append(self, symbol: str, period: str, bar: Bar) -> pd.Data
+Frame:
+cta\data\store.py:139:    def save_adjusted(self, product: str, frame: pd.DataFrame) -> N
+one:
+cta\data\store.py:144:    def load_adjusted(self, product: str) -> pd.DataFrame:
+cta\data\store.py:151:    def save_rolls(self, product: str, frame: pd.DataFrame) -> None
+:
+cta\data\store.py:155:    def load_rolls(self, product: str) -> pd.DataFrame:
+cta\data\store.py:172:    def save_calendar(self, frame: pd.DataFrame) -> None:
+cta\data\store.py:176:    def load_calendar(self) -> pd.DataFrame:
+cta\data\store.py:183:    def load_contracts(self) -> dict[str, Any]:
+cta\data\store.py:190:    def save_contracts(self, data: Mapping[str, Any]) -> None:
+cta\data\store.py:193:    def load_sync_state(self) -> dict[str, Any]:
+cta\data\store.py:200:    def save_sync_state(self, data: Mapping[str, Any]) -> None:
+cta\data\store.py:203:    def record_sync(self, report: SyncReport, **extra: Any) -> None
+:
+
+

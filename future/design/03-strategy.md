@@ -21,7 +21,7 @@ class Strategy(ABC):
     def restore(self, data: dict) -> None: ...
 ```
 
-`StrategyContext` 定义于 `00-overview.md` §2.6，提供只读访问：复权 K 线（1H/H4/1D，只含已结算 K 线）、指标缓存、日线方向、该策略在该品种的持仓（如有）、期限结构。策略不直接下单、不读写账户。
+`StrategyContext` 定义于 `00-overview.md` §2.6，提供只读访问：复权 K 线（1H/H4/1D，只含已结算 K 线）、指标缓存、日线方向、该策略在该品种的持仓（如有）、期限结构、所交易具体合约的最小变动价位（供 `stop_dist` 取整）。策略不直接下单、不读写账户。
 
 全部策略共用的口径：
 

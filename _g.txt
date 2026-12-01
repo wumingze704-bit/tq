@@ -1,0 +1,53 @@
+﻿5fb87d2 future: 寮€鍦哄鏍?last_green_commit=54c0fe8锛?10 passed锛?54c0fe8 future: 浠诲姟3 last_green_commit 鏇存柊锛?10 passed锛?
+
+Name                   Length
+----                   ------
+00-overview.md          30887
+01-data.md              19168
+02-risk.md              22363
+03-strategy.md          16592
+04-live-ops.md          19540
+05-backtest-rollout.md  23174
+README.md                2908
+
+
+
+FullName                                                                                 
+--------                                                                                 
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\cta\alert.py       
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\cta\app.py         
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\cta\clock.py       
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\cta\config.py      
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\cta\control.py     
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\cta\execution.py   
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\cta\fuse.py        
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\cta\guard.py       
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\cta\indicators.py  
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\cta\models.py      
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\cta\portfolio.py   
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\cta\regime.py      
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\cta\report.py      
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\cta\risk.py        
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\cta\state.py       
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\cta\stops.py       
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\cta\universe.py    
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\cta\__init__.py    
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\cta\broker\base.py 
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\cta\broker\sim.py  
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\cta\broker\tq.py   
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\cta\broker\__ini...
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\cta\data\bars.py   
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\cta\data\roll.py   
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\cta\data\store.py  
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\cta\data\sync.py   
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\cta\data\term.py   
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\cta\data\__init_...
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\cta\strategies\a...
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\cta\strategies\b...
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\cta\strategies\b...
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\cta\strategies\c...
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\cta\strategies\d...
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\cta\strategies\e...
+C:\Users\32837\Desktop\tqsdk-python-master\tqsdk-python-master\future\cta\strategies\_...
+
+

@@ -1,0 +1,20 @@
+﻿PASS V1 ledger.json 鍙В鏋愶紝椤跺眰瀛楁涓庣姸鎬佸彇鍊煎悎娉?
+PASS V2 璇曢獙娆℃暟涓€鑷达紙0/40锛?
+PASS V3 姣忎釜 run 鐨?metrics.json 涓?ledger 涓€鑷?
+PASS V4 鐣欏嚭闆嗘湭琚娇鐢紝鐮旂┒鏈熻繍琛岀殑 data_end 鍚堣
+PASS V5 鏈?run 鐨勮疆娆″潎宸查鐧昏涓旈鐧昏涓哄厛绁?
+PASS V6 鍊欓€夋枃浠?SHA256 涓€鑷达紙0 涓級
+PASS V7 future: 鎻愪氦鏈Е鍙?progress/approvals/锛?gitkeep 鍗犱綅闄ゅ锛?
+PASS V8 宸插畬鎴愪换鍔＄殑妫€鏌ラ」鍏ㄩ儴 pass
+PASS V9 setup_done 鐨勭幆澧冨瓧娈典笌鍑嗗姝ラ榻愬
+PASS V10 STATUS.md 鐨?stage 涓?ledger 涓€鑷?
+PASS V11 閰嶇疆鍔犺浇涓庝笉鍙彉绾︽潫鏍￠獙閫氳繃
+PASS V12 涓嶅湪瀹炵洏闃舵锛屾棤闇€鎵瑰噯鏂囦欢
+PASS V13 capital_cny 鏈 future: 鎻愪氦淇敼
+PASS V14 鐣欏嚭闆嗚繍琛屾鏁颁笌浣跨敤鏍囪涓€鑷?
+PASS V15 鍊欓€夋湭鍐荤粨锛屾棤闇€鏍稿鍐荤粨娓呭崟
+PASS V16 姣忎釜 run 鐨?meta.json 涓?ledger銆丠EAD 涓€鑷?
+PASS V17 宸插畬鎴愪换鍔″湪 reviews.md 涓湁瀵圭収琛?
+PASS V18 闃舵涓庝换鍔°€佸€欓€夈€佹ā鎷熺洏鐘舵€佷竴鑷?
+FAILURES 0
+硥瑩〽਍

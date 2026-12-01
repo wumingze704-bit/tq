@@ -1,0 +1,16 @@
+﻿
+cta\strategies\a_breakout.py:90:        atr = float(frame["atr"].iloc[-1]) if "atr" in fr
+ame else math.nan
+cta\strategies\a_breakout.py:91:        atr_ref = float(sma(frame["atr"].astype(float), s
+elf.atr_sma_len).iloc[-1])
+cta\strategies\a_breakout.py:96:        close = float(frame["close"].iloc[-1])
+cta\strategies\a_breakout.py:98:        upper = float(upper_s.iloc[-1])
+cta\strategies\a_breakout.py:99:        lower = float(lower_s.iloc[-1])
+cta\strategies\a_breakout.py:100:        mid = float(mid_s.iloc[-1])
+cta\strategies\a_breakout.py:211:            return int(frame["datetime"].iloc[-1]) == in
+t(bar.datetime)
+cta\strategies\a_breakout.py:214:        return int(frame["available_from"].iloc[-1]) == 
+int(bar.datetime)
+cta\strategies\a_breakout.py:236:        return float(series.iloc[-1])
+
+

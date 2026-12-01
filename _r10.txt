@@ -1,0 +1,21 @@
+﻿
+> scripts\check_rules.py:252:                rep.add("R10", rel, number, f"出现前视/回填用法 {pat
+tern}")
+  scripts\check_rules.py:253:
+  scripts\check_rules.py:254:
+  scripts\check_rules.py:255:def check_finished(rep: Report, rel: str, text: str, tree) -
+> None:
+  scripts\check_rules.py:256:    if not rel.startswith("cta/") or tree is None:
+  scripts\check_rules.py:257:        return
+  scripts\check_rules.py:258:    lines = text.splitlines()
+  scripts\check_rules.py:259:    for node in ast.walk(tree):
+  scripts\check_rules.py:260:        if not isinstance(node, (ast.FunctionDef, ast.AsyncF
+unctionDef)):
+  scripts\check_rules.py:261:            continue
+  scripts\check_rules.py:262:        end = getattr(node, "end_lineno", None) or node.line
+no
+  scripts\check_rules.py:263:        segment = "\n".join(lines[node.lineno - 1:end])
+  scripts\check_rules.py:264:        if "FINISHED" in segment and "volume_left" not in se
+gment:
+
+

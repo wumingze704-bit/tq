@@ -340,6 +340,9 @@ class StrategyContextView(StrategyContext):
     def contract_series(self, contract: str, period: str, n: int) -> pd.DataFrame:
         return self._engine.contract_series(contract, period, n)
 
+    def price_tick(self, product: str) -> float:
+        return self._engine.price_tick_value(product)
+
     def position(self, strategy: str, product: str):
         return self._engine.position_of(strategy, product)
 
@@ -556,6 +559,15 @@ class BacktestEngine:
             return frame
         usable = frame[frame["trading_day"] <= int(self.current_day)]
         return usable.iloc[-int(n) :]
+
+    def price_tick_value(self, product: str) -> float:
+        """当前结算时刻该品种所交易具体合约的最小变动价位（设计 §2.6、§4.6）。"""
+        frame = self._frames.get(product)
+        index = self._index_of.get(product, {}).get(int(self.current_dt))
+        if frame is None or index is None:
+            return math.nan
+        contract = str(frame["contract"].iloc[index])
+        return float(self.market.spec(contract).price_tick)
 
     def position_of(self, strategy: str, product: str) -> PositionState | None:
         """该策略在该品种上的在仓状态；已平仓（CLOSED）或不属于该策略时返回 None（设计 §5.1）。"""

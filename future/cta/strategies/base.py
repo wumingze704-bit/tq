@@ -109,6 +109,8 @@ class StrategyContext(Protocol):
 
     def contract_series(self, contract: str, period: str, n: int) -> pd.DataFrame: ...
 
+    def price_tick(self, product: str) -> float: ...
+
     def position(self, strategy: str, product: str) -> PositionState | None: ...
 
     def term(self, product: str) -> float | None: ...
@@ -127,6 +129,9 @@ class Strategy(ABC):
         params = {} if block is None else dict(block.params.get(scale, {}))
         self.params = params
         self.machine = SignalMachine()
+        if block is not None:
+            # 默认品种跟随配置（设计 §5.9）：变体轮次通过配置副本改品种，策略内不硬编码。
+            self.PRODUCTS = tuple(block.products)
 
     @abstractmethod
     def warmup_bars(self) -> dict[str, int]:

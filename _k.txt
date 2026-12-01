@@ -1,0 +1,35 @@
+﻿
+cta\clock.py:3:设计 §3.6 交易日归属与 H4 时段线、§3.8 K 线收盘判定、§6.6 调度。
+cta\clock.py:23:#: 设计 §3.6：H4 时段线的时间窗（数据驱动分组，供回测使用）。
+cta\clock.py:24:H4_WINDOWS: tuple[tuple[time, time], ...] = (
+cta\clock.py:35:def to_ns(moment: datetime) -> int:
+cta\clock.py:40:def from_ns(value: int) -> datetime:
+cta\clock.py:45:def date_of(day: int) -> date:
+cta\clock.py:51:def _day_int(value: object) -> int:
+cta\clock.py:61:class TradingCalendar:
+cta\clock.py:146:class SessionSpan:
+cta\clock.py:158:def _parse_time(text: str) -> time:
+cta\clock.py:166:class TradingHours:
+cta\clock.py:203:def _end_of(start: datetime, end_time: time) -> datetime:
+cta\clock.py:210:def h4_group(moment: datetime) -> int | None:
+cta\clock.py:211:    """数据驱动 H4 分组（设计 §3.6）：按 K 线起点落入的时间窗返回 0/1/2，未落入返回 None。
+cta\clock.py:216:    if clock >= H4_WINDOWS[0][0] or clock < H4_WINDOWS[0][1]:
+cta\clock.py:218:    if H4_WINDOWS[1][0] <= clock < H4_WINDOWS[1][1]:
+cta\clock.py:220:    if H4_WINDOWS[2][0] <= clock < H4_WINDOWS[2][1]:
+cta\clock.py:225:def _shift_day(trading_day: int, delta: int) -> int:
+cta\clock.py:230:class BarClock:
+
+
+
+cta\regime.py:22:def slope_series(high: object, low: object, close: object, cfg: RegimeCf
+g) -> pd.Series:
+cta\regime.py:32:def regime_labels(slope: pd.Series, close: pd.Series, ema_slow: pd.Serie
+s, theta: float) -> pd.Series:
+cta\regime.py:42:def regime_frame(bars: pd.DataFrame, cfg: RegimeCfg, thetas: Sequence[fl
+oat]) -> pd.DataFrame:
+cta\regime.py:62:def align_to_next_trading_day(values: pd.Series, trading_days: Sequence[
+int]) -> pd.Series:
+cta\regime.py:81:def regime_for_day(updated: pd.DataFrame, thetas: Sequence[float], tradi
+ng_day: int) -> dict[str, str | None]:
+
+

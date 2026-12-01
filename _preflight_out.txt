@@ -1,0 +1,15 @@
+﻿.\.venv\Scripts\python.exe : 鍦ㄤ娇鐢ㄥぉ鍕ら噺鍖栦箣鍓嶏紝榛樿鎮ㄥ凡缁忕煡鏅撳苟鍚屾剰浠ヤ笅鍏嶈矗鏉℃锛屽鏋滀笉鍚屾剰璇风珛鍗冲仠姝娇鐢細
+https://www.shinnytech.com/blog/disclaimer/
+所在位置 行:1 字符: 179
++ ... lue $v } }; .\.venv\Scripts\python.exe scripts\guard_run.py --timeout ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (鍦ㄤ娇鐢ㄥぉ鍕ら噺鍖栦箣鍓嶏紝...log/disclaimer/:String) [ 
+   ], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+2026-12-02 07:09:23 -     INFO - 閫氱煡 : 涓?wss://free-api.shinnytech.com/t/nfmd/front/mobile 鐨勭綉缁滆繛鎺ュ凡寤虹珛
+net_preflight: ok (kline)
+2026-12-02 07:09:28 -     INFO - 妯℃嫙浜ゆ槗鎴愪氦璁板綍, 璐︽埛: TQSIM
+2026-12-02 07:09:28 -     INFO - 妯℃嫙浜ゆ槗璐︽埛璧勯噾, 璐︽埛: TQSIM
+2026-12-02 07:09:28 -     INFO - 鏃ユ湡: 2026-12-02, 璐︽埛鏉冪泭: 10000000.00, 鍙敤璧勯噾: 10000000.00, 娴姩鐩堜簭: 0.00, 鎸佷粨鐩堜簭: 0.00, 骞充粨鐩堜簭: 0.00, 甯傚€? 0.00, 淇濊瘉閲? 0.00, 鎵嬬画璐? 0.00, 椋庨櫓搴? 0.00%
+2026-12-02 07:09:28 -     INFO - 鑳滅巼: 0.00%, 鐩堜簭棰濇瘮渚? inf, 鏀剁泭鐜? 0.00%, 骞村寲鏀剁泭鐜? 0.00%, 鏈€澶у洖鎾? 0.00%, 骞村寲澶忔櫘鐜? inf,骞村寲绱㈡彁璇烘瘮鐜? -15.8114

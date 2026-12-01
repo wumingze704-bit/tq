@@ -1,11 +1,11 @@
 {
   "project": "cta-futures",
   "updated": "2026-12-01",
-  "setup_done": false,
-  "stage": "setup",
+  "setup_done": true,
+  "stage": "build",
   "halt_reason": "",
   "capital_cny": 30000,
-  "last_green_commit": "",
+  "last_green_commit": "75513748875afb1d3612a292b9d2aae85193f53e",
   "env": {
     "python": "C:/Users/32837/Desktop/tqsdk-python-master/tqsdk-python-master/future/.venv/Scripts/python.exe",
     "python_version": "3.11.9",
@@ -19,11 +19,11 @@
     "2": "done",
     "3": "done",
     "4": "done",
-    "5": "in_progress",
-    "6": "pending",
-    "7": "pending",
-    "8": "pending",
-    "9": "pending"
+    "5": "done",
+    "6": "deferred",
+    "7": "deferred",
+    "8": "deferred",
+    "9": "done"
   },
   "probe": {
     "file": "",

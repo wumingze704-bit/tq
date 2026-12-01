@@ -24,3 +24,14 @@
   第 5 步提交 0cacdee 为保留 approvals/ 目录带入了 .gitkeep（否则克隆后目录消失、使用者无处放批准文件）。
   真实批准文件（APPROVE_LIVE_*.txt）与其余内容仍由 V7 拦截，tests/test_verify_progress.py 有对应 FAIL 用例。
 
+## 2026-12-01 准备指令（第 9 步收尾）
+
+- 全绿检查（经 guard_run）：pytest 36 passed；scripts/check_rules.py 违规 0 警告 0；scripts/verify_progress.py FAILURES 0。
+  last_green_commit = 7551374。
+- 凭据：TQ_AUTH_USER / TQ_AUTH_PASSWORD 在用户环境变量中可用（只检测存在性，未读出、未打印、未写入）。
+- 时间：北京时间 19:06，落在规则页 K12 的 18:55–19:35 运维时段 → 本会话不执行任何联网步骤，
+  第 6 步（TqSdk 实测）、第 7 步（原始快照）、第 8 步（留出集）标 deferred，下次会话自动重试；未记 B-CRED、未记 B-NET。
+- ledger：setup_steps 1~5、9 = done，6~8 = deferred；setup_done = true；stage = build。
+- 未执行 git push（同一联网时段限制），remote 已记录，下次会话补 push。
+
+

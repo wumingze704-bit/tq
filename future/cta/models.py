@@ -109,7 +109,7 @@ class PositionState:
 
 @dataclass(frozen=True)
 class RollEvent:
-    """信号序列（KQ.m）换月事件（设计 §3.5）。"""
+    """信号序列换月事件（设计 §3.5，换月表口径）。"""
 
     product: str
     trading_day: int

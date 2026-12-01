@@ -51,7 +51,7 @@ stage: build
 | --- | --- | --- |
 | 1 基础与数据层 | done | c1–c7 全部 pass（c4/c5/c6 于 2026-12-01 用真实快照验收，见 reviews.md） |
 | 2 风控与组合 | done | c1–c4 pass |
-| 3 回测引擎 | pending | — |
+| 3 回测引擎 | in_progress | 成本模型 `backtest/costs.py` + `tests/test_costs.py` 已完成；撮合、引擎、指标、Walk-Forward、蒙特卡洛、TqBacktest 交叉验证与 run.py 待做 |
 | 5 实盘工程与本地模拟 | pending | — |
 
 ## 数据层验收摘要（任务1 c4–c6，2026-12-01）
@@ -88,7 +88,8 @@ stage: build
 
 ## 下一步
 
-- 任务 1 完成 → 任务 2 已完成 → 下一步执行 `plan/3-回测引擎.txt`（本地回测、成本、指标、Walk-Forward、蒙特卡洛、TqBacktest 交叉验证）。
+- 继续任务 3：`cta/broker/sim.py` 撮合 → `backtest/engine.py` → `metrics.py` → `walkforward.py` → `montecarlo.py`
+  → `verify_tq.py` → `run.py` + `tests/fixtures/dummy_strategy.py`，再做 c1–c6 验收。
 
 ## 使用者本人要做的事
 

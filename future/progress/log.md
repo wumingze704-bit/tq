@@ -140,3 +140,17 @@
   交易日与槽位抽查 400 根、0 错。报告写 `data/meta/report_20261201.json` 与 `progress/data_manifest/`。
 - 复核：`pytest` 257 passed（guard_run 900s）、`check_rules` 违规 0 警告 0、`verify_progress` FAILURES 0；任务 1 记为 done。
 
+
+## 2026-12-01 任务3 开工：成本模型（设计 §7.2）
+
+- 按第三节判断：tasks.1 done、tasks.2 done → 执行 `plan/3-回测引擎.txt`，ledger.tasks."3" 标为 in_progress。
+- 新增 `backtest/costs.py`：三种情景（基准/压力/极端）的滑点与手续费倍数、`per_lot` 与 `ratio` 两种口径、
+  平今按交易日（由调用方传 `is_close_today`）、`roundtrip_fee = open + max(close, close_today)`、
+  费率/保证金率缺失时回退快照 `contracts.json` 并标注 `fee_source`/`margin_source`，以及 §7.2 的目标函数
+  `objective` 与交易笔数惩罚 `penalty_trades`。
+- 新增 `tests/test_costs.py`（13 个用例）：情景倍数、时段首根额外滑点、成交价方向、按手/按额手续费、平今标志、
+  最坏往返费用、缺失回退与来源标注、保证金额外倍数、非法情景、目标函数与惩罚。
+- 附带修正：`cta/models.py::RollEvent` docstring 与 DC-08 对齐（换月表口径）。
+- 下一步（下次会话继续）：`cta/broker/sim.py`（撮合）→ `backtest/engine.py` → `metrics.py` → `walkforward.py`
+  → `montecarlo.py` → `verify_tq.py` → `run.py` 与 `tests/fixtures/dummy_strategy.py`，然后 c1–c6 验收。
+

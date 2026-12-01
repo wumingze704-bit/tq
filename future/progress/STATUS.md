@@ -67,10 +67,12 @@ stage: build
 - B-SNAP（owner=ai，open）：快照作业 `snapshot` 运行中，完成后任务 1 的 c4–c6 才可执行
 - B-FEE（owner=user，open）：`config/costs.toml` 的费率与保证金率为 nan，回测成本按缺失处理（R-P 冻结前必须完成）
 
-## 仍为 nan 的配置项
+## 配置中的占位值（待替换）
 
-- `config/costs.toml`：17 个品种的 `open_fee` / `close_fee` / `close_today_fee` / `broker_margin_rate`
-- `config/settings.toml`：`roll.broker_extra_days` 由使用者按期货公司要求填写
+- `config/costs.toml`：17 个品种的 `open_fee` / `close_fee` / `close_today_fee` / `broker_margin_rate` 已按 2026-12-01 行情实测值填写
+  （手续费 1.0–3.2 元/手，保证金率 0.06–0.16，`fee_type = per_lot`），见 decisions.md DC-07。
+  **这是交易所/行情口径的占位值**，期货公司实收通常更高；使用者开户后必须替换，否则 R-P 不能冻结（B-FEE 仍 open）。
+- `config/settings.toml`：`roll.broker_extra_days` 仍为 0（期货公司一般不强制提前换月），有要求时由使用者修改。
 
 ## 下一步
 
@@ -79,5 +81,5 @@ stage: build
 
 ## 使用者本人要做的事
 
-1. 按期货公司费率填写 `config/costs.toml` 的 `open_fee` / `close_fee` / `close_today_fee` / `broker_margin_rate`，以及 `config/settings.toml` 的 `roll.broker_extra_days`。
+1. 开户后把 `config/costs.toml` 的占位费率替换为期货公司实际费率（当前为 2026-12-01 行情实测占位，见 DC-07），R-P 冻结前必须完成。
 2. 快照完成后把 `future/data/raw/` 另行备份（免费接口只能取最近 8000 根，过期数据无法重新获取）。

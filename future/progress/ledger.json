@@ -105,6 +105,6 @@
   },
   "blockers": [
     {"id": "B-SNAP", "text": "原始数据快照作业 snapshot 运行中（2026-12-01 启动，17 个品种，单品种子进程上限 900 秒）；任务1 c4–c6 依赖快照完成后执行", "status": "open", "owner": "ai"},
-    {"id": "B-FEE", "text": "config/costs.toml 的手续费与保证金率为 nan，回测成本与入池保证金估算按缺失处理；R-P 冻结候选前必须由使用者按期货公司实际费率填写", "status": "open", "owner": "user"}
+    {"id": "B-FEE", "text": "config/costs.toml 已用 2026-12-01 行情实测值占位（DC-07，手续费 1.0–3.2 元/手、保证金率 0.06–0.16）；期货公司实际费率需使用者开户后替换，R-P 冻结候选前必须完成", "status": "open", "owner": "user"}
   ]
 }

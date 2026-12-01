@@ -97,3 +97,13 @@
   作业未完成：第 7 步 in_progress、第 8 步 pending，B-SNAP 保持 open。
 - 复核：`pytest` 252 passed（guard_run 900 秒）、`check_rules` 违规 0 警告 0、`verify_progress` V1–V18 全 PASS（FAILURES 0）。
 
+
+## 2026-12-01 使用者授权：费用占位值（DC-07）
+
+- 使用者尚未开立期货账户，明确要求"按普遍标准值填写"。取值不使用编造数字，而是由 2026-12-01 P3 实测的
+  具体合约 `quote` 反算：手续费 = `quote.commission`（元/手，1.0–3.2），保证金率 = `margin / (pre_settlement × 乘数)`
+  （0.06–0.16），`fee_type = per_lot`，`fee_markup`/`margin_markup` 仍为 1.0。写入 `config/costs.toml` 17 个品种。
+- B-FEE 保持 open（owner=user）：期货公司实收通常更高，开户后必须替换，否则 R-P 不能冻结。偏差与影响写在 decisions.md DC-07。
+- 复核：pytest 252 passed、check_rules 0/0、verify_progress V11 通过、FAILURES 0。
+- 快照作业 `snapshot` 仍在运行（清单 100+ 文件、0 失败），第 7 步保持 in_progress。
+

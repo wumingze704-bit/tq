@@ -73,3 +73,15 @@
   A 在 B 在线期间仍完成新请求（`get_trading_calendar` 返回 6 行）。非交易时段无业务更新，故以"新请求成功"作为在线判据。
 - 改法：§3.4 的"未验证前，回填只在实盘进程停止时运行"改为"实测可同时在线；仍按串行礼仪取数"。
 - 影响：`01-data.md` §3.4。
+
+### DC-07 `config/costs.toml` 以行情实测值占位（使用者授权，尚无期货账户）
+
+- 背景：使用者尚未开立期货账户，无法提供期货公司实际费率（B-FEE）。使用者明确授权先按"普遍标准值"填写，以便推进 build/research。
+- 取值来源（可溯源）：`progress/probe/probe_20261201.json` P3 的具体合约 `quote`，2026-12-01 实测。
+  - 手续费 `open_fee = close_fee = close_today_fee = quote.commission`（元/手，实测值 1.0–3.2）；
+  - 保证金率 `broker_margin_rate = quote.margin / (pre_settlement × volume_multiple)`，四舍五入 2 位（实测 0.06–0.16）；
+  - `fee_type` 全部为 `per_lot`；`fee_markup` / `margin_markup` 保持 1.0。
+- 已知偏差（写清楚，不掩盖）：① 期货公司实收保证金率通常比交易所口径高 2–5 个百分点；② 手续费按手收取的品种实收常见加收 0.5–2 元/手；
+  ③ `rb`/`fu` 的实测 commission（0.31/0.40 元/手）明显低于公开的 1‱ 口径，可能低 3 元左右/手，对单手成本影响 < 0.02%，相对 1 跳滑点（10 元）可忽略。
+- 处理：B-FEE 保持 **open**（owner=user）；R-P 冻结候选前必须用账户实际费率替换本文件；替换后重跑成本压力/极端情景。
+- 影响：`config/costs.toml`；不改设计文档与不可变约束。

@@ -63,8 +63,11 @@
   真实北京时间是 2026-12-01 14:00，而 `from_ns` 返回 06:00；`to_ns(2026-12-01 14:00)` 返回 1796133600000000000（差 8 小时）。
   连带影响 `cta/data/bars.py`（H4 分组、时段外剔除）与 `cta/data/sync.py`（`trading_day` 归属，夜盘柱会被判成当日日盘）、
   `cta/stops.py`（节前与收盘时刻判断）。修复：`_EPOCH = datetime(1970,1,1,8,0)`，三处 `pd.to_datetime(..., unit="ns")`
-  改为 `from_ns`，新增 `tests/test_clock.py::test_ns_matches_tqsdk_semantics`（固定实测值断言），提交 `见 log`。
+  改为 `from_ns`，新增 `tests/test_clock.py::test_ns_matches_tqsdk_semantics`（固定实测值断言），提交 `0010271` + `f0602f9`。
   验证（真实快照）：2026-11-30 21:00/22:00 柱归属 20261201，日盘柱归属当日，H4 每交易日 3 根。
+- **D-07 CLOSED**：`.gitignore` 的 `data/` 规则把 `cta/data/`（整个数据层源码）一并排除，导致任务 1 的
+  `store.py`/`sync.py`/`roll.py`/`bars.py`/`term.py` 从未进入版本库（本地能跑、克隆后会缺代码）。复现：`git check-ignore -v cta/data/sync.py`。
+  修复：规则改为 `/data/`、`/state/`、`/logs/`（仅仓库根目录），补提交 6 个数据层文件，提交 `f0602f9`。
 
 ## 任务2 机械复核（2026-12-01）
 

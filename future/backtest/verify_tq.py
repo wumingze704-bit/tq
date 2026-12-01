@@ -170,7 +170,10 @@ def _collect(
             }
     finally:
         if api is not None:
-            api.close()
+            try:
+                api.close()
+            except Exception:  # noqa: BLE001 - 关闭阶段的异常不影响已采集的数据
+                pass
     return {"frames": frames, "meta": meta}
 
 
@@ -183,6 +186,19 @@ def month_add(day: int, months: int) -> int:
     return (total // 12) * 10000 + (total % 12 + 1) * 100 + 1
 
 
+def _research_end() -> int:
+    """研究末端（ledger.data.research_end）；留出集在 R-H 之前不得查看（设计 §7.4 第 1 条）。"""
+    path = ROOT / "progress" / "ledger.json"
+    if not path.is_file():
+        return 0
+    try:
+        ledger = json.loads(path.read_text(encoding="utf-8"))
+        text = str((ledger.get("data") or {}).get("research_end") or "").replace("-", "")[:8]
+        return int(text) if text.isdigit() else 0
+    except (json.JSONDecodeError, ValueError):
+        return 0
+
+
 def run_verification(
     cfg: Config,
     store: KlineStore,
@@ -192,6 +208,7 @@ def run_verification(
     auth_user: str,
     auth_pass: str,
     lookback: int = 10,
+    end_cap: int | None = None,
 ) -> dict:
     """比较「本仓复权 1H」与「TqBacktest 回放 1H」上的哑策略入场信号（设计 §7.4 第 9 条）。"""
     from tqsdk.exceptions import TqBacktestPermissionError
@@ -199,7 +216,6 @@ def run_verification(
     from cta.data.roll import RollMap
 
     calendar = TradingCalendar.load(store.calendar_path)
-    roll_map = RollMap(store)
     local: dict[str, set[tuple[int, int]]] = {}
     replay: dict[str, set[tuple[int, int]]] = {}
     coverage: dict[str, dict] = {}
@@ -209,13 +225,19 @@ def run_verification(
             coverage[product] = {"error": "缺少换月表"}
             continue
         symbol = str(rolls["contract"].iloc[-1])
-        local_frame = roll_map.adjusted(product, "1h", int(calendar.days[-1]))
-        if local_frame.empty:
+        local_all = store.load(symbol, "1h", end=int(calendar.days[-1]))
+        if local_all.empty:
             coverage[product] = {"error": "本地缺少 K 线"}
             continue
-        end_day = int(local_frame["trading_day"].max())
+        end_day = int(local_all["trading_day"].max())
+        cap = int(end_cap or 0)
+        if cap > 0:
+            end_day = min(end_day, cap)
         start_day = month_add(end_day, -int(months))
-        local_frame = local_frame[local_frame["trading_day"] >= start_day]
+        # 两侧比较同一具体合约的真实 1H（数据快照 vs 天勤回放），不含复权拼接差异
+        local_frame = local_all[
+            (local_all["trading_day"] >= start_day) & (local_all["trading_day"] <= end_day)
+        ]
         try:
             collected = _collect(
                 [symbol],
@@ -276,7 +298,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         payload = {"status": STATUS_NOT_EXECUTED, "reason": "缺少天勤凭据环境变量"}
     else:
         payload = run_verification(
-            cfg, store, products, months=args.months, auth_user=user, auth_pass=password
+            cfg, store, products, months=args.months,
+            auth_user=user, auth_pass=password, end_cap=_research_end(),
         )
     text = json.dumps(payload, ensure_ascii=False, indent=2)
     print(text)

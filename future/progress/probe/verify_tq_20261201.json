@@ -1,0 +1,36 @@
+{
+  "status": "executed",
+  "scope": "kline_and_signal",
+  "products": {
+    "c": {
+      "symbol": "DCE.c2701",
+      "window": [
+        20260201,
+        20260529
+      ],
+      "local_bars": 519,
+      "replay_bars": 519,
+      "local_signals": 59,
+      "replay_signals": 59,
+      "signal_match": 1.0
+    },
+    "m": {
+      "symbol": "DCE.m2701",
+      "window": [
+        20260201,
+        20260529
+      ],
+      "local_bars": 519,
+      "replay_bars": 519,
+      "local_signals": 62,
+      "replay_signals": 62,
+      "signal_match": 1.0
+    }
+  },
+  "signal_match": 1.0,
+  "note": "TqSim 委托撮合对比需 cta/broker/tq.py（任务 5）；本项比较数据、指标与信号时序",
+  "meta": {
+    "months": 3,
+    "lookback": 10
+  }
+}

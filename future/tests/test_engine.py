@@ -355,3 +355,25 @@ def test_determinism_two_runs_identical(tmp_path: Path) -> None:
         outputs.append(build_metrics(result.trades, result.equity_daily, cfg=CFG, stats=result.stats))
     assert outputs[0] == outputs[1]
 
+
+
+def test_reentry_after_close(tmp_path: Path) -> None:
+    """平仓后策略上下文不再看到旧持仓，可以再次开仓（D-10 回归）。"""
+    days = trading_days(count=14)
+    days_int = [day_int(day) for day in days]
+    frame = bars_frame(days, OLD)
+    store = make_store(tmp_path, {OLD: frame}, rolls_frame(days))
+    script = {
+        (days_int[5], "09:00"): "ENTRY",
+        (days_int[6], "13:30"): "EXIT",
+        (days_int[8], "09:00"): "ENTRY",
+        (days_int[9], "13:30"): "EXIT",
+    }
+    strategy = ScriptedStrategy(CFG, script=script)
+    result = run_backtest(
+        CFG, store, [strategy], cost=CostModel(CFG.costs, "base"),
+        data_end=days_int[-1], no_universe=True,
+    )
+    assert len(result.trades) == 2
+    assert result.trades[0]["entry_trading_day"] < result.trades[1]["entry_trading_day"]
+

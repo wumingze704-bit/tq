@@ -133,14 +133,22 @@ def classify_years(shares: Mapping[int, float]) -> dict[int, str]:
 
 
 def pick_scale(is_calmar: Mapping[str, float], *, trades: int, sensitivity_value: float) -> str:
-    """样本内按目标函数选尺度：`Calmar × (1 − sensitivity) − penalty`（设计 §7.2、§7.4）。"""
-    best_scale, best_score = SCALES[0], -math.inf
-    for scale in SCALES:
-        calmar = float(is_calmar.get(scale, math.nan))
-        score = objective(calmar, sensitivity_value, trades)
-        if score == score and score > best_score:
-            best_scale, best_score = scale, float(score)
-    return best_scale
+    """样本内按目标函数选尺度：`Calmar × (1 − sensitivity) − penalty`（设计 §7.2、§7.4）。
+
+    只在本次实际比较过的尺度中选择；某尺度 Calmar 缺失（无交易）时视为最差，全部缺失时回退 `normal`。
+    """
+    available = [scale for scale in SCALES if scale in is_calmar]
+    if not available:
+        return "normal"
+    best: str | None = None
+    best_score = -math.inf
+    for scale in available:
+        calmar = is_calmar.get(scale)
+        value = float(calmar) if calmar is not None else math.nan
+        score = -math.inf if value != value else objective(value, sensitivity_value, trades)
+        if best is None or score > best_score:
+            best, best_score = scale, float(score)
+    return best or "normal"
 
 
 def stitch_equity(folds: Sequence[Mapping[str, object]]) -> list[dict]:

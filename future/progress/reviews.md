@@ -223,3 +223,88 @@ TqSdk 口径抽查：新增脚本全部 `wait_update(deadline=...)`（R8 通过�
 TqSdk 口径抽查：本次改动不新增联网调用；`sync_data.py` 的 `--from-raw` 只读快照（不建会话）；拼接只用已结算 K 线，
 零成交行与 `datetime=0`/NaN 行均被剔除（K4）；`KQ.m` 不再作为价格来源，符合 K6「主连只看不下单」的分工。
 
+
+## 任务3 对照表（设计 §7.1「数据 / 时序 / 成交 / 换月 / 资金与交易池」→ 测试函数）
+
+| 设计条目 | 测试函数 |
+| --- | --- |
+| 数据：信号序列取复权 1H、金额序列取具体合约真实 1H（§3.5 第 7 条） | `tests/test_engine.py::test_single_uptrend_hand_calc`、`tests/test_sim_broker.py::test_fill_price_uses_real_price_not_adjusted` |
+| 数据：缺口所在交易日不产生信号 | `tests/test_engine.py::test_gap_day_has_no_signals` |
+| 数据：Regime 与日线指标只用前一交易日及之前的数据 | `tests/test_engine.py::test_pool_point_in_time`（时点重算）、`tests/test_regime.py::test_regime_for_day_ignores_same_day` |
+| 时序第 1 条：结算时止损状态机 → 策略 → 组合仲裁 → 风控 → 待成交意图 | `tests/test_engine.py::test_single_uptrend_hand_calc`（次日开盘成交）、`test_entry_bar_stop_checked_in_engine` |
+| 时序第 2 条：日终执行净值、Regime、`roll_plan`、交易池、每月定投 | `tests/test_engine.py::test_deposit_keeps_nav_continuous`、`test_pool_point_in_time`、`test_roll_isomorphic_with_roll_plan` |
+| 时序第 3 条：下一根开盘先换月腿、再平仓、最后开仓，随后检查止损 | `tests/test_engine.py::test_roll_isomorphic_with_roll_plan`、`tests/test_sim_broker.py::test_same_bar_stop_priority` |
+| 成交：下一根开盘 ± 滑点，禁止同根成交 | `tests/test_sim_broker.py::test_no_same_bar_fill`、`test_single_uptrend_hand_calc`（手算成交价） |
+| 成交：时段首根额外滑点 +`slip_session_open_extra` | `tests/test_sim_broker.py::test_session_open_extra_slip`、`test_session_end_signal_fills_next_session` |
+| 成交：开仓放弃 `|O − ref| > abandon_dev_atr × ATR` | `tests/test_sim_broker.py::test_entry_abandon_dev`、`test_session_end_signal_fills_next_session` |
+| 成交：成交后按 §4.6 成交定止损 | `tests/test_sim_broker.py::test_entry_bar_stop_checked`、`tests/test_engine.py::test_entry_bar_stop_checked_in_engine` |
+| 成交：止损成交价 `min(stop, O) − slip`（跳空按开盘价） | `tests/test_sim_broker.py::test_stop_gap_uses_open_price` |
+| 成交：同根止损优先于其他离场 | `tests/test_sim_broker.py::test_same_bar_stop_priority` |
+| 成交：滑点方向（多头开仓向上、平仓向下） | `tests/test_sim_broker.py::test_slip_direction` |
+| 成交：封板方向开仓放弃、止损/平仓顺延并计入跳空统计 | `tests/test_sim_broker.py::test_limit_lock_entry_and_stop`、`tests/test_engine.py::test_entry_bar_stop_checked_in_engine` |
+| 成交：节前处理按当日最后一根收盘价 ∓ `slip_exit_ticks` | `tests/test_sim_broker.py::test_holiday_exit_price_at_close` |
+| 成交：§4.5 第 12 条报价新鲜度/盘口价差视为通过，涨跌停距离按 §4.2 口径 | `tests/test_engine.py::test_risk_reject_matches_live_rules`（facts 里 `spread_ticks=None`、`limit_distance_atr` 按真实价计算） |
+| 换月：日终用具体合约日线 `close_oi` 生成 `RollPlan`，日盘第二根开盘执行 | `tests/test_engine.py::test_roll_isomorphic_with_roll_plan`、`tests/test_roll.py::test_roll_plan_requires_two_confirm_days` |
+| 换月：两腿各计手续费，旧腿按 §7.2 平今判定 | `tests/test_engine.py::test_roll_isomorphic_with_roll_plan`（4 腿手续费 4×1.2）、`tests/test_sim_broker.py::test_close_today_by_trading_day` |
+| 换月：止损迁移 `stop_new = stop_old + (fill_new − fill_old)` | `tests/test_engine.py::test_roll_isomorphic_with_roll_plan`（entry_price 平移）、`tests/test_stops.py`（`on_roll_filled`） |
+| 换月：新腿风控复核失败或封板 → 只平不开 `ROLL_ABORT` | `tests/test_engine.py::test_roll_isomorphic_with_roll_plan`（正常路径）+ `cta/broker/sim.py` 的 ROLL_ABORT 分支（`test_limit_lock_entry_and_stop` 覆盖封板开仓放弃） |
+| 资金：保证金 = 真实价 × 乘数 × 费率 × markup，风控拒绝与实盘一致 | `tests/test_engine.py::test_risk_reject_matches_live_rules`、`tests/test_risk.py::*` |
+| 资金：交易池逐日按当时数据重算、作用于下一交易日 | `tests/test_engine.py::test_pool_point_in_time`、`tests/test_universe.py::*` |
+| 资金：每月第一个交易日入金 1,000 元、按净值单位记账 | `tests/test_engine.py::test_deposit_keeps_nav_continuous`、`tests/test_guard.py`（净值单位） |
+| §7.2 三种情景、按手/按额、平今、roundtrip 取最坏、缺失回退标注 | `tests/test_costs.py`（11 个用例） |
+| §7.3 指标手算与 metrics.json 结构 | `tests/test_metrics.py::test_max_drawdown_and_duration`、`test_cagr_compounds_by_trading_days`、`test_sharpe_annualises_sqrt_252`、`test_trade_statistics_hand_values` |
+| §7.4 第 2 条：折区间、步长、样本外不重叠、不越过结束日 | `tests/test_walkforward.py::test_fold_boundaries_and_step`、`test_outer_folds_do_not_overlap`、`tests/test_run_guard.py::test_walkforward_never_reads_beyond_fold_bounds` |
+| §7.4 第 3 条：扰动 ±20%、整数取整至少变 1 | `tests/test_walkforward.py::test_perturb_rounding_rules`、`test_sensitivity_and_scale_pick` |
+| §7.4 第 6 条：trend_share 与趋势年/震荡年 | `tests/test_walkforward.py::test_trend_share_and_year_classification` |
+| §7.4 第 7 条：固定种子可复现、块长均值 10、取更差者 | `tests/test_montecarlo.py::test_fixed_seed_reproducible`、`test_block_length_distribution_mean`、`test_worse_of_two_methods_decides` |
+| §7.4 第 8 条：kind / trials 映射与确定性 | `tests/test_run_guard.py::test_kind_and_trials_mapping`、`tests/test_engine.py::test_determinism_two_runs_identical` |
+| §7.4 第 10 条：留出集一次性保护 | `tests/test_run_guard.py::test_holdout_guards` |
+| 续跑：已完成的 fold 直接复用 | `tests/test_walkforward.py::test_fold_continuation_reuses_finished_folds` |
+
+
+## 任务3 机械复核（2026-12-01）
+
+| 命令 | 结果 |
+| --- | --- |
+| `scripts/guard_run.py --timeout 900 -- .venv/Scripts/python.exe -m pytest tests -q` | `310 passed in 26.69s`（exit 0） |
+| `.venv/Scripts/python.exe scripts/check_rules.py` | `违规 0 条，警告 0 条`（exit 0） |
+| `.venv/Scripts/python.exe scripts/verify_progress.py` | `V1–V18 全 PASS，FAILURES 0`（exit 0） |
+
+### 验收（c1–c6）
+
+| 项 | 结论 | 证据 |
+| --- | --- | --- |
+| c1 pytest 全绿 + check_rules | pass | 见上表 |
+| c2 §7.1 每条规则有对应测试 | pass | 上方「任务3 对照表」 |
+| c3 真实复权数据上哑策略 wf（基准成本、`--round diag`） | pass | `runs/diag/normal-diagnostic-20261201-233705/`：4 折（`folds/fold_0..3.json`）、`metrics.json`、`trades.csv`、`equity.csv`、`config_snapshot/`、`meta.json`（kind=diagnostic、trials=0、data_end=20260529） |
+| c4 同一配置连续运行两次 metrics 完全一致 | pass | `runs/diag/normal-diagnostic-20261201-233926` 与 `...-233955`：`metrics.json` SHA256 同为 `64259e31…`，`trades.csv`/`equity.csv` 亦逐字节一致 |
+| c5 verify_tq 在凭据可用时运行一次 | pass（范围见下） | `progress/probe/verify_tq_20261201.json`：status=`executed`，窗口 20260201–20260529，c/m 各 519 根 1H，信号数 59/62，`signal_match`=1.0 |
+| c6 留出集保护 + `meta.data_end ≤ research_end` | pass | `tests/test_run_guard.py`（holdout 三道守卫）、c3 的 `meta.json` 中 `data_end=20260529` = `ledger.data.research_end` |
+
+c3 运行说明：`--strategy-module tests.fixtures.dummy_strategy`（哑策略），**仅验证引擎，不代表任何策略表现**
+（PF 0.28、63 笔、最大回撤 14.6%）。c5 范围说明：TqBacktest 侧只做行情与信号时序比较（同一具体合约的
+519 根 1H 两侧逐根一致、入场信号完全相同）；TqSim 委托撮合对比依赖 `cta/broker/tq.py`（任务 5 交付），
+本项不声称已覆盖柜台撮合。
+
+## 任务3 缺陷记录
+
+- **D-10 CLOSED**：`StrategyContext.position` 把已平仓的 `PositionState`（phase=CLOSED）继续返回给策略，
+  哑策略因此认为一直持仓、平仓后不再入场（真实数据 5 年仅 2 笔）。复现：`tests/test_engine.py::test_reentry_after_close`。
+  修复：只在 `OPEN_PHASES` 内返回持仓；提交 `fe21e5d`。
+- **D-11 CLOSED**：`backtest/verify_tq.py` 首次运行取「最近 3 个月」= 2026-09-01–2026-12-01，落在留出集内，
+  违反设计 §7.4 第 1 条（研究期不得查看留出集表现）。复现：首次运行的 JSON 窗口字段。
+  修复：窗口以上限 `ledger.data.research_end` 截断（`_research_end()` + `end_cap`），并改为与同一具体合约
+  的真实 1H 对比（快照 vs 天勤回放）；修复后窗口 20260201–20260529、`signal_match`=1.0。
+- **D-12 CLOSED**：换月旧腿只按「当前主力合约」取 K 线，旧合约那一根不在 `bars` 里，旧腿永不成交，
+  持仓卡在 `ROLLING`。复现：`tests/test_engine.py::test_roll_isomorphic_with_roll_plan`（修复前无成交）。
+  修复：撮合前为所有排队意图补齐各自合约的 K 线与涨跌停价；提交 `fe21e5d`。
+- **D-13 CLOSED**：`contracts.json` 的 `expire_datetime` 是 Unix 秒时间戳（如 `1579071600.0`），
+  `_day_of` 当作 YYYYMMDD 解析 → `ValueError: month must be in 1..12`（后台作业 wf_diag 因此失败）。
+  复现：`logs/jobs/wf_diag.log` 末尾。修复：`_day_of` 支持纳秒/毫秒/秒时间戳与日期字符串（北京时间）。
+- **D-14 CLOSED**：`pick_scale` 在只比较一个尺度且该尺度 Calmar 缺失时回退到 `conservative`（并非实际运行过的尺度）。
+  复现：`--scale normal` 的 wf 运行 `meta.fold_scales` 出现 `conservative`。修复：只在已比较尺度中选择、
+  缺失视为最差、全部缺失回退 `normal`；`tests/test_walkforward.py::test_sensitivity_and_scale_pick` 覆盖。
+- **D-15 CLOSED**：`_compute_roll_block`（§4.5 第 13 条）用「其余合约最大 `close_oi`」近似，几乎每天都判为换月窗口，
+  导致真实数据 5 年只有 2 笔交易。修复：改为按换月表判定——下一张换月记录在 5 个交易日内且新主力前一日
+  `close_oi` ≥ 0.8 × 旧主力时才阻断开仓；修复后同配置 85 笔。
+

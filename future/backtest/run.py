@@ -107,14 +107,22 @@ def _round_entry(ledger: Mapping[str, object], round_id: str) -> dict:
     return {}
 
 
+def _to_day(value: object) -> int:
+    """`"2026-05-29"` / `"20260529"` / `20260529` → YYYYMMDD 整数（缺失为 0）。"""
+    if isinstance(value, int) and not isinstance(value, bool):
+        return int(value)
+    text = str(value or "").replace("-", "").replace("/", "")[:8]
+    return int(text) if text.isdigit() else 0
+
+
 def resolve_data_end(
     ledger: Mapping[str, object], *, mode: str, final: bool, frozen: str | None
 ) -> tuple[int, str]:
     """决定 `data_end`：研究用 `research_end`；留出集需 `--final` + 预登记 + `holdout.used`。"""
     data = ledger.get("data") or {}
     holdout = data.get("holdout") or {}  # type: ignore[union-attr]
-    research_end = int(data.get("research_end") or 0)  # type: ignore[union-attr]
-    holdout_end = int(holdout.get("end") or 0)  # type: ignore[union-attr]
+    research_end = _to_day(data.get("research_end"))  # type: ignore[union-attr]
+    holdout_end = _to_day(holdout.get("end"))  # type: ignore[union-attr]
     prereg = str(_round_entry(ledger, "R-H").get("prereg_commit") or "")
     if mode == "holdout":
         if not final:
@@ -287,6 +295,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     trials = resolve_trials(kind, args.scale)
     cost = CostModel(cfg.costs, args.cost)
     store = KlineStore(ROOT / "data")
+    products = sorted(
+        {product for strategy in build_strategies(cfg, names, "normal", args.strategy_module)
+         for product in getattr(strategy, "PRODUCTS", ())}
+    )
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     run_dir = ROOT / "runs" / str(args.round) / f"{args.scale}-{kind}-{stamp}"
     fixed_scales: dict[int, str] | None = None
@@ -296,8 +308,18 @@ def main(argv: Sequence[str] | None = None) -> int:
     fold_scales: dict[int, str] = {}
     if args.mode == "wf":
         from cta.clock import TradingCalendar
+        from cta.data.roll import RollMap
 
-        days = [day for day in TradingCalendar.load(store.calendar_path).days if day <= int(data_end)]
+        calendar_days = list(TradingCalendar.load(store.calendar_path).days)
+        roll_map = RollMap(store)
+        spans = []
+        for name in products:
+            main = store.load(roll_map.main_symbol(name), "1h", end=int(data_end))
+            if not main.empty:
+                spans.append((int(main["trading_day"].min()), int(main["trading_day"].max())))
+        start = max(span[0] for span in spans) if spans else 0
+        stop = min(span[1] for span in spans) if spans else int(data_end)
+        days = [day for day in calendar_days if start <= day <= min(stop, int(data_end))]
         folds = make_folds(days)
         if not folds:
             print("backtest.run: 数据不足，无法切分 Walk-Forward 折")
@@ -341,10 +363,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         else {"trades": len(r_values), "skipped": True}
     )
     metrics.setdefault("meta", {}).update({"kind": kind, "trials": int(trials)})
-    products = sorted(
-        {product for strategy in build_strategies(cfg, names, "normal", args.strategy_module)
-         for product in getattr(strategy, "PRODUCTS", ())}
-    )
     meta = {
         "git_commit": _git_commit(),
         "data_snapshot": (ledger.get("data") or {}).get("snapshot_dir", ""),

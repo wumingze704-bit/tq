@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from datetime import time
+from datetime import datetime, time, timedelta, timezone
 
 import numpy as np
 import pandas as pd
@@ -54,16 +54,30 @@ from cta.universe import (
 #: 时段首根（21:00、09:00、13:30）：开仓额外滑点（设计 §7.1）。
 SESSION_OPEN_TIMES: tuple[time, ...] = (time(21, 0), time(9, 0), time(13, 30))
 
+#: 北京时间时区（合约到期日等 epoch 字段的解释口径，规则页 K5）。
+BEIJING = timezone(timedelta(hours=8))
+
 #: 每月定投金额（规则页 C1：1,000 元按净值单位记账）。
 MONTHLY_DEPOSIT = 1000.0
 
 
 def _day_of(value: object) -> int | None:
-    """合约到期日等字段 → YYYYMMDD；缺失返回 None。"""
-    if value is None:
+    """合约到期日等字段 → YYYYMMDD；支持纳秒/毫秒/秒时间戳与日期字符串，缺失返回 None。"""
+    if value is None or isinstance(value, bool):
         return None
-    if isinstance(value, (int, np.integer)):
-        return int(value) if int(value) > 10000000 else None
+    if isinstance(value, (int, float, np.integer, np.floating)):
+        number = float(value)
+        if not math.isfinite(number):
+            return None
+        if number > 1e17:  # 纳秒（TqSdk 口径）
+            moment = from_ns(int(number))
+        elif number > 1e11:  # 毫秒
+            moment = datetime.fromtimestamp(number / 1000.0, tz=BEIJING)
+        elif number > 1e8:  # 秒
+            moment = datetime.fromtimestamp(number, tz=BEIJING)
+        else:
+            return int(number) if number > 10000000 else None
+        return moment.year * 10000 + moment.month * 100 + moment.day
     text = str(value).strip()
     if not text or text.lower() in {"nan", "none", "nat"}:
         return None
@@ -544,8 +558,11 @@ class BacktestEngine:
         return usable.iloc[-int(n) :]
 
     def position_of(self, strategy: str, product: str) -> PositionState | None:
+        """该策略在该品种上的在仓状态；已平仓（CLOSED）或不属于该策略时返回 None（设计 §5.1）。"""
         pos = self.stops.positions.get(product)
-        return None if pos is None or pos.strategy != strategy else pos
+        if pos is None or pos.strategy != strategy:
+            return None
+        return pos if pos.phase in OPEN_PHASES else None
 
     # -- 主循环 ---------------------------------------------------------------
     def run(self) -> BacktestResult:
@@ -1138,23 +1155,33 @@ class BacktestEngine:
         return float(usable["atr"].iloc[-1])
 
     def _compute_roll_block(self, product: str, day: int) -> bool:
-        """规则 13：新主力前一日 `close_oi` ≥ 0.8 × 旧主力时不在旧合约开仓（设计 §4.5）。"""
-        contract = self._main_at(product, int(day))
-        if not contract:
+        """规则 13：换月窗口内不在旧合约开仓（设计 §4.5 第 13 条）。
+
+        判定用换月表：当下一张换月记录在 5 个交易日内、且新主力前一交易日 `close_oi` ≥
+        `roll_block_oi_ratio`（0.8）× 旧主力时，不在当前（旧）合约开仓。
+        """
+        rolls = self.market.roll.rolls(product, self.data_end)
+        if rolls.empty:
+            return False
+        usable = rolls[rolls["trading_day"] <= int(day)]
+        upcoming = rolls[rolls["trading_day"] > int(day)]
+        if usable.empty or upcoming.empty:
+            return False
+        current = str(usable["contract"].iloc[-1])
+        next_contract = str(upcoming["contract"].iloc[0])
+        if next_contract == current:
+            return False
+        switch_day = int(upcoming["trading_day"].iloc[0])
+        if len(self.calendar.trading_days_between(int(day), switch_day)) > 5:
             return False
         try:
             previous = int(self.calendar.prev_trading_day(int(day)))
         except ValueError:
             return False
         ratio = float(self.cfg.settings.risk.roll_block_oi_ratio)
-        current = float(self.market.real_daily(contract).get(previous, {}).get("close_oi") or 0.0)
-        best_other = 0.0
-        for symbol in self._contracts_of(product):
-            if symbol == contract:
-                continue
-            value = float(self.market.real_daily(symbol).get(previous, {}).get("close_oi") or 0.0)
-            best_other = max(best_other, value)
-        return bool(current > 0.0 and best_other >= ratio * current)
+        oi_current = float(self.market.real_daily(current).get(previous, {}).get("close_oi") or 0.0)
+        oi_next = float(self.market.real_daily(next_contract).get(previous, {}).get("close_oi") or 0.0)
+        return bool(oi_current > 0.0 and oi_next >= ratio * oi_current)
 
     def _contracts_of(self, product: str) -> tuple[str, ...]:
         frame = self.market.daily(product)

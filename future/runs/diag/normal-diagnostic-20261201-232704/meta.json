@@ -1,0 +1,58 @@
+{
+  "git_commit": "9ca256bdb273438ea3378c2eb75a38beb84dc206",
+  "data_snapshot": "data/raw/20261201",
+  "data_end": 20260529,
+  "data_scope": "research",
+  "cost": "base",
+  "seed": 0,
+  "command": "C:\\Users\\32837\\Desktop\\tqsdk-python-master\\tqsdk-python-master\\future\\backtest\\run.py --round diag --strategies A --scale normal --mode single --cost base --strategy-module tests.fixtures.dummy_strategy --no-universe",
+  "fee_source": "config",
+  "margin_source": "config",
+  "kind": "diagnostic",
+  "trials": 0,
+  "mode": "single",
+  "scale": "normal",
+  "selected_scale": "normal",
+  "fold_scales": {},
+  "products": [
+    "c",
+    "m"
+  ],
+  "no_universe": true,
+  "holdout": false,
+  "monte_carlo": {
+    "independent": {
+      "mean": 0.1233891832992131,
+      "p95": 0.20833519061300845,
+      "max": 0.29474313175868194,
+      "prob_over": 0.007,
+      "draws": 1000
+    },
+    "stationary": {
+      "mean": 0.11108675494793235,
+      "p95": 0.1714555079163585,
+      "max": 0.22832175423612522,
+      "prob_over": 0.0,
+      "draws": 1000
+    },
+    "decision": {
+      "p95": 0.20833519061300845,
+      "prob_over": 0.007,
+      "threshold": 0.25,
+      "passed": true
+    },
+    "average_block": 10,
+    "seed": 0,
+    "last_block_lengths": [
+      6,
+      27,
+      7,
+      15,
+      3,
+      7,
+      8,
+      12
+    ],
+    "trades": 85
+  }
+}

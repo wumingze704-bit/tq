@@ -1,0 +1,1 @@
+{"index": 2, "is_start": 20150105, "is_end": 20161230, "oos_start": 20170103, "oos_end": 20170630, "is_calmar": {"normal": null}, "is_trades": 0, "selected_scale": "conservative", "equity_daily": [], "trades": [], "stats": {"entry_abandon": 0, "gap_over_1r": 0, "blocked_exits": 0, "margin_peak": 0.0, "margin_sum": 0.0, "margin_days": 0, "positions_sum": 0, "rejects": {}}}

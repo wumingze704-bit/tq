@@ -1,0 +1,21 @@
+{
+  "strategies": [
+    "B"
+  ],
+  "scale": "normal",
+  "start": 20220303,
+  "end": 20240229,
+  "months": 23.92,
+  "entry_signals": 43,
+  "signals_per_month": 1.8,
+  "per_product": {
+    "c": 15,
+    "m": 10,
+    "rb": 18
+  },
+  "products": [
+    "c",
+    "m",
+    "rb"
+  ]
+}

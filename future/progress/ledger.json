@@ -21,8 +21,8 @@
     "4": "done",
     "5": "done",
     "6": "done",
-    "7": "in_progress",
-    "8": "pending",
+    "7": "done",
+    "8": "done",
     "9": "done"
   },
   "probe": {
@@ -42,13 +42,13 @@
     }
   },
   "data": {
-    "snapshot_dir": "",
-    "snapshot_end": "",
-    "products": [],
-    "research_end": "",
+    "snapshot_dir": "data/raw/20261201",
+    "snapshot_end": "2026-12-01",
+    "products": ["c", "m", "RM", "MA", "TA", "v", "bu", "rb", "FG", "SA", "hc", "eg", "pp", "l", "fu", "SR", "cs"],
+    "research_end": "2026-05-29",
     "holdout": {
-      "start": "",
-      "end": "",
+      "start": "2026-06-01",
+      "end": "2026-12-01",
       "used": false
     }
   },
@@ -104,7 +104,7 @@
     "dd": null
   },
   "blockers": [
-    {"id": "B-SNAP", "text": "原始数据快照作业 snapshot 运行中（2026-12-01 启动，17 个品种，单品种子进程上限 900 秒）；任务1 c4–c6 依赖快照完成后执行", "status": "open", "owner": "ai"},
+    {"id": "B-SNAP", "text": "原始数据快照已完成并核对（data/raw/20261201：1041 个文件、0 失败、SHA256 全一致、17 个品种全部 ok）", "status": "closed", "owner": "ai"},
     {"id": "B-FEE", "text": "config/costs.toml 已用 2026-12-01 行情实测值占位（DC-07，手续费 1.0–3.2 元/手、保证金率 0.06–0.16）；期货公司实际费率需使用者开户后替换，R-P 冻结候选前必须完成", "status": "open", "owner": "user"}
   ]
 }

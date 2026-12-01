@@ -107,3 +107,16 @@
 - 复核：pytest 252 passed、check_rules 0/0、verify_progress V11 通过、FAILURES 0。
 - 快照作业 `snapshot` 仍在运行（清单 100+ 文件、0 失败），第 7 步保持 in_progress。
 
+
+## 2026-12-01 第 7 步快照完成 + 第 8 步留出集（0-总控会话续）
+
+- 作业 `snapshot` 于 20:23 启动、22:16 结束（exit 0）：17/17 品种 ok，清单 1041 个文件、0 失败、SHA256 全部一致，
+  `data/raw/20261201` 共 75 MB（1h 503、1d 520、rolls 17 + contracts.json + calendar.csv）。
+- 核对：每个品种的 `KQ.m` 1H/1D 与 `KQ.i` 1D 齐全；核心 10 品种换月表 21–44 个合约的 1H/1D 全部成功。
+- 复核中发现并修复两个缺陷：
+  - **D-06**：`cta/clock.py` 纳秒↔北京时间差 8 小时（`_EPOCH` 用 UTC 零点），影响 `resample_h4`/`assign_trading_day`/`stops.py`；
+    修复 + 新增固定实测值测试（`0010271`、`f0602f9`）。真实数据验证：夜盘 21:00/22:00 柱归属下一交易日，H4 每日 3 根。
+  - **D-07**：`.gitignore` 的 `data/` 规则误排除 `cta/data/`，数据层 6 个源码文件从未入库；改为 `/data/` 等根目录规则并补提交（`f0602f9`）。
+- 第 8 步：snapshot_end = **2026-12-01**；holdout = **2026-06-01 ~ 2026-12-01**（`used=false`）；research_end = **2026-05-29**，写入 ledger.data。
+- 复核：pytest 253 passed、check_rules 0/0、verify_progress V1–V18 全 PASS（FAILURES 0）。
+

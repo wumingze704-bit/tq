@@ -18,8 +18,8 @@ stage: build
 | 4 工程骨架与配置 | done |
 | 5 进度系统与自检脚本 | done |
 | 6 TqSdk 免费版实测 | done（P1–P10 全部 ok，见 `progress/probe/probe_20261201.json`） |
-| 7 原始数据快照 | in_progress（后台作业 `snapshot`，2026-12-01T20:23 启动） |
-| 8 划定留出集 | pending（等第 7 步完成） |
+| 7 原始数据快照 | done（`data/raw/20261201`：1041 个文件、0 失败、SHA256 全一致、17 个品种 ok） |
+| 8 划定留出集 | done（留出集 2026-06-01 ~ 2026-12-01，研究末端 2026-05-29，`holdout.used=false`） |
 | 9 收尾 | done（随每次任务复核更新 last_green_commit） |
 
 ## 第 6 步实测摘要（2026-12-01）
@@ -39,9 +39,10 @@ stage: build
 
 ## 数据快照与留出集
 
-- 目录：`data/raw/20261201/`（kline/1h、kline/1d、rolls、contracts.json、calendar.csv）
-- 清单：`progress/data_manifest/raw_20261201.json`（已完成 c：74 个文件、35 个合约、0 失败；其余 16 个品种作业运行中）
-- 留出集：未划定（等第 7 步完成后按 00 第 8 步写入 ledger）
+- 目录：`data/raw/20261201/`（kline/1h 503 个、kline/1d 520 个、rolls 17 个、contracts.json、calendar.csv，共 75 MB）
+- 清单：`progress/data_manifest/raw_20261201.json` — 1041 个文件、0 失败、SHA256 全部一致；核心 10 品种的换月表合约（21–44 个/品种）1H/1D 齐全
+- 快照末端：2026-12-01（10 个核心品种 1H 最后一根已结算柱为 14:00 日盘柱）
+- 留出集：**2026-06-01 ~ 2026-12-01**（6 个自然月，一次性，`used=false`）；研究末端 **2026-05-29**
 - `data/bars/` 下有旧工程遗留的 parquet（不在 git、未被本项目读取），保留未动用
 
 ## 任务状态
@@ -64,8 +65,8 @@ stage: build
 
 ## blockers
 
-- B-SNAP（owner=ai，open）：快照作业 `snapshot` 运行中，完成后任务 1 的 c4–c6 才可执行
-- B-FEE（owner=user，open）：`config/costs.toml` 的费率与保证金率为 nan，回测成本按缺失处理（R-P 冻结前必须完成）
+- B-SNAP（owner=ai，**closed**）：原始快照已完成并核对（1041 文件、0 失败、SHA256 一致）
+- B-FEE（owner=user，open）：`config/costs.toml` 现为行情实测占位值（DC-07），开户后必须替换
 
 ## 配置中的占位值（待替换）
 
@@ -76,8 +77,7 @@ stage: build
 
 ## 下一步
 
-- 下次会话先 `job.py status`；作业 done 后按 00 第 7 步核对清单并提交，再做第 8 步划定留出集。
-- 之后回到 build：任务 1 的 c4–c6 → 任务 3 回测引擎。
+- 回到 build：先做任务 1 的 c4–c6（用真实快照验收数据层；D-06/D-07 已修复），再做任务 3 回测引擎。
 
 ## 使用者本人要做的事
 

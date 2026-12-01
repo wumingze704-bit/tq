@@ -124,3 +124,23 @@ def test_fold_continuation_reuses_finished_folds(tmp_path, monkeypatch) -> None:
     assert calls == []  # 续跑未重新运行引擎
     assert second["folds"][0]["selected_scale"] == recorded["selected_scale"]
     assert first["folds"][0]["selected_scale"] == recorded["selected_scale"]
+
+
+def test_trials_counted_once_per_run(tmp_path, monkeypatch) -> None:
+    """一次 WF 运行比较三档尺度计 3 次试验，与折数无关（设计 §7.4 第 2 条、任务 4 二.3）。"""
+
+    def fake_run(cfg, store, strategies, *, cost, data_end, data_start=None, no_universe=False, **kwargs):
+        del cfg, store, strategies, cost, data_start, no_universe, kwargs
+        return BacktestResult(
+            trades=[], equity_daily=[{"trading_day": int(data_end), "nav": 1.0, "equity": 30000.0}], stats={}
+        )
+
+    monkeypatch.setattr("backtest.engine.run_backtest", fake_run)
+    folds = [
+        Fold(0, 20220103, 20231229, 20240102, 20240628),
+        Fold(1, 20220701, 20240628, 20240701, 20241231),
+        Fold(2, 20230102, 20241231, 20250102, 20250630),
+    ]
+    outcome = execute_walkforward(None, None, lambda scale: [], cost=None, folds=folds, out_dir=tmp_path)
+    assert outcome["trials"] == 3
+    assert SCALES == ("conservative", "normal", "aggressive")

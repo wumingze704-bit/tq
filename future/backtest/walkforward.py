@@ -187,7 +187,6 @@ def execute_walkforward(
     if fold_dir is not None:
         fold_dir.mkdir(parents=True, exist_ok=True)
     results: list[dict] = []
-    trials = 0
     for fold in folds:
         cache = None if fold_dir is None else fold_dir / f"fold_{fold.index}.json"
         if cache is not None and resume and cache.is_file():
@@ -209,7 +208,6 @@ def execute_walkforward(
             summary = metrics["summary"]
             is_calmar[scale] = float(summary["calmar"]) if summary["calmar"] is not None else math.nan
             is_trades = max(is_trades, int(summary["trades"] or 0))
-        trials += len(scales)
         fixed = None if fixed_scales is None else fixed_scales.get(fold.index)
         chosen = fixed or pick_scale(is_calmar, trades=is_trades, sensitivity_value=0.0)
         oos = run_backtest(
@@ -249,7 +247,7 @@ def execute_walkforward(
         "equity_daily": equity,
         "trades": trades,
         "stats": stats,
-        "trials": trials,
+        "trials": len(scales),
         "selected_scale": results[-1]["selected_scale"] if results else "",
         "metrics": build_metrics(trades, equity, cfg=cfg, stats=stats),
     }

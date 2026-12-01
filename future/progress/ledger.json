@@ -63,7 +63,7 @@
     "trials_used": 0,
     "rounds": [
       {"id": "R-A", "strategy": "A", "batch": 1, "status": "in_progress", "trials": 0, "prereg_commit": "4406218", "selected_scale": "", "runs": []},
-      {"id": "R-B", "strategy": "B", "batch": 1, "status": "pending", "trials": 0, "prereg_commit": "", "selected_scale": "", "runs": []},
+      {"id": "R-B", "strategy": "B", "batch": 1, "status": "pending", "trials": 0, "prereg_commit": "e6f94b1", "selected_scale": "", "runs": []},
       {"id": "R-C", "strategy": "C", "batch": 2, "status": "pending", "trials": 0, "prereg_commit": "", "selected_scale": "", "runs": []},
       {"id": "R-D", "strategy": "D", "batch": 3, "status": "pending", "trials": 0, "prereg_commit": "", "selected_scale": "", "runs": []},
       {"id": "R-P", "strategy": "portfolio", "batch": 4, "status": "pending", "trials": 0, "prereg_commit": "", "selected_scale": "", "runs": []},

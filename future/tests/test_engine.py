@@ -1,0 +1,357 @@
+"""回测引擎：时序、成交与账务手算、风控拒绝、定投净值、换月、缺口与确定性（设计 §7.1）。"""
+
+from __future__ import annotations
+
+import math
+from datetime import date, timedelta
+from pathlib import Path
+
+import pandas as pd
+import pytest
+
+from backtest.costs import CostModel
+from backtest.engine import BacktestEngine, run_backtest
+from backtest.metrics import build_metrics
+from cta.clock import from_ns
+from cta.config import load_research
+from cta.data.store import KlineStore
+from cta.models import Bar, Signal
+from cta.strategies.base import Strategy, StrategyContext, entry_signal, exit_signal
+from tests.fixtures.synth import ns
+
+ROOT = Path(__file__).resolve().parents[1]
+CFG = load_research(ROOT / "config")
+PRODUCT = "c"
+OLD = "DCE.c2701"
+NEW = "DCE.c2705"
+SLOTS = ("09:00", "10:00", "11:00", "13:30", "14:00")
+
+
+def day_int(value: date) -> int:
+    return value.year * 10000 + value.month * 100 + value.day
+
+
+def trading_days(start: str = "2026-01-05", count: int = 8) -> list[date]:
+    out: list[date] = []
+    current = date.fromisoformat(start)
+    while len(out) < count:
+        if current.weekday() < 5:
+            out.append(current)
+        current += timedelta(days=1)
+    return out
+
+
+def calendar_frame() -> pd.DataFrame:
+    """覆盖一整年的工作日日历（带前后余量，便于取前一交易日）。"""
+    rows = []
+    current = date(2025, 12, 25)
+    while current <= date(2026, 12, 31):
+        rows.append({"date": current.isoformat(), "trading": current.weekday() < 5})
+        current += timedelta(days=1)
+    return pd.DataFrame(rows)
+
+
+def bars_frame(
+    days: list[date],
+    contract: str,
+    *,
+    start_price: float = 3000.0,
+    step: float = 6.0,
+    volume: int = 25000,
+    close_oi: int = 200000,
+    skip: set[tuple[int, str]] | None = None,
+) -> pd.DataFrame:
+    """连续上涨的合成 1H（open/close 连续，high +8、low −4），槽位固定 5 根/日。"""
+    skip = skip or set()
+    rows = []
+    price = float(start_price)
+    for day in days:
+        day_key = day_int(day)
+        for clock in SLOTS:
+            if (day_key, clock) in skip:
+                continue
+            open_, close = price, price + step
+            rows.append(
+                {
+                    "datetime": ns(f"{day.isoformat()} {clock}"),
+                    "trading_day": day_key,
+                    "open": open_,
+                    "high": price + 8.0,
+                    "low": price - 4.0,
+                    "close": close,
+                    "volume": int(volume),
+                    "open_oi": int(close_oi),
+                    "close_oi": int(close_oi),
+                }
+            )
+            price = close
+    return pd.DataFrame(rows)
+
+
+def contracts_meta() -> dict:
+    common = {"price_tick": 1.0, "volume_multiple": 10.0, "commission": 1.5, "margin": 3000.0,
+              "pre_settlement": 3000.0, "expire_datetime": "2027-01-15"}
+    return {OLD: dict(common), NEW: dict(common, expire_datetime="2027-05-15")}
+
+
+def rolls_frame(days: list[date], switch_index: int | None = None) -> pd.DataFrame:
+    rows = []
+    for index, day in enumerate(days):
+        contract = OLD if switch_index is None or index < switch_index else NEW
+        rows.append({"trading_day": day_int(day), "contract": contract})
+    return pd.DataFrame(rows)
+
+
+def make_store(
+    tmp_path: Path,
+    frames: dict[str, pd.DataFrame],
+    rolls: pd.DataFrame,
+    contracts: dict | None = None,
+) -> KlineStore:
+    store = KlineStore(tmp_path)
+    store.save_calendar(calendar_frame())
+    store.save_contracts(contracts or contracts_meta())
+    for symbol, frame in frames.items():
+        store.save_atomic(symbol, "1h", frame)
+    store.save_rolls(PRODUCT, rolls)
+    return store
+
+
+class ScriptedStrategy(Strategy):
+    """按 (交易日, 槽位) 脚本发出 ENTRY / EXIT 的测试策略，只用于验证引擎时序与账务。"""
+
+    name = "SC"
+    PRODUCTS = (PRODUCT,)
+
+    def __init__(self, cfg, scale="normal", script=None, stop_distance=20.0):
+        super().__init__(cfg, scale)
+        self.script = dict(script or {})
+        self.stop_distance = float(stop_distance)
+        self.seen: list[int] = []
+
+    def warmup_bars(self) -> dict[str, int]:
+        return {"1h": 5, "1d": 5}
+
+    def on_bar(self, ctx: StrategyContext, bar: Bar) -> list[Signal]:
+        self.seen.append(int(bar.trading_day))
+        key = (int(bar.trading_day), from_ns(int(bar.datetime)).strftime("%H:%M"))
+        action = self.script.get(key)
+        if action is None:
+            return []
+        atr = ctx.atr(bar.product, "1h")
+        if not math.isfinite(atr) or atr <= 0:
+            return []
+        position = ctx.position(self.name, bar.product)
+        if action == "ENTRY":
+            if position is not None:
+                return []
+            return [
+                entry_signal(
+                    strategy=self.name,
+                    scale=self.scale,
+                    product=bar.product,
+                    period="1h",
+                    direction=1,
+                    bar_datetime=bar.datetime,
+                    ref_price=float(bar.close),
+                    atr=atr,
+                    stop_price=float(bar.close) - self.stop_distance,
+                    score=1.0,
+                    reason="SC_ENTRY",
+                )
+            ]
+        if action == "EXIT" and position is not None:
+            return [
+                exit_signal(
+                    strategy=self.name,
+                    scale=self.scale,
+                    product=bar.product,
+                    period="1h",
+                    direction=int(position.direction),
+                    bar_datetime=bar.datetime,
+                    ref_price=float(bar.close),
+                    atr=atr,
+                    reason="SC_EXIT",
+                )
+            ]
+        return []
+
+
+def test_single_uptrend_hand_calc(tmp_path: Path) -> None:
+    """合成单边上涨序列上，成交时点与盈亏与手算一致（设计 §7.1「时序」「成交」）。"""
+    days = trading_days(count=12)
+    days_int = [day_int(day) for day in days]
+    frame = bars_frame(days, OLD)
+    store = make_store(tmp_path, {OLD: frame}, rolls_frame(days))
+    # 第 6 个交易日（索引 5）已有 25 根以上的 1H，ATR(20) 可用
+    script = {(days_int[5], "09:00"): "ENTRY", (days_int[5], "13:30"): "EXIT"}
+    strategy = ScriptedStrategy(CFG, script=script)
+    result = run_backtest(
+        CFG,
+        store,
+        [strategy],
+        cost=CostModel(CFG.costs, "base"),
+        data_end=days_int[-1],
+        no_universe=True,
+    )
+    assert len(result.trades) == 1
+    trade = result.trades[0]
+    # 09:00 收盘 = 3000 + 6×26 = 3156；10:00 开盘同价 3156，开仓滑点 1 跳 → 3157
+    assert trade["entry_price"] == pytest.approx(3157.0)
+    # 13:30 收盘 = 3000 + 6×29 = 3174；14:00 开盘同价，平仓滑点 1 跳 → 3173
+    assert trade["exit_price"] == pytest.approx(3173.0)
+    assert trade["entry_trading_day"] == days_int[5]
+    assert trade["exit_reason"] == "STRATEGY"
+    model = CostModel(CFG.costs, "base")
+    fees = (
+        model.commission(PRODUCT, 3157.0, 10.0, "OPEN", symbol=OLD).commission
+        # 同日平仓按平今费率（设计 §7.2 平今判定）
+        + model.commission(PRODUCT, 3173.0, 10.0, "CLOSE", symbol=OLD, is_close_today=True).commission
+    )
+    assert trade["pnl"] == pytest.approx((3173.0 - 3157.0) * 10.0 - fees)
+    assert trade["r_multiple"] == pytest.approx(trade["pnl"] / trade["r_money"])
+
+
+
+
+def test_entry_bar_stop_checked_in_engine(tmp_path: Path) -> None:
+    """设计 §7.1：入场根即检查止损，开盘后跌破止损按止损价成交（跳空时按开盘价）。"""
+    days = trading_days(count=12)
+    days_int = [day_int(day) for day in days]
+    frame = bars_frame(days, OLD)
+    entry_day = days_int[5]
+    mask = (frame["trading_day"] == entry_day) & (
+        frame["datetime"] == ns(f"{days[5].isoformat()} 10:00")
+    )
+    frame.loc[mask, "low"] = frame.loc[mask, "open"] - 60.0
+    store = make_store(tmp_path, {OLD: frame}, rolls_frame(days))
+    strategy = ScriptedStrategy(CFG, script={(days_int[5], "09:00"): "ENTRY"})
+    result = run_backtest(
+        CFG, store, [strategy], cost=CostModel(CFG.costs, "base"),
+        data_end=days_int[-1], no_universe=True,
+    )
+    assert len(result.trades) == 1
+    trade = result.trades[0]
+    assert trade["exit_reason"] == "STOP"
+    stop = trade["entry_price"] - 20.0
+    slip = CFG.costs.default.slip_stop_ticks * 1.0
+    assert trade["exit_price"] == pytest.approx(min(stop, trade["entry_price"]) - slip)
+
+
+def test_risk_reject_matches_live_rules(tmp_path: Path) -> None:
+    """资金不足时风控拒绝与实盘一致：不产生成交，信号写入影子账本（设计 §4.5）。"""
+    days = trading_days(count=12)
+    days_int = [day_int(day) for day in days]
+    frame = bars_frame(days, OLD)
+    store = make_store(tmp_path, {OLD: frame}, rolls_frame(days))
+    strategy = ScriptedStrategy(CFG, script={(days_int[5], "09:00"): "ENTRY"})
+    engine = BacktestEngine(
+        CFG, store, [strategy], cost=CostModel(CFG.costs, "base"),
+        data_end=days_int[-1], no_universe=True, capital=3000.0,
+    )
+    result = engine.run()
+    assert result.trades == []
+    reasons = [record.reason for record in engine.portfolio.shadow]
+    assert any(reason.startswith("REJECT_RISK") for reason in reasons)
+
+
+def test_deposit_keeps_nav_continuous(tmp_path: Path) -> None:
+    """每月第一个交易日开盘前入金 1,000 元，按净值单位记账，净值不跳变（设计 §4.4、§7.1）。"""
+    days = trading_days(start="2026-01-26", count=12)  # 跨 1 月 → 2 月
+    days_int = [day_int(day) for day in days]
+    frame = bars_frame(days, OLD)
+    store = make_store(tmp_path, {OLD: frame}, rolls_frame(days))
+    result = run_backtest(
+        CFG, store, [], cost=CostModel(CFG.costs, "base"),
+        data_end=days_int[-1], no_universe=True, products=[PRODUCT],
+    )
+    units = [row["units"] for row in result.equity_daily]
+    equities = [row["equity"] for row in result.equity_daily]
+    navs = [row["nav"] for row in result.equity_daily]
+    assert max(units) == pytest.approx(31000.0)
+    jumps = [equities[i] - equities[i - 1] for i in range(1, len(equities))]
+    assert any(jump == pytest.approx(1000.0) for jump in jumps)
+    assert all(nav == pytest.approx(1.0) for nav in navs)
+
+
+
+def test_roll_isomorphic_with_roll_plan(tmp_path: Path) -> None:
+    """换月两腿：日盘第二根开盘换月、两腿各计手续费、新腿成交后价格平移（设计 §6.2、§7.1）。"""
+    days = trading_days(count=12)
+    days_int = [day_int(day) for day in days]
+    old_frame = bars_frame(days, OLD)
+    new_frame = bars_frame(days, NEW, start_price=3030.0)  # 两合约长期并存，新合约整体高 30 点
+    old_frame["close_oi"] = 100000
+    new_frame["close_oi"] = 300000
+    store = make_store(
+        tmp_path, {OLD: old_frame, NEW: new_frame}, rolls_frame(days, switch_index=8)
+    )
+    script = {(days_int[5], "09:00"): "ENTRY", (days_int[11], "13:30"): "EXIT"}
+    strategy = ScriptedStrategy(CFG, script=script)
+    result = run_backtest(
+        CFG, store, [strategy], cost=CostModel(CFG.costs, "base"),
+        data_end=days_int[-1], no_universe=True,
+    )
+    assert len(result.trades) == 1
+    trade = result.trades[0]
+    assert trade["symbol"] == NEW  # 换月后持仓合约已切换
+    old_leg = float(old_frame[old_frame["trading_day"] == days_int[9]]["open"].iloc[1]) - 1.0
+    new_leg = float(new_frame[new_frame["trading_day"] == days_int[9]]["open"].iloc[1]) + 1.0
+    assert trade["entry_price"] == pytest.approx(3157.0 + (new_leg - old_leg))  # 价格按两腿成交价平移
+    assert trade["commission"] == pytest.approx(4 * 1.2)  # 开旧、平旧、开新、平新
+
+
+def test_pool_point_in_time(tmp_path: Path) -> None:
+    """交易池只用当时可得数据重算，未来数据不改变历史判定（设计 §4.2、§7.1）。"""
+    days = trading_days(count=20)
+    days_int = [day_int(day) for day in days]
+    frame = bars_frame(days, OLD)
+    store = make_store(tmp_path, {OLD: frame}, rolls_frame(days))
+    full = BacktestEngine(
+        CFG, store, [], cost=CostModel(CFG.costs, "base"), data_end=days_int[-1], products=[PRODUCT]
+    )
+    full.run()
+    cut = BacktestEngine(
+        CFG, store, [], cost=CostModel(CFG.costs, "base"), data_end=days_int[11], products=[PRODUCT]
+    )
+    cut.run()
+    assert cut.universe_history
+    for day, status in cut.universe_history.items():
+        assert full.universe_history[day] == status
+
+
+def test_gap_day_has_no_signals(tmp_path: Path) -> None:
+    """缺口所在交易日不产生信号（设计 §7.1「数据」）。"""
+    days = trading_days(count=12)
+    days_int = [day_int(day) for day in days]
+    gap_day = days_int[6]
+    skip = {(gap_day, clock) for clock in SLOTS[1:]}
+    frame = bars_frame(days, OLD, skip=skip)
+    store = make_store(tmp_path, {OLD: frame}, rolls_frame(days))
+    script = {(gap_day, "09:00"): "ENTRY", (days_int[7], "09:00"): "ENTRY"}
+    strategy = ScriptedStrategy(CFG, script=script)
+    run_backtest(
+        CFG, store, [strategy], cost=CostModel(CFG.costs, "base"),
+        data_end=days_int[-1], no_universe=True,
+    )
+    assert gap_day not in strategy.seen
+    assert days_int[7] in strategy.seen
+
+
+def test_determinism_two_runs_identical(tmp_path: Path) -> None:
+    """同一配置连续运行两次，metrics.json 完全一致（设计 §7.4 第 8 条）。"""
+    days = trading_days(count=12)
+    days_int = [day_int(day) for day in days]
+    frame = bars_frame(days, OLD)
+    store = make_store(tmp_path, {OLD: frame}, rolls_frame(days))
+    script = {(days_int[5], "09:00"): "ENTRY", (days_int[7], "13:30"): "EXIT"}
+    outputs = []
+    for _ in range(2):
+        strategy = ScriptedStrategy(CFG, script=script)
+        result = run_backtest(
+            CFG, store, [strategy], cost=CostModel(CFG.costs, "base"),
+            data_end=days_int[-1], no_universe=True,
+        )
+        outputs.append(build_metrics(result.trades, result.equity_daily, cfg=CFG, stats=result.stats))
+    assert outputs[0] == outputs[1]
+

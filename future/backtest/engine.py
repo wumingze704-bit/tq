@@ -1,4 +1,1344 @@
 """事件驱动 1H 回测引擎：与实盘共用策略、组合、风控、止损与换月判定代码。
 
-设计 §7.1 回测引擎撮合规则。
+设计 §7.1 回测引擎撮合规则：信号序列取 `RollMap.adjusted`（recompute，`end=E`），金额序列取所交易
+具体合约的真实 1H；每根 1H 结算的时序与实盘主循环（设计 §2.3）同序；日终执行净值、Regime、`roll_plan`、
+交易池重算与每月定投。本模块不导入 tqsdk。
 """
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+from datetime import time
+
+import numpy as np
+import pandas as pd
+
+from backtest.costs import CostModel
+from cta import indicators
+from cta.broker.base import ContractSpec
+from cta.broker.sim import SimBroker, limit_prices
+from cta.clock import TradingCalendar, from_ns
+from cta.config import Config
+from cta.data.roll import RollConfig, RollMap, roll_plan
+from cta.data.store import KlineStore
+from cta.guard import FLATTEN, AccountGuard
+from cta.models import Bar, Fill, OrderIntent, PositionState, RollPlan
+from cta.portfolio import ArbitrationContext, Portfolio
+from cta.regime import align_to_next_trading_day, regime_frame
+from cta.risk import OrderFacts, RiskContext, RiskEngine, RiskState
+from cta.stops import (
+    BREAKEVEN,
+    EXIT_GUARD,
+    EXIT_HOLIDAY,
+    EXIT_ROLL_ABORT,
+    EXIT_STOP,
+    EXIT_STRATEGY,
+    EXIT_TIME,
+    INITIAL,
+    OPEN_PHASES,
+    TRAILING,
+    ContractMeta,
+    StopManager,
+    natural_day_gap,
+)
+from cta.strategies.base import Strategy, StrategyContext
+from cta.universe import (
+    ACTIVE,
+    BacktestMarginSource,
+    DailySnapshot,
+    evaluate_snapshot,
+    next_lock_exclude_days,
+)
+
+#: 时段首根（21:00、09:00、13:30）：开仓额外滑点（设计 §7.1）。
+SESSION_OPEN_TIMES: tuple[time, ...] = (time(21, 0), time(9, 0), time(13, 30))
+
+#: 每月定投金额（规则页 C1：1,000 元按净值单位记账）。
+MONTHLY_DEPOSIT = 1000.0
+
+
+def _day_of(value: object) -> int | None:
+    """合约到期日等字段 → YYYYMMDD；缺失返回 None。"""
+    if value is None:
+        return None
+    if isinstance(value, (int, np.integer)):
+        return int(value) if int(value) > 10000000 else None
+    text = str(value).strip()
+    if not text or text.lower() in {"nan", "none", "nat"}:
+        return None
+    digits = text.replace("-", "").replace("/", "").replace(":", "").replace(" ", "")[:8]
+    return int(digits) if digits.isdigit() else None
+
+
+@dataclass(frozen=True)
+class BacktestResult:
+    """一次回测的原始输出（metrics.py 的输入）。"""
+
+    trades: list[dict]
+    equity_daily: list[dict]
+    stats: dict = field(default_factory=dict)
+
+
+class Market:
+    """本地数据视图（设计 §7.1「数据」）：复权信号序列、具体合约真实价、日线聚合与合约元数据。"""
+
+    def __init__(self, store: KlineStore, cfg: Config, end: int) -> None:
+        self.store = store
+        self.cfg = cfg
+        self.end = int(end)
+        self.contracts: dict = dict(store.load_contracts())
+        self.roll = RollMap(store)
+        self._signal: dict[str, pd.DataFrame] = {}
+        self._splice: dict[str, pd.DataFrame] = {}
+        self._daily: dict[str, pd.DataFrame] = {}
+        self._real: dict[str, dict] = {}
+        self._real_daily: dict[str, dict] = {}
+        self._specs: dict[str, ContractSpec] = {}
+
+    # -- 合约口径 -------------------------------------------------------------
+    def spec(self, symbol: str) -> ContractSpec:
+        symbol = str(symbol)
+        if symbol not in self._specs:
+            meta = self.contracts.get(symbol) or {}
+            tick = float(meta.get("price_tick", math.nan))
+            mult = float(meta.get("volume_multiple", math.nan))
+            self._specs[symbol] = ContractSpec(symbol, tick, mult)
+        return self._specs[symbol]
+
+    def expire_day(self, symbol: str) -> int | None:
+        return _day_of((self.contracts.get(str(symbol)) or {}).get("expire_datetime"))
+
+    def limit_pct(self, product: str) -> float | None:
+        item = self.cfg.universe.products.get(product)
+        return None if item is None else float(item.limit_pct)
+
+    # -- 序列 -----------------------------------------------------------------
+    def splice(self, product: str) -> pd.DataFrame:
+        if product not in self._splice:
+            self._splice[product] = self.roll.spliced(product, "1h", self.end)
+        return self._splice[product]
+
+    def signal_frame(self, product: str) -> pd.DataFrame:
+        """复权 1H + ATR(1H,20) + 槽位归一量能（设计 §3.6、§4.6）。"""
+        if product in self._signal:
+            return self._signal[product]
+        frame = self.roll.adjusted(product, "1h", self.end)
+        if frame.empty:
+            self._signal[product] = frame
+            return frame
+        out = frame.reset_index(drop=True).copy()
+        period = int(self.cfg.settings.stops.atr_period)
+        out["atr"] = indicators.atr_wilder(out["high"], out["low"], out["close"], period)
+        out["vol_ratio"] = indicators.vol_ratio(
+            out["volume"], indicators.slot_key(out["datetime"]), out["trading_day"]
+        )
+        self._signal[product] = out
+        return out
+
+    def real(self, symbol: str) -> dict:
+        """具体合约真实 1H（设计 §3.5 第 7 条）：按 `datetime` 二分查找。"""
+        symbol = str(symbol)
+        if symbol not in self._real:
+            frame = self.store.load(symbol, "1h", end=self.end)
+            if frame.empty:
+                self._real[symbol] = {"dt": np.zeros(0, dtype="int64")}
+            else:
+                frame = frame[frame["volume"] > 0]
+                self._real[symbol] = {
+                    "dt": frame["datetime"].astype("int64").to_numpy(),
+                    "open": frame["open"].astype(float).to_numpy(),
+                    "high": frame["high"].astype(float).to_numpy(),
+                    "low": frame["low"].astype(float).to_numpy(),
+                    "close": frame["close"].astype(float).to_numpy(),
+                    "volume": frame["volume"].astype("int64").to_numpy(),
+                    "open_oi": frame["open_oi"].astype("int64").to_numpy(),
+                    "close_oi": frame["close_oi"].astype("int64").to_numpy(),
+                    "day": frame["trading_day"].astype("int64").to_numpy(),
+                }
+        return self._real[symbol]
+
+    def bar_at(self, symbol: str, dt: int) -> Bar | None:
+        """具体合约在 `dt` 的已结算 1H（真实价格）；无成交返回 None。"""
+        data = self.real(symbol)
+        if data["dt"].size == 0:
+            return None
+        index = int(np.searchsorted(data["dt"], int(dt)))
+        if index >= data["dt"].size or int(data["dt"][index]) != int(dt):
+            return None
+        return Bar(
+            product="",
+            period="1h",
+            datetime=int(data["dt"][index]),
+            trading_day=int(data["day"][index]),
+            open=float(data["open"][index]),
+            high=float(data["high"][index]),
+            low=float(data["low"][index]),
+            close=float(data["close"][index]),
+            volume=int(data["volume"][index]),
+            open_oi=int(data["open_oi"][index]),
+            close_oi=int(data["close_oi"][index]),
+            contract=str(symbol),
+        )
+
+    def real_daily(self, symbol: str) -> dict[int, dict]:
+        """具体合约日线聚合（真实价）：`trading_day → {close, close_oi, volume, high, low}`。"""
+        symbol = str(symbol)
+        if symbol in self._real_daily:
+            return self._real_daily[symbol]
+        data = self.real(symbol)
+        out: dict[int, dict] = {}
+        if data["dt"].size == 0:
+            return out
+        for day in np.unique(data["day"]):
+            mask = data["day"] == int(day)
+            out[int(day)] = {
+                "close": float(data["close"][mask][-1]),
+                "close_oi": float(data["close_oi"][mask][-1]),
+                "volume": float(data["volume"][mask].sum()),
+                "high": float(data["high"][mask].max()),
+                "low": float(data["low"][mask].min()),
+            }
+        self._real_daily[symbol] = out
+        return out
+
+    def daily(self, product: str) -> pd.DataFrame:
+        """主连日线（由复权 1H 按交易日合成，设计 §3.6）：含封板标记与所属合约。"""
+        if product in self._daily:
+            return self._daily[product]
+        frame = self.splice(product)
+        if frame.empty:
+            self._daily[product] = pd.DataFrame()
+            return self._daily[product]
+        body = frame.assign(lock=(frame["high"] == frame["low"]))
+        grouped = body.groupby("trading_day", sort=True)
+        out = pd.DataFrame(
+            {
+                "datetime": grouped["datetime"].last(),
+                "open": grouped["open"].first(),
+                "high": grouped["high"].max(),
+                "low": grouped["low"].min(),
+                "close": grouped["close"].last(),
+                "volume": grouped["volume"].sum(),
+                "close_oi": grouped["close_oi"].last(),
+                "contract": grouped["contract"].last(),
+                "lock": grouped["lock"].any(),
+            }
+        ).reset_index()
+        self._daily[product] = out
+        return out
+
+    def gap_days(self, product: str) -> set[int]:
+        """缺口交易日（设计 §7.1：缺口所在交易日不产生信号）。
+
+        以每个交易日的有成交槽位数为准：少于众数且前后交易日完整的日子记为缺口。
+        """
+        frame = self.splice(product)
+        if frame.empty:
+            return set()
+        counts = frame.groupby("trading_day")["datetime"].count()
+        expected = int(counts.mode().iloc[0])
+        days = [int(day) for day in counts.index]
+        values = [int(value) for value in counts]
+        gaps: set[int] = set()
+        for index, count in enumerate(values):
+            if count >= expected:
+                continue
+            neighbours = []
+            if index > 0:
+                neighbours.append(values[index - 1])
+            if index + 1 < len(values):
+                neighbours.append(values[index + 1])
+            if neighbours and max(neighbours) >= expected:
+                gaps.add(days[index])
+        return gaps
+
+
+def _resample(frame: pd.DataFrame, period: str) -> pd.DataFrame:
+    """复权 1H → H4 时段线 / 1D（设计 §3.6）：`available_from` 为该组最后一根 1H 的 datetime。"""
+    if frame.empty:
+        return frame
+    if period == "1h":
+        return frame
+    body = frame.copy()
+    if period == "h4":
+        body["group"] = [
+            _h4_group_of(int(dt)) for dt in body["datetime"].astype("int64").to_numpy()
+        ]
+        body = body[body["group"] >= 0]
+        keys = ["trading_day", "group"]
+    elif period == "1d":
+        keys = ["trading_day"]
+    else:  # pragma: no cover - 调用方只传合法周期
+        raise ValueError(f"不支持的周期 {period!r}")
+    grouped = body.groupby(keys, sort=True)
+    out = pd.DataFrame(
+        {
+            "datetime": grouped["datetime"].first(),
+            "available_from": grouped["datetime"].last(),
+            "trading_day": grouped["trading_day"].first(),
+            "open": grouped["open"].first(),
+            "high": grouped["high"].max(),
+            "low": grouped["low"].min(),
+            "close": grouped["close"].last(),
+            "volume": grouped["volume"].sum(),
+            "open_oi": grouped["open_oi"].first(),
+            "close_oi": grouped["close_oi"].last(),
+            "contract": grouped["contract"].last(),
+        }
+    ).reset_index(drop=True)
+    return out.sort_values("available_from").reset_index(drop=True)
+
+
+def _h4_group_of(dt: int) -> int:
+    """K 线起点 → H4 分组（0 夜盘 / 1 上午 / 2 下午，数据驱动，设计 §3.6）；不在时间窗返回 -1。"""
+    from cta.clock import h4_group as _group
+
+    value = _group(from_ns(int(dt)))
+    return -1 if value is None else int(value)
+
+
+class StrategyContextView(StrategyContext):
+    """只读上下文（设计 §2.6）：由引擎在每个结算时刻驱动，禁止写入。"""
+
+    def __init__(self, engine: "BacktestEngine") -> None:
+        self._engine = engine
+
+    @property
+    def trading_day(self) -> int:
+        return int(self._engine.current_day)
+
+    def bars(self, product: str, period: str, n: int) -> pd.DataFrame:
+        return self._engine.bars_view(product, period, n)
+
+    def atr(self, product: str, period: str, n: int = 20) -> float:
+        return self._engine.atr_value(product, period)
+
+    def regime(self, product: str, theta: float) -> str:
+        return self._engine.regime_value(product, float(theta))
+
+    def adx_d(self, product: str) -> float:
+        return self._engine.adx_value(product)
+
+    def vol_ratio(self, product: str) -> float:
+        return self._engine.vol_ratio_value(product)
+
+    def contract_series(self, contract: str, period: str, n: int) -> pd.DataFrame:
+        return self._engine.contract_series(contract, period, n)
+
+    def position(self, strategy: str, product: str):
+        return self._engine.position_of(strategy, product)
+
+    def term(self, product: str) -> float | None:
+        del product
+        return None
+
+
+class BacktestEngine:
+    """事件驱动 1H 回测（设计 §7.1）：时序、成交、换月、资金与交易池均与实盘同构。"""
+
+    def __init__(
+        self,
+        cfg: Config,
+        store: KlineStore,
+        strategies: Sequence[Strategy],
+        *,
+        cost: CostModel,
+        data_end: int,
+        data_start: int | None = None,
+        no_universe: bool = False,
+        capital: float = 30000.0,
+        calendar: TradingCalendar | None = None,
+        products: Sequence[str] | None = None,
+    ) -> None:
+        self.cfg = cfg
+        self.store = store
+        self.cost = cost
+        self.data_end = int(data_end)
+        self.data_start = int(data_start or 0)
+        self.no_universe = bool(no_universe)
+        self.market = Market(store, cfg, self.data_end)
+        self.calendar = calendar or TradingCalendar.load(store.calendar_path)
+        self.strategies = {strategy.name: strategy for strategy in strategies}
+        names = set(products or ())
+        for strategy in strategies:
+            names.update(self._products_of(strategy))
+        self.products = sorted(names)
+        self.ctx = StrategyContextView(self)
+        self.stops = StopManager(cfg)
+        self.risk = RiskEngine(cfg)
+        self.portfolio = Portfolio(cfg, self.risk)
+        self.guard = AccountGuard(cfg, capital=capital)
+        self.state = RiskState(equity=float(capital))
+        self.broker = SimBroker(cfg, cost)
+        self.cash = float(capital)
+        self.equity = float(capital)
+        self.prev_equity = float(capital)
+        self.current_day = 0
+        self.current_dt = 0
+        self.trades: list[dict] = []
+        self.equity_daily: list[dict] = []
+        self.pending_rolls: dict[str, RollPlan] = {}
+        self.roll_legs: dict[str, Fill] = {}
+        self.universe_status: dict[str, str] = {}
+        self.universe_history: dict[int, dict[str, str]] = {}
+        self.universe_decision: dict[str, object] = {}
+        self.stats: dict = {
+            "entry_abandon": 0,
+            "gap_over_1r": 0,
+            "blocked_exits": 0,
+            "margin_peak": 0.0,
+            "margin_sum": 0.0,
+            "margin_days": 0,
+            "positions_sum": 0,
+            "rejects": {},
+        }
+        self._frames: dict[str, pd.DataFrame] = {}
+        self._period_frames: dict[tuple[str, str], pd.DataFrame] = {}
+        self._index_of: dict[str, dict[int, int]] = {}
+        self._gap: dict[str, set[int]] = {}
+        self._timeline: dict[int, list[tuple[str, int]]] = {}
+        self._day_first: dict[str, dict[int, int]] = {}
+        self._day_second: dict[str, dict[int, int]] = {}
+        self._regime: dict[tuple[str, float], dict[int, str]] = {}
+        self._adx: dict[str, dict[int, float]] = {}
+        self._limits: dict[tuple[str, int], tuple[float | None, float | None]] = {}
+        self._t_bars: dict[str, int] = {}
+        self._spike_block: dict[str, int] = {}
+        self._intents: dict[str, tuple[OrderIntent, float]] = {}
+        self._entry_fee: dict[str, float] = {}
+        self._last_bars: dict[str, Bar] = {}
+        self._lock_days: dict[str, int] = {}
+        self._roll_block: dict[str, bool] = {}
+        self.roll_abort: set[str] = set()
+        self._prepare()
+
+    # -- 数据准备 -------------------------------------------------------------
+    def _products_of(self, strategy: Strategy) -> tuple[str, ...]:
+        explicit = tuple(getattr(strategy, "PRODUCTS", ()) or ())
+        if explicit:
+            return explicit
+        block = self.cfg.strategies.strategies.get(strategy.name)
+        return () if block is None else tuple(block.products)
+
+    def _prepare(self) -> None:
+        thetas: set[float] = {0.4}
+        for strategy in self.strategies.values():
+            block = self.cfg.strategies.strategies.get(strategy.name)
+            if block is None:
+                continue
+            for params in block.params.values():
+                if "theta" in params:
+                    thetas.add(float(params["theta"]))
+        available: list[str] = []
+        for product in self.products:
+            frame = self.market.signal_frame(product)
+            if frame is None or frame.empty:
+                continue
+            if self.data_start:
+                frame = frame[frame["trading_day"] >= self.data_start]
+            frame = frame.reset_index(drop=True)
+            if frame.empty:
+                continue
+            self._frames[product] = frame
+            self._index_of[product] = {
+                int(dt): index for index, dt in enumerate(frame["datetime"].astype("int64"))
+            }
+            self._gap[product] = self.market.gap_days(product)
+            for index, row in enumerate(frame.itertuples(index=False)):
+                self._timeline.setdefault(int(row.datetime), []).append((product, index))
+            self._build_day_slots(product, frame)
+            daily = self._daily_adjusted(product, frame)
+            table = regime_frame(daily, self.cfg.settings.regime, sorted(thetas))
+            days = [int(day) for day in daily.index]
+            for theta in sorted(thetas):
+                labels = align_to_next_trading_day(table[f"regime_{theta}"], days)
+                self._regime[(product, theta)] = {int(day): str(value) for day, value in labels.items()}
+            adx = align_to_next_trading_day(table["adx_d"], days)
+            self._adx[product] = {
+                int(day): float(value) for day, value in adx.items() if float(value) == float(value)
+            }
+            available.append(product)
+        self.products = available
+
+    def _daily_adjusted(self, product: str, frame: pd.DataFrame) -> pd.DataFrame:
+        """复权日线（Regime 与日线指标只用复权序列，设计 §5.2）。"""
+        del product
+        out = _resample(frame, "1d").set_index("trading_day")
+        return out.loc[:, ["open", "high", "low", "close", "volume", "close_oi", "contract"]]
+
+    def _build_day_slots(self, product: str, frame: pd.DataFrame) -> None:
+        first: dict[int, int] = {}
+        second: dict[int, int] = {}
+        day_bars: dict[int, list[int]] = {}
+        for dt, day in zip(frame["datetime"].astype("int64"), frame["trading_day"].astype("int64")):
+            day_bars.setdefault(int(day), []).append(int(dt))
+            first.setdefault(int(day), int(dt))
+        for day, stamps in day_bars.items():
+            session = [dt for dt in sorted(stamps) if time(9, 0) <= from_ns(dt).time() < time(15, 0)]
+            if len(session) >= 2:
+                second[day] = session[1]
+        self._day_first[product] = first
+        self._day_second[product] = second
+
+    def _period_frame(self, product: str, period: str) -> pd.DataFrame:
+        if period == "1h":
+            return self._frames.get(product, pd.DataFrame())
+        key = (product, period)
+        if key not in self._period_frames:
+            frame = _resample(self._frames[product], period)
+            if not frame.empty:
+                period_atr = int(self.cfg.settings.stops.atr_period)
+                frame["atr"] = indicators.atr_wilder(frame["high"], frame["low"], frame["close"], period_atr)
+            self._period_frames[key] = frame
+        return self._period_frames[key]
+
+    # -- StrategyContext -------------------------------------------------------
+    def bars_view(self, product: str, period: str, n: int) -> pd.DataFrame:
+        frame = self._period_frame(product, period)
+        if frame is None or frame.empty:
+            return pd.DataFrame()
+        if period == "1h":
+            index = self._index_of.get(product, {}).get(int(self.current_dt))
+            if index is None:
+                index = len(frame) - 1
+            start = max(0, index + 1 - int(n))
+            return frame.iloc[start : index + 1]
+        usable = frame[frame["available_from"] <= int(self.current_dt)]
+        return usable.iloc[-int(n) :]
+
+    def atr_value(self, product: str, period: str) -> float:
+        frame = self._period_frame(product, period)
+        if frame is None or frame.empty or "atr" not in frame:
+            return math.nan
+        if period == "1h":
+            index = self._index_of.get(product, {}).get(int(self.current_dt))
+            if index is None:
+                return math.nan
+            return float(frame["atr"].iloc[index])
+        usable = frame[frame["available_from"] <= int(self.current_dt)]
+        if usable.empty:
+            return math.nan
+        return float(usable["atr"].iloc[-1])
+
+    def regime_value(self, product: str, theta: float) -> str:
+        return self._regime.get((product, float(theta)), {}).get(int(self.current_day), "FLAT")
+
+    def adx_value(self, product: str) -> float:
+        return self._adx.get(product, {}).get(int(self.current_day), math.nan)
+
+    def vol_ratio_value(self, product: str) -> float:
+        frame = self._frames.get(product)
+        if frame is None or frame.empty:
+            return math.nan
+        index = self._index_of.get(product, {}).get(int(self.current_dt))
+        if index is None:
+            return math.nan
+        return float(frame["vol_ratio"].iloc[index])
+
+    def contract_series(self, contract: str, period: str, n: int) -> pd.DataFrame:
+        frame = self.store.load(str(contract), period, end=self.data_end)
+        if frame.empty:
+            return frame
+        usable = frame[frame["trading_day"] <= int(self.current_day)]
+        return usable.iloc[-int(n) :]
+
+    def position_of(self, strategy: str, product: str) -> PositionState | None:
+        pos = self.stops.positions.get(product)
+        return None if pos is None or pos.strategy != strategy else pos
+
+    # -- 主循环 ---------------------------------------------------------------
+    def run(self) -> BacktestResult:
+        """按时间推进全部 1H 结算（设计 §7.1「时序」）。"""
+        for dt in sorted(self._timeline):
+            self._step(int(dt))
+        if self.current_day:
+            self._end_day()
+        return BacktestResult(self.trades, self.equity_daily, dict(self.stats))
+
+    def _step(self, dt: int) -> None:
+        rows = self._timeline[dt]
+        first_product, first_index = rows[0]
+        day = int(self._frames[first_product]["trading_day"].iloc[first_index])
+        if day != self.current_day:
+            self._start_day(day)
+        self.current_dt = int(dt)
+        signals: list = []
+        for product, index in rows:
+            row = self._frames[product].iloc[index]
+            contract = str(row["contract"])
+            real_bar = self.market.bar_at(contract, int(dt))
+            if real_bar is None:
+                continue
+            adj_bar = Bar(
+                product=product,
+                period="1h",
+                datetime=int(dt),
+                trading_day=int(row["trading_day"]),
+                open=float(row["open"]),
+                high=float(row["high"]),
+                low=float(row["low"]),
+                close=float(row["close"]),
+                volume=int(row["volume"]),
+                open_oi=int(row["open_oi"]),
+                close_oi=int(row["close_oi"]),
+                contract=contract,
+            )
+            self._last_bars[product] = real_bar
+            limits = self._limit_of(contract, day, product)
+            session_open = self._is_session_open(product, int(dt), day)
+            self._maybe_execute_roll(product, day, contract, int(dt), real_bar, limits)
+            bars = {contract: real_bar}
+            limit_map = {contract: limits}
+            for item in self.broker.pending_intents():
+                if item.product != product or item.symbol in bars:
+                    continue
+                extra = self.market.bar_at(item.symbol, int(dt))
+                if extra is not None:
+                    bars[item.symbol] = extra
+                    limit_map[item.symbol] = self._limit_of(item.symbol, day, product)
+            fills = self.broker.on_open(
+                bars, session_open=session_open, limits=limit_map, dt=int(dt)
+            )
+            for fill in fills:
+                self._apply_fill(fill)
+            self._handle_roll_rejects()
+            self._check_stop(product, real_bar, limits)
+            signals.extend(self._settle(product, adj_bar))
+        self._arbitrate(signals, rows)
+        self._mark()
+
+    def _start_day(self, day: int) -> None:
+        if self.current_day:
+            self._end_day()
+        self.current_day = int(day)
+        self.prev_equity = self.equity
+        self.guard.on_new_day(self.prev_equity, trading_day=int(day))
+        if self._is_month_first(int(day)):
+            self.cash += MONTHLY_DEPOSIT
+            self.guard.on_deposit(MONTHLY_DEPOSIT)
+            self.equity += MONTHLY_DEPOSIT
+
+    def _is_month_first(self, day: int) -> bool:
+        """每月第一个交易日（开盘前入金 1,000 元，设计 §7.1「资金与交易池」）。"""
+        try:
+            previous = self.calendar.prev_trading_day(int(day))
+        except ValueError:
+            return True
+        return previous // 100 != int(day) // 100
+
+    def _end_day(self) -> None:
+        """日终任务（设计 §7.1「时序」第 2 条）：节前处理、净值、交易池、换月判定。"""
+        day = int(self.current_day)
+        next_day = self._next_day()
+        closed_days = natural_day_gap(day, next_day) - 1
+        if closed_days >= int(self.cfg.settings.risk.holiday_min_closed_days):
+            for product, pos in list(self.stops.positions.items()):
+                if pos.phase != INITIAL:
+                    continue
+                bar = self._last_bars.get(product)
+                if bar is None:
+                    continue
+                fill = self.broker.close_at_close(
+                    Bar(**{**bar.__dict__, "product": product}),
+                    product=product,
+                    symbol=pos.symbol,
+                    direction=pos.direction,
+                    reason=EXIT_HOLIDAY,
+                )
+                self._finalize(pos, fill, EXIT_HOLIDAY)
+        self._snapshot()
+        self._update_universe(day)
+        self._plan_rolls(day, next_day)
+
+    def _next_day(self) -> int:
+        try:
+            return int(self.calendar.next_trading_day(int(self.current_day)))
+        except ValueError:
+            return int(self.current_day)
+
+    def _is_session_open(self, product: str, dt: int, day: int) -> bool:
+        """时段首根：21:00 / 09:00 / 13:30 开始的首根，或节假日后首根（设计 §7.1）。"""
+        moment = from_ns(int(dt)).time()
+        if moment in SESSION_OPEN_TIMES:
+            return True
+        if self._day_first.get(product, {}).get(int(day)) != int(dt):
+            return False
+        try:
+            previous = int(self.calendar.prev_trading_day(int(day)))
+        except ValueError:
+            return False
+        return natural_day_gap(previous, int(day)) - 1 >= 1
+
+    # -- 成交与止损 -----------------------------------------------------------
+    def _register(self, intent: OrderIntent, *, atr: float = 0.0) -> str:
+        spec = self.market.spec(intent.symbol)
+        if math.isfinite(float(spec.price_tick)) and math.isfinite(float(spec.multiplier)):
+            self.broker.register_spec(spec)
+        self._intents[str(intent.intent_id)] = (intent, float(atr))
+        return self.broker.submit(intent, atr=float(atr))
+
+    def _apply_fill(self, fill: Fill) -> None:
+        intent, atr = self._intents.pop(str(fill.intent_id), (None, 0.0))
+        if intent is None:
+            return
+        product = intent.product
+        mult = float(self.market.spec(fill.symbol).multiplier)
+        if fill.offset == "OPEN":
+            pos = self.stops.positions.get(product)
+            self.cash -= float(fill.commission)
+            self._entry_fee[product] = self._entry_fee.get(product, 0.0) + float(fill.commission)
+            if pos is not None and pos.phase == "ROLLING":
+                old = self.roll_legs.pop(product, None)
+                if old is not None:
+                    self.stops.on_roll_filled(product, old, fill)
+                self.risk.on_fill(self.state, str(fill.intent_id), used_margin_delta=None)
+                return
+            meta = self._meta_for(product, fill.symbol, float(fill.price))
+            self.stops.on_fill(
+                intent,
+                fill,
+                atr_entry=atr,
+                meta=meta,
+                trading_day=int(fill.trading_day),
+                strategy=str(intent.intent_id).split(":", 1)[0],
+            )
+            new_pos = self.stops.positions.get(product)
+            strategy = self.strategies.get(new_pos.strategy) if new_pos is not None else None
+            if new_pos is not None and strategy is not None:
+                new_pos.scale = str(strategy.scale)
+                if strategy.machine.can("IN_POSITION"):
+                    strategy.machine.on_accepted()
+            item = self.risk.on_fill(self.state, str(fill.intent_id), used_margin_delta=None)
+            if item is not None:
+                self.state.used_margin += float(item.margin)
+            return
+        pos = self.stops.positions.get(product)
+        if pos is None:
+            self.cash -= float(fill.commission)
+            return
+        if pos.phase == "ROLLING" and intent.reason == "ROLL":
+            # 换月旧腿：结算已实现盈亏；持仓价格由 `on_roll_filled` 按两腿成交价差平移（设计 §6.2）
+            self.cash -= float(fill.commission)
+            self._entry_fee[product] = self._entry_fee.get(product, 0.0) + float(fill.commission)
+            self.cash += pos.direction * (float(fill.price) - pos.entry_price) * mult
+            self.roll_legs[product] = fill
+            if product in self.roll_abort:
+                # 新腿不成立（封板 / 风控复核失败 / 新合约无 K 线）→ 只平不开
+                self.roll_abort.discard(product)
+                self.roll_legs.pop(product, None)
+                self.stops.abort_roll(product)
+                self._finalize(pos, fill, EXIT_ROLL_ABORT)
+            return
+        self._finalize(pos, fill, intent.reason or EXIT_STRATEGY)
+
+    def _check_stop(self, product: str, real_bar: Bar, limits: tuple[float | None, float | None]) -> None:
+        """入场根起每根检查止损；开盘已越过止损按开盘价（设计 §7.1）。"""
+        pos = self.stops.positions.get(product)
+        if pos is None or pos.phase not in OPEN_PHASES:
+            return
+        bar = real_bar if pos.symbol == real_bar.contract else self.market.bar_at(pos.symbol, self.current_dt)
+        if bar is None:
+            return
+        hit = bar.low <= pos.stop if pos.direction > 0 else bar.high >= pos.stop
+        if not hit:
+            return
+        stop_limits = (
+            limits
+            if pos.symbol == real_bar.contract
+            else self._limit_of(pos.symbol, self.current_day, product)
+        )
+        for item in self.broker.pending_intents():
+            if item.product == product:
+                self.broker.cancel(item.intent_id)
+        fill = self.broker.stop_fill(
+            bar,
+            product=product,
+            symbol=pos.symbol,
+            direction=pos.direction,
+            stop=pos.stop,
+            limits=stop_limits,
+        )
+        if fill is None:
+            self.stats["blocked_exits"] = int(self.stats["blocked_exits"]) + 1
+            return
+        self._finalize(pos, fill, EXIT_STOP)
+
+    def _finalize(self, pos: PositionState, fill: Fill, reason: str) -> None:
+        # 设计 §2.6：`exit_reason` 只取固定枚举，策略自定义原因归一为 STRATEGY
+        known = {
+            EXIT_STOP,
+            "BREAKEVEN",
+            "TRAIL",
+            EXIT_TIME,
+            EXIT_STRATEGY,
+            EXIT_HOLIDAY,
+            EXIT_GUARD,
+            EXIT_ROLL_ABORT,
+            "SIM_RESET",
+        }
+        reason = reason if reason in known else EXIT_STRATEGY
+        mult = float(self.market.spec(fill.symbol).multiplier)
+        gross = pos.direction * (float(fill.price) - pos.entry_price) * mult
+        self.cash += gross - float(fill.commission)
+        entry_fee = self._entry_fee.pop(pos.product, 0.0)
+        pnl = gross - entry_fee - float(fill.commission)
+        r_money = float(pos.r_money) if pos.r_money else 0.0
+        r_multiple = pnl / r_money if r_money else 0.0
+        mfe_r = self._r_of(pos, pos.mfe_price)
+        mae_r = self._r_of(pos, pos.mae_price)
+        gap = (
+            float(fill.price) < float(pos.stop) - float(pos.r_price) - 1e-9
+            if pos.direction > 0
+            else float(fill.price) > float(pos.stop) + float(pos.r_price) + 1e-9
+        )
+        if gap:
+            self.stats["gap_over_1r"] = int(self.stats["gap_over_1r"]) + 1
+        self.trades.append(
+            {
+                "product": pos.product,
+                "strategy": pos.strategy,
+                "scale": pos.scale,
+                "regime": self.regime_value(pos.product, 0.4),
+                "symbol": str(fill.symbol),
+                "direction": int(pos.direction),
+                "entry_time": int(pos.entry_time),
+                "entry_price": float(pos.entry_price),
+                "exit_time": int(fill.trade_time),
+                "exit_price": float(fill.price),
+                "entry_trading_day": int(pos.entry_trading_day),
+                "exit_trading_day": int(fill.trading_day),
+                "bars_held": int(pos.bars_held),
+                "exit_reason": str(reason),
+                "pnl": float(pnl),
+                "commission": float(entry_fee + float(fill.commission)),
+                "r_money": float(r_money),
+                "r_multiple": float(r_multiple),
+                "mfe_r": float(mfe_r),
+                "mae_r": float(mae_r),
+                "gap_over_1r": bool(gap),
+            }
+        )
+        self.risk.on_close(self.state, pos.product, cooldown=False)
+        strategy = self.strategies.get(pos.strategy)
+        self.stops.close(pos.product, reason)
+        if strategy is not None:
+            strategy.on_position_closed(pos)
+            if strategy.machine.state == "IN_POSITION":
+                strategy.machine.on_closed()
+        self.guard.on_trade_result(pos.strategy, r_multiple)
+
+    def _r_of(self, pos: PositionState, price: float) -> float:
+        if pos.r_price <= 0:
+            return 0.0
+        return pos.direction * (float(price) - pos.entry_price) / float(pos.r_price)
+
+    def _meta_for(self, product: str, symbol: str, price: float) -> ContractMeta:
+        spec = self.market.spec(symbol)
+        fee = self.cost.roundtrip_fee(product, float(price), float(spec.multiplier), symbol=symbol)
+        return ContractMeta(
+            price_tick=float(spec.price_tick),
+            multiplier=float(spec.multiplier),
+            roundtrip_fee=float(fee),
+        )
+
+    def _settle(self, product: str, adj_bar: Bar) -> list:
+        """结算时序（设计 §7.1「时序」第 1 条）：止损状态机 → 策略信号。"""
+        pos = self.stops.positions.get(product)
+        if pos is not None and pos.phase in OPEN_PHASES:
+            real = self.market.bar_at(pos.symbol, self.current_dt)
+            if real is not None:
+                bar = Bar(
+                    product=product,
+                    period="1h",
+                    datetime=real.datetime,
+                    trading_day=real.trading_day,
+                    open=real.open,
+                    high=real.high,
+                    low=real.low,
+                    close=real.close,
+                    volume=real.volume,
+                    open_oi=real.open_oi,
+                    close_oi=real.close_oi,
+                    contract=real.contract,
+                )
+                reason = self.stops.on_bar_close(
+                    bar,
+                    self.atr_value(product, "1h"),
+                    next_trading_day=self._next_day(),
+                    t_bars=self._t_bars_for(pos),
+                )
+                if reason:
+                    self._submit_exit(product, reason, pos, real)
+        atr = self.atr_value(product, "1h")
+        index = self._index_of.get(product, {}).get(int(self.current_dt), -1)
+        if index >= 0 and atr == atr and atr > 0:
+            amplitude = float(adj_bar.high) - float(adj_bar.low)
+            if amplitude > float(self.cfg.settings.fuse.spike_atr) * float(atr):
+                self._spike_block[product] = max(self._spike_block.get(product, -1), index + 1)
+        blocked = index <= self._spike_block.get(product, -1)
+        out: list = []
+        gap = int(adj_bar.trading_day) in self._gap.get(product, set())
+        for strategy in self.strategies.values():
+            if product not in self._products_of(strategy) or gap or blocked:
+                continue
+            out.extend(strategy.on_bar(self.ctx, adj_bar))
+        return out
+
+    def _submit_exit(self, product: str, reason: str, pos: PositionState, bar: Bar) -> None:
+        intent = OrderIntent(
+            intent_id=f"{reason}:{product}:{bar.datetime}",
+            product=product,
+            symbol=pos.symbol,
+            action="CLOSE",
+            direction=int(pos.direction),
+            ref_price=float(bar.close),
+            stop_dist=0.0,
+            reason=str(reason),
+        )
+        self._register(intent)
+
+    def _t_bars_for(self, pos: PositionState) -> int | None:
+        block = self.cfg.strategies.strategies.get(pos.strategy)
+        if block is None:
+            return None
+        scale = pos.scale or block.scale or "normal"
+        params = block.params.get(scale, {})
+        value = params.get("T")
+        return None if value is None else int(value)
+
+    def _limit_of(self, symbol: str, day: int, product: str) -> tuple[float | None, float | None]:
+        key = (str(symbol), int(day))
+        if key not in self._limits:
+            try:
+                previous = int(self.calendar.prev_trading_day(int(day)))
+            except ValueError:
+                previous = 0
+            close = None if previous == 0 else self.market.real_daily(str(symbol)).get(previous, {}).get("close")
+            self._limits[key] = limit_prices(close, self.market.limit_pct(product))
+        return self._limits[key]
+
+    # -- 仲裁与风控 -----------------------------------------------------------
+    def _arbitrate(self, signals: list, rows: list[tuple[str, int]]) -> None:
+        if not signals:
+            return
+        symbols: dict[str, str] = {}
+        facts: dict[str, OrderFacts] = {}
+        adj_of: dict[str, float] = {}
+        for product, index in rows:
+            row = self._frames[product].iloc[index]
+            contract = str(row["contract"])
+            symbols[product] = contract
+            held = self.stops.positions.get(product)
+            if held is not None and (held.phase in OPEN_PHASES or held.phase == "ROLLING"):
+                symbols[product] = held.symbol  # 持仓合约优先（换月前仍按旧合约平仓，设计 §6.2）
+            adj_of[product] = float(row["adj"])
+            facts[product] = self._facts(product, contract, row)
+        context = ArbitrationContext(
+            state=self.state,
+            symbols=symbols,
+            facts=facts,
+            universe=self._universe_for_day(),
+            guard_state=self.guard.state,
+            conditional=False,
+            paused=not self.guard.allow_open(),
+            strategy_allow_open={name: self._allow_open(name) for name in self.strategies},
+            strategy_max_slots={name: self._max_slots(name) for name in self.strategies},
+            overlay_max_products=self.cfg.settings.position.max_products_cap,
+            fuse_blocked_products=frozenset(self._spike_products()),
+        )
+        for intent in self.portfolio.arbitrate(signals, context):
+            adj = adj_of.get(intent.product, 0.0)
+            real = OrderIntent(
+                intent_id=intent.intent_id,
+                product=intent.product,
+                symbol=intent.symbol,
+                action=intent.action,
+                direction=int(intent.direction),
+                ref_price=float(intent.ref_price) - float(adj),
+                stop_dist=float(intent.stop_dist),
+                reason=intent.reason,
+            )
+            self._register(real, atr=self.atr_value(intent.product, "1h"))
+
+    def _facts(self, product: str, contract: str, row) -> OrderFacts:
+        spec = self.market.spec(contract)
+        price = float(row["close"]) - float(row["adj"])
+        mult = float(spec.multiplier)
+        rate = self.cost.margin_rate(
+            product, symbol=contract, pre_settlement=price, multiplier=mult
+        )
+        atr = self.atr_value(product, "1h")
+        up, down = self._limit_of(contract, self.current_day, product)
+        distance = None
+        if up is not None and down is not None and atr == atr and atr > 0:
+            distance = min(float(up) - price, price - float(down)) / float(atr)
+        fees = [
+            self.cost.commission(product, price, mult, offset, symbol=contract).commission
+            for offset in ("OPEN", "CLOSE", "CLOSETODAY")
+        ]
+        closed_days = natural_day_gap(self.current_day, self._next_day()) - 1
+        return OrderFacts(
+            product=product,
+            direction=0,
+            price=float(price),
+            stop_dist=0.0,
+            atr_1h=float(atr),
+            price_tick=float(spec.price_tick),
+            multiplier=mult,
+            margin_est=float(price * mult * rate),
+            open_fee=float(fees[0]),
+            close_fee=float(fees[1]),
+            close_today_fee=float(fees[2]),
+            in_session=True,
+            limit_distance_atr=distance,
+            roll_blocked=self._roll_blocked(product),
+            holiday_blocked=closed_days >= int(self.cfg.settings.risk.holiday_min_closed_days),
+        )
+
+    def _allow_open(self, name: str) -> bool:
+        block = self.cfg.strategies.strategies.get(name)
+        allowed = True if block is None or block.allow_open is None else bool(block.allow_open)
+        return allowed and self.guard.strategy_allowed(name)
+
+    def _max_slots(self, name: str) -> int:
+        block = self.cfg.strategies.strategies.get(name)
+        return 1 if block is None or block.max_slots is None else int(block.max_slots)
+
+    def _spike_products(self) -> set[str]:
+        index = None
+        blocked: set[str] = set()
+        for product, mapping in self._index_of.items():
+            index = mapping.get(int(self.current_dt))
+            if index is not None and index <= self._spike_block.get(product, -1):
+                blocked.add(product)
+        del index
+        return blocked
+
+    def _universe_for_day(self) -> dict[str, str]:
+        if self.no_universe:
+            return {product: ACTIVE for product in self.products}
+        return dict(self.universe_status)
+
+    def _roll_blocked(self, product: str) -> bool:
+        return bool(self._roll_block.get(product, False))
+
+    # -- 资金、交易池与换月 ---------------------------------------------------
+    def _equity(self) -> float:
+        value = float(self.cash)
+        for pos in self.stops.positions.values():
+            if pos.phase not in OPEN_PHASES:
+                continue
+            bar = self.market.bar_at(pos.symbol, self.current_dt)
+            price = pos.entry_price if bar is None else float(bar.close)
+            value += pos.direction * (price - pos.entry_price) * float(self.market.spec(pos.symbol).multiplier)
+        return float(value)
+
+    def _mark(self) -> None:
+        equity = self._equity()
+        self.equity = equity
+        self.state.equity = equity
+        self.state.available = equity - float(self.state.used_margin) - float(self.state.pending_margin)
+        self.guard.on_equity(equity, available=self.state.available)
+        self.guard.on_risk_ratio(self.state.used_margin / equity if equity > 0 else 0.0)
+        if self.guard.state == FLATTEN:
+            for product, pos in list(self.stops.positions.items()):
+                if pos.phase in OPEN_PHASES and not self.broker.has_pending(product):
+                    bar = self.market.bar_at(pos.symbol, self.current_dt)
+                    self._register(
+                        OrderIntent(
+                            intent_id=f"GUARD:{product}:{self.current_dt}",
+                            product=product,
+                            symbol=pos.symbol,
+                            action="CLOSE",
+                            direction=int(pos.direction),
+                            ref_price=float(pos.entry_price if bar is None else bar.close),
+                            stop_dist=0.0,
+                            reason=EXIT_GUARD,
+                        )
+                    )
+
+    def _snapshot(self) -> None:
+        equity = self._equity()
+        self.equity = equity
+        nav = equity / self.guard.units if self.guard.units > 0 else 0.0
+        margin = float(self.state.used_margin) + float(self.state.pending_margin)
+        positions = len(self.state.held)
+        self.equity_daily.append(
+            {
+                "trading_day": int(self.current_day),
+                "equity": float(equity),
+                "nav": float(nav),
+                "units": float(self.guard.units),
+                "peak_nav": float(self.guard.peak_nav),
+                "dd": float(self.guard.dd),
+                "margin": float(margin),
+                "positions": int(positions),
+            }
+        )
+        self.stats["margin_sum"] = float(self.stats["margin_sum"]) + margin
+        self.stats["margin_peak"] = max(float(self.stats["margin_peak"]), margin)
+        self.stats["margin_days"] = int(self.stats["margin_days"]) + 1
+        self.stats["positions_sum"] = int(self.stats["positions_sum"]) + positions
+
+    def _update_universe(self, day: int) -> None:
+        """日终重算交易池，作用于下一交易日（设计 §4.2、§7.1「资金与交易池」）。"""
+        if self.no_universe:
+            return
+        margin_source = BacktestMarginSource(self.cfg.costs)
+        status: dict[str, str] = {}
+        lock_days: dict[str, int] = dict(self._lock_days)
+        rules = self.cfg.universe.rules
+        for product in self.products:
+            frame = self.market.daily(product)
+            if frame.empty:
+                continue
+            usable = frame[frame["trading_day"] <= int(day)]
+            if usable.empty:
+                continue
+            row = usable.iloc[-1]
+            contract = str(row["contract"])
+            spec = self.market.spec(contract)
+            price = float(row["close"])
+            recent = usable.tail(int(rules.liq_window_days))
+            locked = bool(usable.tail(int(rules.limit_lock_lookback_days))["lock"].any())
+            lock_days[product] = next_lock_exclude_days(
+                locked, lock_days.get(product, 0), int(rules.limit_lock_exclude_days)
+            )
+            snap = DailySnapshot(
+                product=product,
+                main_contract=contract,
+                expire_day=self.market.expire_day(contract),
+                daily_volumes=tuple(float(value) for value in recent["volume"]),
+                last_close_oi=float(row["close_oi"]),
+                atr_1h=self._atr_at(product, int(day)),
+                price_tick=float(spec.price_tick),
+                multiplier=float(spec.multiplier),
+                roundtrip_fee=self.cost.roundtrip_fee(product, price, spec.multiplier, symbol=contract),
+                open_min_limit=1,
+                open_min_market=1,
+                data_clean=int(day) not in self._gap.get(product, set()),
+                lock_exclude_days=int(lock_days[product]),
+                price=price,
+            )
+            status[product] = evaluate_snapshot(snap, self.cfg, margin_source, int(day)).status
+        self._lock_days = lock_days
+        self.universe_status = status
+        self.universe_history[int(day)] = dict(status)
+        for product in self.products:
+            self._roll_block[product] = self._compute_roll_block(product, int(day))
+
+    def _atr_at(self, product: str, day: int) -> float:
+        frame = self._frames.get(product)
+        if frame is None or frame.empty:
+            return math.nan
+        usable = frame[frame["trading_day"] <= int(day)]
+        if usable.empty:
+            return math.nan
+        return float(usable["atr"].iloc[-1])
+
+    def _compute_roll_block(self, product: str, day: int) -> bool:
+        """规则 13：新主力前一日 `close_oi` ≥ 0.8 × 旧主力时不在旧合约开仓（设计 §4.5）。"""
+        contract = self._main_at(product, int(day))
+        if not contract:
+            return False
+        try:
+            previous = int(self.calendar.prev_trading_day(int(day)))
+        except ValueError:
+            return False
+        ratio = float(self.cfg.settings.risk.roll_block_oi_ratio)
+        current = float(self.market.real_daily(contract).get(previous, {}).get("close_oi") or 0.0)
+        best_other = 0.0
+        for symbol in self._contracts_of(product):
+            if symbol == contract:
+                continue
+            value = float(self.market.real_daily(symbol).get(previous, {}).get("close_oi") or 0.0)
+            best_other = max(best_other, value)
+        return bool(current > 0.0 and best_other >= ratio * current)
+
+    def _contracts_of(self, product: str) -> tuple[str, ...]:
+        frame = self.market.daily(product)
+        if frame.empty:
+            return ()
+        return tuple(sorted({str(name) for name in frame["contract"].unique() if str(name)}))
+
+    def _main_at(self, product: str, day: int) -> str:
+        rolls = self.market.roll.rolls(product, self.data_end)
+        if rolls.empty:
+            return ""
+        usable = rolls[rolls["trading_day"] <= int(day)]
+        source = usable if not usable.empty else rolls.iloc[[0]]
+        return str(source["contract"].iloc[-1])
+
+    def _plan_rolls(self, day: int, next_day: int) -> None:
+        """日终换月判定（设计 §6.2、§7.1「换月」）：与实盘共用 `roll_plan`。"""
+        del next_day
+        config = RollConfig(
+            oi_ratio=float(self.cfg.settings.roll.oi_ratio),
+            confirm_days=int(self.cfg.settings.roll.confirm_days),
+        )
+        for product, pos in list(self.stops.positions.items()):
+            if pos.phase not in OPEN_PHASES:
+                continue
+            main = self._main_at(product, int(day))
+            if not main:
+                continue
+            plan = roll_plan(
+                product,
+                int(day),
+                pos.symbol,
+                main,
+                self._daily_oi,
+                self._forced_day(pos.symbol),
+                config,
+                prev_day=self.calendar.prev_trading_day,
+                next_day=self.calendar.next_trading_day,
+                candidates=self._contracts_of(product),
+                expiry=self.market.expire_day,
+            )
+            if plan is not None:
+                self.pending_rolls[product] = plan
+
+    def _daily_oi(self, contract: str, day: int) -> int | None:
+        row = self.market.real_daily(contract).get(int(day))
+        return None if row is None else int(row["close_oi"])
+
+    def _forced_day(self, symbol: str) -> int:
+        """强制换月期限：交割月前一个月倒数第 (`forced_offset_days` + `broker_extra_days`) 个交易日。"""
+        expiry = self.market.expire_day(symbol)
+        if expiry is None:
+            return 99999999
+        offset = int(self.cfg.settings.roll.forced_offset_days) + int(self.cfg.settings.roll.broker_extra_days)
+        first_of_month = (expiry // 100) * 100 + 1
+        try:
+            month_end = int(self.calendar.prev_trading_day(first_of_month))
+        except ValueError:
+            return 99999999
+        month_start = (month_end // 100) * 100 + 1
+        days = self.calendar.trading_days_between(month_start, month_end)
+        if not days:
+            return 99999999
+        return int(days[max(0, len(days) - 1 - offset)])
+
+    def _maybe_execute_roll(
+        self,
+        product: str,
+        day: int,
+        contract: str,
+        dt: int,
+        real_bar: Bar,
+        limits: tuple[float | None, float | None],
+    ) -> None:
+        """换月执行：日盘第二根 1H 开盘，先平旧后开新（设计 §7.1「换月」）。"""
+        del contract, limits
+        plan = self.pending_rolls.get(product)
+        if plan is None or int(plan.execute_day) != int(day):
+            return
+        if self._day_second.get(product, {}).get(int(day)) != int(dt):
+            return
+        self.pending_rolls.pop(product, None)
+        pos = self.stops.positions.get(product)
+        if pos is None or pos.phase not in OPEN_PHASES:
+            return
+        new_symbol = str(plan.new)
+        new_bar = self.market.bar_at(new_symbol, int(dt))
+        self.stops.start_roll(plan)
+        self._register(
+            OrderIntent(
+                intent_id=f"ROLL:{product}:{day}:old",
+                product=product,
+                symbol=pos.symbol,
+                action="CLOSE",
+                direction=int(pos.direction),
+                ref_price=float(real_bar.close),
+                stop_dist=0.0,
+                reason="ROLL",
+            )
+        )
+        if new_bar is None:
+            self.roll_abort.add(product)
+            return
+        spec = self.market.spec(new_symbol)
+        price = float(new_bar.open)
+        rate = self.cost.margin_rate(product, symbol=new_symbol, pre_settlement=price, multiplier=spec.multiplier)
+        margin = price * spec.multiplier * rate
+        slip = float(self.cfg.costs.default.slip_stop_ticks)
+        fee = self.cost.roundtrip_fee(product, price, spec.multiplier, symbol=new_symbol)
+        risk_money = (float(pos.r_price) + slip * spec.price_tick) * spec.multiplier + fee
+        r_max = self.risk.r_max(RiskContext(state=self.state, guard_state=self.guard.state))
+        if margin > float(self.cfg.settings.risk.per_lot_margin_cap) or risk_money > r_max:
+            self.roll_abort.add(product)  # 风控复核失败 → 只平不开（ROLL_ABORT）
+            return
+        self._register(
+            OrderIntent(
+                intent_id=f"ROLL:{product}:{day}:new",
+                product=product,
+                symbol=new_symbol,
+                action="OPEN",
+                direction=int(pos.direction),
+                ref_price=price,
+                stop_dist=float(pos.r_price),
+                reason="ROLL",
+            )
+        )
+
+    def _handle_roll_rejects(self) -> None:
+        """换月新腿被放弃（封板/跳空）→ 只平不开，`exit_reason = ROLL_ABORT`（设计 §7.1）。"""
+        for reject in list(self.broker.rejects):
+            intent_id = str(reject.get("intent_id", ""))
+            if not (intent_id.startswith("ROLL:") and intent_id.endswith(":new")):
+                continue
+            product = intent_id.split(":")[1]
+            pos = self.stops.positions.get(product)
+            if pos is None:
+                continue
+            old = self.roll_legs.pop(product, None)
+            self.roll_abort.discard(product)
+            self.stops.abort_roll(product)
+            if old is not None:
+                self._finalize(pos, old, EXIT_ROLL_ABORT)
+        self.broker.rejects.clear()
+
+
+def run_backtest(
+    cfg: Config,
+    store: KlineStore,
+    strategies: Sequence[Strategy],
+    *,
+    cost: CostModel,
+    data_end: int,
+    data_start: int | None = None,
+    no_universe: bool = False,
+    capital: float = 30000.0,
+    calendar: TradingCalendar | None = None,
+    products: Sequence[str] | None = None,
+) -> BacktestResult:
+    """构造引擎并运行一次回测（设计 §7.1）。"""
+    engine = BacktestEngine(
+        cfg,
+        store,
+        strategies,
+        cost=cost,
+        data_end=data_end,
+        data_start=data_start,
+        no_universe=no_universe,
+        capital=capital,
+        calendar=calendar,
+        products=products,
+    )
+    return engine.run()
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

@@ -1,0 +1,406 @@
+{
+  "round": "R-D",
+  "run": "runs/R-D/auto-wf-20261202-221323",
+  "git_commit": "43a429801313e504cf64f1be2e4c7bb66e71adbe",
+  "base": {
+    "selected_scale": "normal",
+    "fold_scales": {
+      "0": "normal",
+      "1": "normal",
+      "2": "normal",
+      "3": "normal"
+    },
+    "summary": {
+      "cagr": -0.01567466188651745,
+      "max_dd": 0.03179934461220324,
+      "calmar": -0.49292405480904716,
+      "sharpe": -1.1883978334388123,
+      "max_dd_days": 297,
+      "pf": 0.22768124625524266,
+      "win_rate": 0.18181818181818182,
+      "payoff": 1.0245656081485919,
+      "trades": 11,
+      "cost_ratio": 0.10263157894736841,
+      "exp_r": -0.6378758959284547,
+      "gap_over_1r": 0,
+      "entry_abandon": 0
+    },
+    "monte_carlo": {
+      "p95": 0.050440390108339395,
+      "prob_over": 0.0,
+      "threshold": 0.25,
+      "passed": true
+    }
+  },
+  "cross_product": {
+    "products": {
+      "RM": {
+        "pf": 0.5250431778929189,
+        "trades": 5,
+        "win_rate": 0.4,
+        "payoff": 0.7875647668393783
+      },
+      "c": {
+        "pf": 0.0,
+        "trades": 3,
+        "win_rate": 0.0,
+        "payoff": 0.0
+      },
+      "m": {
+        "pf": 0.0,
+        "trades": 3,
+        "win_rate": 0.0,
+        "payoff": 0.0
+      }
+    },
+    "pf_over_1_share": 0.0
+  },
+  "cross_environment": {
+    "trend_share": {
+      "2022": 0.5128099173553718,
+      "2023": 0.5384297520661157,
+      "2024": 0.5504132231404959,
+      "2025": 0.5353909465020577,
+      "2026": 0.48526315789473684
+    },
+    "classes": {
+      "2022": "range",
+      "2023": "trend",
+      "2024": "trend",
+      "2025": "trend",
+      "2026": "range"
+    },
+    "groups": {
+      "trend": {
+        "years": {
+          "2024": -0.0002256888185877548,
+          "2025": -0.024902379913271933
+        },
+        "compounded": -0.02512244854315704,
+        "max_dd": 0.02512244854315704
+      },
+      "range": {
+        "years": {
+          "2026": -0.004701172697434863
+        },
+        "compounded": -0.004701172697434863,
+        "max_dd": 0.004701172697434863
+      }
+    }
+  },
+  "plateau": {
+    "drops": {
+      "sigma=+0.2": 0.06694535243411316,
+      "sigma=-0.2": 0.05529873896659059,
+      "rsi_long=+0.2": 0.0,
+      "rsi_long=-0.2": 0.0,
+      "adx_max=+0.2": 0.0,
+      "adx_max=-0.2": 0.0
+    },
+    "max_drop": 0.06694535243411316
+  },
+  "diagnostics": [
+    {
+      "dir": "runs/R-D/selected-diagnostic-20261202-222740",
+      "git_commit": "f49c68c35c618bcb81de46ce9e0801d6d25ef48d",
+      "command": {
+        "cost": "stress",
+        "perturb": "",
+        "no_universe": false,
+        "trials": 0
+      },
+      "selected_scale": "normal",
+      "summary": {
+        "pf": 0.16322018467941218,
+        "calmar": -0.52132043608841,
+        "max_dd": 0.037534898356953006,
+        "cagr": -0.019567709579980885,
+        "sharpe": -1.3306305295792005,
+        "trades": 11,
+        "exp_r": -0.7831315599058748,
+        "cost_ratio": 0.18645418326693228
+      },
+      "monte_carlo": {
+        "p95": 0.05716871436672731,
+        "prob_over": 0.0,
+        "threshold": 0.25,
+        "passed": true
+      }
+    },
+    {
+      "dir": "runs/R-D/selected-diagnostic-20261202-222925",
+      "git_commit": "f49c68c35c618bcb81de46ce9e0801d6d25ef48d",
+      "command": {
+        "cost": "extreme",
+        "perturb": "",
+        "no_universe": false,
+        "trials": 0
+      },
+      "selected_scale": "normal",
+      "summary": {
+        "pf": 0.11681172698121851,
+        "calmar": -0.527143894648397,
+        "max_dd": 0.04449460920556869,
+        "cagr": -0.023455061587481896,
+        "sharpe": -1.474788711421541,
+        "trades": 11,
+        "exp_r": -0.925622441569897,
+        "cost_ratio": 0.30588235294117644
+      },
+      "monte_carlo": {
+        "p95": 0.06387464245955977,
+        "prob_over": 0.0,
+        "threshold": 0.25,
+        "passed": true
+      }
+    },
+    {
+      "dir": "runs/R-D/selected-diagnostic-20261202-223127",
+      "git_commit": "f49c68c35c618bcb81de46ce9e0801d6d25ef48d",
+      "command": {
+        "cost": "base",
+        "perturb": "sigma=+0.2",
+        "no_universe": false,
+        "trials": 0
+      },
+      "selected_scale": "normal",
+      "summary": {
+        "pf": 0.19797687861271676,
+        "calmar": -0.5259230293814909,
+        "max_dd": 0.01602535019631146,
+        "cagr": -0.008428100722143395,
+        "sharpe": -1.1983853066992827,
+        "trades": 5,
+        "exp_r": -0.6319018404907976,
+        "cost_ratio": 0.10948905109489052
+      },
+      "monte_carlo": {
+        "p95": 0.027407641717741904,
+        "prob_over": 0.0,
+        "threshold": 0.25,
+        "passed": true
+      }
+    },
+    {
+      "dir": "runs/R-D/selected-diagnostic-20261202-223320",
+      "git_commit": "f49c68c35c618bcb81de46ce9e0801d6d25ef48d",
+      "command": {
+        "cost": "base",
+        "perturb": "sigma=-0.2",
+        "no_universe": false,
+        "trials": 0
+      },
+      "selected_scale": "normal",
+      "summary": {
+        "pf": 0.36262448740480374,
+        "calmar": -0.520182133446286,
+        "max_dd": 0.03179276586073598,
+        "cagr": -0.016538028773595892,
+        "sharpe": -1.2805979762600608,
+        "trades": 13,
+        "exp_r": -0.4941864340291517,
+        "cost_ratio": 0.061389337641357025
+      },
+      "monte_carlo": {
+        "p95": 0.06274305624114025,
+        "prob_over": 0.0,
+        "threshold": 0.25,
+        "passed": true
+      }
+    },
+    {
+      "dir": "runs/R-D/selected-diagnostic-20261202-223508",
+      "git_commit": "f49c68c35c618bcb81de46ce9e0801d6d25ef48d",
+      "command": {
+        "cost": "base",
+        "perturb": "rsi_long=+0.2",
+        "no_universe": false,
+        "trials": 0
+      },
+      "selected_scale": "normal",
+      "summary": {
+        "pf": 0.27933927181527285,
+        "calmar": -0.45845405467904954,
+        "max_dd": 0.05421876475865506,
+        "cagr": -0.02485681254329497,
+        "sharpe": -1.622141783233342,
+        "trades": 20,
+        "exp_r": -0.592140939310446,
+        "cost_ratio": 0.08761609907120743
+      },
+      "monte_carlo": {
+        "p95": 0.07588244401463644,
+        "prob_over": 0.0,
+        "threshold": 0.25,
+        "passed": true
+      }
+    },
+    {
+      "dir": "runs/R-D/selected-diagnostic-20261202-223656",
+      "git_commit": "f49c68c35c618bcb81de46ce9e0801d6d25ef48d",
+      "command": {
+        "cost": "base",
+        "perturb": "rsi_long=-0.2",
+        "no_universe": false,
+        "trials": 0
+      },
+      "selected_scale": "normal",
+      "summary": {
+        "pf": 0.36174575278265964,
+        "calmar": -0.3100128895704769,
+        "max_dd": 0.021291673928438004,
+        "cagr": -0.006600693358347454,
+        "sharpe": -0.621954606813323,
+        "trades": 6,
+        "exp_r": -0.551995273796295,
+        "cost_ratio": 0.06396761133603239
+      },
+      "monte_carlo": {
+        "p95": 0.029067252245270573,
+        "prob_over": 0.0,
+        "threshold": 0.25,
+        "passed": true
+      }
+    },
+    {
+      "dir": "runs/R-D/selected-diagnostic-20261202-223840",
+      "git_commit": "f49c68c35c618bcb81de46ce9e0801d6d25ef48d",
+      "command": {
+        "cost": "base",
+        "perturb": "adx_max=+0.2",
+        "no_universe": false,
+        "trials": 0
+      },
+      "selected_scale": "normal",
+      "summary": {
+        "pf": 0.48207818159110777,
+        "calmar": -0.43580557674795845,
+        "max_dd": 0.028278203793626333,
+        "cagr": -0.01232379891367763,
+        "sharpe": -0.9206664745379012,
+        "trades": 18,
+        "exp_r": -0.4196294332173252,
+        "cost_ratio": 0.06398963730569947
+      },
+      "monte_carlo": {
+        "p95": 0.05277849475488495,
+        "prob_over": 0.0,
+        "threshold": 0.25,
+        "passed": true
+      }
+    },
+    {
+      "dir": "runs/R-D/selected-diagnostic-20261202-224028",
+      "git_commit": "f49c68c35c618bcb81de46ce9e0801d6d25ef48d",
+      "command": {
+        "cost": "base",
+        "perturb": "adx_max=-0.2",
+        "no_universe": false,
+        "trials": 0
+      },
+      "selected_scale": "normal",
+      "summary": {
+        "pf": 0.12153518123667377,
+        "calmar": -0.4620238396315982,
+        "max_dd": 0.013325233102380984,
+        "cagr": -0.006156575361948136,
+        "sharpe": -1.1721385307901675,
+        "trades": 4,
+        "exp_r": -0.6761658031088082,
+        "cost_ratio": 0.21052631578947367
+      },
+      "monte_carlo": null
+    },
+    {
+      "dir": "runs/R-D/selected-diagnostic-20261202-224212",
+      "git_commit": "f49c68c35c618bcb81de46ce9e0801d6d25ef48d",
+      "command": {
+        "cost": "base",
+        "perturb": "",
+        "no_universe": true,
+        "trials": 0
+      },
+      "selected_scale": "normal",
+      "summary": {
+        "pf": 0.2101824457593688,
+        "calmar": -0.5145406964325534,
+        "max_dd": 0.03775695504730414,
+        "cagr": -0.019427489945212484,
+        "sharpe": -1.4160246836487103,
+        "trades": 15,
+        "exp_r": -0.6526427326788219,
+        "cost_ratio": 0.12140762463343108
+      },
+      "monte_carlo": {
+        "p95": 0.05714018653962612,
+        "prob_over": 0.0,
+        "threshold": 0.25,
+        "passed": true
+      }
+    }
+  ],
+  "extreme_cost": [
+    {
+      "dir": "runs/R-D/selected-diagnostic-20261202-222925",
+      "git_commit": "f49c68c35c618bcb81de46ce9e0801d6d25ef48d",
+      "command": {
+        "cost": "extreme",
+        "perturb": "",
+        "no_universe": false,
+        "trials": 0
+      },
+      "selected_scale": "normal",
+      "summary": {
+        "pf": 0.11681172698121851,
+        "calmar": -0.527143894648397,
+        "max_dd": 0.04449460920556869,
+        "cagr": -0.023455061587481896,
+        "sharpe": -1.474788711421541,
+        "trades": 11,
+        "exp_r": -0.925622441569897,
+        "cost_ratio": 0.30588235294117644
+      },
+      "monte_carlo": {
+        "p95": 0.06387464245955977,
+        "prob_over": 0.0,
+        "threshold": 0.25,
+        "passed": true
+      }
+    }
+  ],
+  "fixed_pool": [
+    {
+      "dir": "runs/R-D/selected-diagnostic-20261202-224212",
+      "git_commit": "f49c68c35c618bcb81de46ce9e0801d6d25ef48d",
+      "command": {
+        "cost": "base",
+        "perturb": "",
+        "no_universe": true,
+        "trials": 0
+      },
+      "selected_scale": "normal",
+      "summary": {
+        "pf": 0.2101824457593688,
+        "calmar": -0.5145406964325534,
+        "max_dd": 0.03775695504730414,
+        "cagr": -0.019427489945212484,
+        "sharpe": -1.4160246836487103,
+        "trades": 15,
+        "exp_r": -0.6526427326788219,
+        "cost_ratio": 0.12140762463343108
+      },
+      "monte_carlo": {
+        "p95": 0.05714018653962612,
+        "prob_over": 0.0,
+        "threshold": 0.25,
+        "passed": true
+      }
+    }
+  ],
+  "checks": {
+    "cross_product_ok": false,
+    "cross_environment_ok": true,
+    "plateau_ok": true,
+    "extreme_pf_ok": false
+  }
+}

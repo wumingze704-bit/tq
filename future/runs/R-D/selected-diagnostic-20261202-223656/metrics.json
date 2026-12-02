@@ -1,0 +1,138 @@
+{
+  "summary": {
+    "cagr": -0.006600693358347454,
+    "max_dd": 0.021291673928438004,
+    "calmar": -0.3100128895704769,
+    "sharpe": -0.621954606813323,
+    "max_dd_days": 297,
+    "pf": 0.36174575278265964,
+    "win_rate": 0.16666666666666666,
+    "payoff": 1.808728763913298,
+    "trades": 6,
+    "cost_ratio": 0.06396761133603239,
+    "exp_r": -0.551995273796295,
+    "gap_over_1r": 0,
+    "entry_abandon": 0
+  },
+  "groups": {
+    "strategy": {
+      "D": {
+        "pf": 0.36174575278265964,
+        "win_rate": 0.16666666666666666,
+        "payoff": 1.808728763913298,
+        "trades": 6,
+        "cost_ratio": 0.06396761133603239,
+        "exp_r": -0.551995273796295,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      }
+    },
+    "product": {
+      "RM": {
+        "pf": 0.59375,
+        "win_rate": 0.3333333333333333,
+        "payoff": 1.1875,
+        "trades": 3,
+        "cost_ratio": 0.03643724696356275,
+        "exp_r": -0.3412384716732542,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "c": {
+        "pf": 0.0,
+        "win_rate": 0.0,
+        "payoff": 0.0,
+        "trades": 2,
+        "cost_ratio": null,
+        "exp_r": -0.6441281138790036,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "v": {
+        "pf": 0.0,
+        "win_rate": 0.0,
+        "payoff": 0.0,
+        "trades": 1,
+        "cost_ratio": null,
+        "exp_r": -1.0,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      }
+    },
+    "sector": {
+      "农产品": {
+        "pf": 0.44843863471314455,
+        "win_rate": 0.2,
+        "payoff": 1.7937545388525782,
+        "trades": 5,
+        "cost_ratio": 0.055870445344129556,
+        "exp_r": -0.46239432855555396,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "能源化工": {
+        "pf": 0.0,
+        "win_rate": 0.0,
+        "payoff": 0.0,
+        "trades": 1,
+        "cost_ratio": null,
+        "exp_r": -1.0,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      }
+    },
+    "year": {
+      "2024": {
+        "pf": 7.623456790123457,
+        "win_rate": 0.5,
+        "payoff": 7.623456790123457,
+        "trades": 2,
+        "cost_ratio": 0.021862348178137654,
+        "exp_r": 0.34401417861111505,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "2025": {
+        "pf": 0.0,
+        "win_rate": 0.0,
+        "payoff": 0.0,
+        "trades": 4,
+        "cost_ratio": null,
+        "exp_r": -1.0,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      }
+    },
+    "regime": {
+      "DOWN": {
+        "pf": 0.0,
+        "win_rate": 0.0,
+        "payoff": 0.0,
+        "trades": 1,
+        "cost_ratio": null,
+        "exp_r": -0.2882562277580071,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "FLAT": {
+        "pf": 0.37976629766297665,
+        "win_rate": 0.2,
+        "payoff": 1.5190651906519066,
+        "trades": 5,
+        "cost_ratio": 0.05425101214574899,
+        "exp_r": -0.6047430830039525,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      }
+    }
+  },
+  "meta": {
+    "title": "",
+    "trades": 6,
+    "days": 482,
+    "equity_start": 1.0,
+    "equity_end": 0.9874388509178871,
+    "kind": "diagnostic",
+    "trials": 0
+  }
+}

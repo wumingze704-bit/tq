@@ -1,0 +1,158 @@
+{
+  "summary": {
+    "cagr": -0.016538028773595892,
+    "max_dd": 0.03179276586073598,
+    "calmar": -0.520182133446286,
+    "sharpe": -1.2805979762600608,
+    "max_dd_days": 316,
+    "pf": 0.36262448740480374,
+    "win_rate": 0.3076923076923077,
+    "payoff": 0.8159050966608085,
+    "trades": 13,
+    "cost_ratio": 0.061389337641357025,
+    "exp_r": -0.4941864340291517,
+    "gap_over_1r": 0,
+    "entry_abandon": 0
+  },
+  "groups": {
+    "strategy": {
+      "D": {
+        "pf": 0.36262448740480374,
+        "win_rate": 0.3076923076923077,
+        "payoff": 0.8159050966608085,
+        "trades": 13,
+        "cost_ratio": 0.061389337641357025,
+        "exp_r": -0.4941864340291517,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      }
+    },
+    "product": {
+      "RM": {
+        "pf": 0.025796661608497723,
+        "win_rate": 0.25,
+        "payoff": 0.07738998482549317,
+        "trades": 4,
+        "cost_ratio": 0.7058823529411765,
+        "exp_r": -0.7180451127819549,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "m": {
+        "pf": 0.3473282442748092,
+        "win_rate": 0.25,
+        "payoff": 1.0419847328244276,
+        "trades": 8,
+        "cost_ratio": 0.06593406593406594,
+        "exp_r": -0.5620859544619496,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "v": {
+        "pf": null,
+        "win_rate": 1.0,
+        "payoff": null,
+        "trades": 1,
+        "cost_ratio": 0.008403361344537815,
+        "exp_r": 0.9444444444444444,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      }
+    },
+    "sector": {
+      "农产品": {
+        "pf": 0.22319859402460457,
+        "win_rate": 0.25,
+        "payoff": 0.6695957820738138,
+        "trades": 12,
+        "cost_ratio": 0.09448818897637795,
+        "exp_r": -0.614072340568618,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "能源化工": {
+        "pf": null,
+        "win_rate": 1.0,
+        "payoff": null,
+        "trades": 1,
+        "cost_ratio": 0.008403361344537815,
+        "exp_r": 0.9444444444444444,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      }
+    },
+    "year": {
+      "2024": {
+        "pf": 0.31868131868131866,
+        "win_rate": 0.5,
+        "payoff": 0.31868131868131866,
+        "trades": 2,
+        "cost_ratio": 0.06896551724137931,
+        "exp_r": -0.29577464788732394,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "2025": {
+        "pf": 0.2545454545454545,
+        "win_rate": 0.16666666666666666,
+        "payoff": 1.2727272727272727,
+        "trades": 6,
+        "cost_ratio": 0.07142857142857142,
+        "exp_r": -0.6759259259259259,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "2026": {
+        "pf": 0.5891783567134269,
+        "win_rate": 0.4,
+        "payoff": 0.8837675350701403,
+        "trades": 5,
+        "cost_ratio": 0.05102040816326531,
+        "exp_r": -0.3554637582097536,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      }
+    },
+    "regime": {
+      "DOWN": {
+        "pf": 0.47540983606557374,
+        "win_rate": 0.5,
+        "payoff": 0.47540983606557374,
+        "trades": 2,
+        "cost_ratio": 0.06896551724137931,
+        "exp_r": -0.29577464788732394,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "FLAT": {
+        "pf": 0.19291338582677164,
+        "win_rate": 0.2,
+        "payoff": 0.7716535433070866,
+        "trades": 10,
+        "cost_ratio": 0.10204081632653061,
+        "exp_r": -0.6777318791048769,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "UP": {
+        "pf": null,
+        "win_rate": 1.0,
+        "payoff": null,
+        "trades": 1,
+        "cost_ratio": 0.008403361344537815,
+        "exp_r": 0.9444444444444444,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      }
+    }
+  },
+  "meta": {
+    "title": "",
+    "trades": 13,
+    "days": 482,
+    "equity_start": 1.0,
+    "equity_end": 0.9686706868488337,
+    "kind": "diagnostic",
+    "trials": 0
+  }
+}

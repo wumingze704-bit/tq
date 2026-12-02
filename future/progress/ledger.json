@@ -84,7 +84,7 @@
                      "sharpe": 0.37984544341459037, "pf": 1.244080037300775, "win_rate": 0.5333333333333333,
                      "payoff": 1.0885700326381782, "trades": 45, "cost_ratio": 0.024792873863446318}}
       ]},
-      {"id": "R-D", "strategy": "D", "batch": 3, "status": "in_progress", "trials": 3, "prereg_commit": "ab6a3bb", "selected_scale": "normal", "runs": [
+      {"id": "R-D", "strategy": "D", "batch": 3, "status": "failed", "trials": 3, "prereg_commit": "ab6a3bb", "selected_scale": "normal", "runs": [
         {"dir": "runs/R-D/auto-wf-20261202-221323", "kind": "wf", "trials": 3, "cost": "base", "data_end": 20260529, "pass": false,
          "metrics": {"cagr": -0.01567466188651745, "max_dd": 0.03179934461220324, "calmar": -0.49292405480904716,
                      "sharpe": -1.1883978334388123, "pf": 0.22768124625524266, "win_rate": 0.18181818181818182,

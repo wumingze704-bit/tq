@@ -1,0 +1,128 @@
+{
+  "summary": {
+    "cagr": -0.006156575361948136,
+    "max_dd": 0.013325233102380984,
+    "calmar": -0.4620238396315982,
+    "sharpe": -1.1721385307901675,
+    "max_dd_days": 119,
+    "pf": 0.12153518123667377,
+    "win_rate": 0.25,
+    "payoff": 0.3646055437100213,
+    "trades": 4,
+    "cost_ratio": 0.21052631578947367,
+    "exp_r": -0.6761658031088082,
+    "gap_over_1r": 0,
+    "entry_abandon": 0
+  },
+  "groups": {
+    "strategy": {
+      "D": {
+        "pf": 0.12153518123667377,
+        "win_rate": 0.25,
+        "payoff": 0.3646055437100213,
+        "trades": 4,
+        "cost_ratio": 0.21052631578947367,
+        "exp_r": -0.6761658031088082,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      }
+    },
+    "product": {
+      "RM": {
+        "pf": 0.3496932515337423,
+        "win_rate": 0.5,
+        "payoff": 0.3496932515337423,
+        "trades": 2,
+        "cost_ratio": 0.10526315789473684,
+        "exp_r": -0.3523316062176166,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "m": {
+        "pf": 0.0,
+        "win_rate": 0.0,
+        "payoff": 0.0,
+        "trades": 2,
+        "cost_ratio": null,
+        "exp_r": -1.0,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      }
+    },
+    "sector": {
+      "农产品": {
+        "pf": 0.12153518123667377,
+        "win_rate": 0.25,
+        "payoff": 0.3646055437100213,
+        "trades": 4,
+        "cost_ratio": 0.21052631578947367,
+        "exp_r": -0.6761658031088082,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      }
+    },
+    "year": {
+      "2025": {
+        "pf": 0.18627450980392157,
+        "win_rate": 0.3333333333333333,
+        "payoff": 0.37254901960784315,
+        "trades": 3,
+        "cost_ratio": 0.15789473684210525,
+        "exp_r": -0.5682210708117444,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "2026": {
+        "pf": 0.0,
+        "win_rate": 0.0,
+        "payoff": 0.0,
+        "trades": 1,
+        "cost_ratio": null,
+        "exp_r": -1.0,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      }
+    },
+    "regime": {
+      "DOWN": {
+        "pf": 0.0,
+        "win_rate": 0.0,
+        "payoff": 0.0,
+        "trades": 1,
+        "cost_ratio": null,
+        "exp_r": -1.0,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "FLAT": {
+        "pf": 0.0,
+        "win_rate": 0.0,
+        "payoff": 0.0,
+        "trades": 2,
+        "cost_ratio": null,
+        "exp_r": -1.0,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "UP": {
+        "pf": null,
+        "win_rate": 1.0,
+        "payoff": null,
+        "trades": 1,
+        "cost_ratio": 0.05263157894736842,
+        "exp_r": 0.29533678756476683,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      }
+    }
+  },
+  "meta": {
+    "title": "",
+    "trades": 4,
+    "days": 482,
+    "equity_start": 1.0,
+    "equity_end": 0.988281637232281,
+    "kind": "diagnostic",
+    "trials": 0
+  }
+}

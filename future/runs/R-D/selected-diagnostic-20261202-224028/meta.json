@@ -1,0 +1,34 @@
+{
+  "git_commit": "f49c68c35c618bcb81de46ce9e0801d6d25ef48d",
+  "data_snapshot": "data/raw/20261201",
+  "data_end": 20260529,
+  "data_scope": "research",
+  "cost": "base",
+  "seed": 0,
+  "command": "C:\\Users\\32837\\Desktop\\tqsdk-python-master\\tqsdk-python-master\\future\\backtest\\run.py --round R-D --strategies D --scale selected --mode wf --fold-scales-from C:\\Users\\32837\\Desktop\\tqsdk-python-master\\tqsdk-python-master\\future\\runs\\R-D\\auto-wf-20261202-221323 --perturb adx_max=-0.2",
+  "fee_source": "config",
+  "margin_source": "config",
+  "kind": "diagnostic",
+  "trials": 0,
+  "mode": "wf",
+  "scale": "selected",
+  "selected_scale": "normal",
+  "fold_scales": {
+    "0": "normal",
+    "1": "normal",
+    "2": "normal",
+    "3": "normal"
+  },
+  "products": [
+    "RM",
+    "c",
+    "m",
+    "v"
+  ],
+  "no_universe": false,
+  "holdout": false,
+  "monte_carlo": {
+    "trades": 4,
+    "skipped": true
+  }
+}

@@ -115,10 +115,10 @@ def run_all(strategy: MeanRevStrategy, ctx: FakeContext, frame: pd.DataFrame):
     return out
 
 
-def meanrev_frame(*, back_inside: bool = True) -> pd.DataFrame:
+def meanrev_frame(*, back_inside: bool = True, noise: int = 40) -> pd.DataFrame:
     """震荡 → 连续下跌（超卖）→ 回到带内（确认）的 1H 序列。"""
     closes: list[float] = []
-    for i in range(40):
+    for i in range(noise):
         closes.append(1000.0 + (4.0 if i % 2 == 0 else -4.0))
     for _ in range(20):
         closes.append(closes[-1] - 2.0)
@@ -181,7 +181,7 @@ def test_trigger_window_expires() -> None:
     state.machine.on_context(True)
     state.machine.arm()
     state.side = 1
-    state.armed_index = index - 5              # 超过 trigger_bars = 3
+    state.armed_seq = -5                       # on_bar 后 bar_seq = 1，elapsed = 6 > trigger_bars
     state.extreme = float(frame["low"].iloc[index])
     assert strategy.on_bar(ctx, bar_of(frame, index)) == []
     assert state.machine.state == "IDLE"
@@ -229,4 +229,60 @@ def test_truncation_invariance() -> None:
     assert [(s.bar_datetime, s.direction) for s in partial] == [
         (s.bar_datetime, s.direction) for s in want
     ]
+
+
+def test_shift_invariance() -> None:
+    """复权 OHLC 整体加常数后信号逐条相同（设计 §5.1、规则页 K4 的平移不变性要求）。"""
+    frame = meanrev_frame()
+    shifted = frame.assign(
+        open=frame["open"] + 50.0,
+        high=frame["high"] + 50.0,
+        low=frame["low"] + 50.0,
+        close=frame["close"] + 50.0,
+    )
+    base = run_all(MeanRevStrategy(CFG, "normal"), FakeContext(frame), frame)
+    moved = run_all(MeanRevStrategy(CFG, "normal"), FakeContext(shifted), shifted)
+    assert len(base) == len(moved) == 1
+    assert moved[0].bar_datetime == base[0].bar_datetime
+    assert moved[0].direction == base[0].direction
+    assert moved[0].stop_price == pytest.approx(base[0].stop_price + 50.0)
+    assert moved[0].score == pytest.approx(base[0].score)
+
+
+def test_sliding_window_counts_bars_since_armed() -> None:
+    """回归 D-19：回测上下文返回固定长度滑窗（300 根）时，ARMED 后的经过根数必须按 K 线序号累计，
+    不能按窗口内下标（恒为 299）计算，否则 trigger 永远不会到达（设计 §5.6 第 3 条）。"""
+    frame = meanrev_frame(noise=340)          # 总根数 > 300，窗口在整个序列中滑过
+    strategy = MeanRevStrategy(CFG, "normal")
+    signals = run_all(strategy, FakeContext(frame), frame)
+    assert [s.direction for s in signals] == [1]
+
+
+def test_scale_thresholds_come_from_config() -> None:
+    """每个尺度的关键阈值与设计 §5.6 参数表一致（σ / RSI / adx_max / T）。"""
+    expected = {
+        "conservative": (2.5, 20, 80, 18, 12),
+        "normal": (2.2, 25, 75, 20, 18),
+        "aggressive": (2.0, 30, 70, 22, 24),
+    }
+    for scale, (sigma, rsi_long, rsi_short, adx_max, time_stop) in expected.items():
+        params = MeanRevStrategy(CFG, scale).params
+        assert params["sigma"] == pytest.approx(sigma)
+        assert params["rsi_long"] == rsi_long
+        assert params["rsi_short"] == rsi_short
+        assert params["adx_max"] == adx_max
+        assert params["T"] == time_stop
+
+
+def test_adx_gate_threshold_per_scale() -> None:
+    """ADX 闸门按尺度取值：19 时保守（<18）拒绝，正常（<20）与激进（<22）放行（设计 §5.6 第 1 条）。"""
+    frame = meanrev_frame()
+    states = {}
+    for scale in ("conservative", "normal", "aggressive"):
+        strategy = MeanRevStrategy(CFG, scale)
+        run_all(strategy, FakeContext(frame, adx=19.0), frame)
+        states[scale] = strategy._state("c").machine.state
+    assert states["conservative"] == "GATED"
+    assert states["normal"] != "GATED"
+    assert states["aggressive"] != "GATED"
 

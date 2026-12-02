@@ -46,7 +46,8 @@ class _ProductState:
 
     machine: SignalMachine = field(default_factory=SignalMachine)
     side: int = 0
-    armed_index: int = -1
+    bar_seq: int = 0          # 该品种已处理的 K 线序号（用于统计 ARMED 后经过的根数）
+    armed_seq: int = -1       # 进入 ARMED 时的 bar_seq
     extreme: float = math.nan
 
 
@@ -74,6 +75,7 @@ class MeanRevStrategy(Strategy):
     # -- 主逻辑 ---------------------------------------------------------------
     def on_bar(self, ctx: StrategyContext, bar: Bar) -> list[Signal]:
         state = self._state(bar.product)
+        state.bar_seq += 1
         machine = state.machine
         frame = ctx.bars(bar.product, "1h", WARMUP_1H)
         if frame is None or frame.empty:
@@ -136,7 +138,7 @@ class MeanRevStrategy(Strategy):
             else:
                 return []
             state.side = side
-            state.armed_index = index
+            state.armed_seq = state.bar_seq
             state.extreme = low if side > 0 else high
             machine.arm()
             return []
@@ -145,7 +147,7 @@ class MeanRevStrategy(Strategy):
 
         side = state.side
         state.extreme = min(state.extreme, low) if side > 0 else max(state.extreme, high)
-        elapsed = index - state.armed_index
+        elapsed = state.bar_seq - state.armed_seq
         if elapsed > self.trigger_bars:
             machine.disarm()
             state.side = 0
@@ -213,7 +215,8 @@ class MeanRevStrategy(Strategy):
             product: {
                 "state": item.machine.state,
                 "side": int(item.side),
-                "armed_index": int(item.armed_index),
+                "bar_seq": int(item.bar_seq),
+                "armed_seq": int(item.armed_seq),
                 "extreme": float(item.extreme),
             }
             for product, item in self._states.items()
@@ -227,7 +230,8 @@ class MeanRevStrategy(Strategy):
             if item.get("state") in STATES:
                 state.machine.state = str(item["state"])
             state.side = int(item.get("side", 0) or 0)
-            state.armed_index = int(item.get("armed_index", -1) or -1)
+            state.bar_seq = int(item.get("bar_seq", 0) or 0)
+            state.armed_seq = int(item.get("armed_seq", -1) or -1)
             state.extreme = float(item.get("extreme", math.nan) or math.nan)
 
     def _state(self, product: str) -> _ProductState:

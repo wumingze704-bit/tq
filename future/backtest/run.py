@@ -179,6 +179,10 @@ def perturb_config(
     value = block[param]
     is_int = isinstance(value, int) and not isinstance(value, bool)
     block[param] = perturb_value(value, perturb_direction(delta), is_int=is_int)
+    # 设计 §7.4 第 3 条：D 的 RSI 多头阈值与空头阈值联动（空头 = 100 − 多头），
+    # 只扰动多头阈值时同步更新空头阈值，否则参数平原诊断会得到不一致的参数组合。
+    if str(strategy) == "D" and str(param) == "rsi_long" and "rsi_short" in block:
+        block["rsi_short"] = 100 - block["rsi_long"]
     return body
 
 

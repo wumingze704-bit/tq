@@ -212,6 +212,24 @@ def test_truncation_invariance() -> None:
     ]
 
 
+def test_shift_invariance() -> None:
+    """复权 OHLC 整体加常数后信号逐条相同（设计 §5.1、规则页 K4 的平移不变性要求）。"""
+    frame = pullback_frame()
+    shifted = frame.assign(
+        open=frame["open"] + 50.0,
+        high=frame["high"] + 50.0,
+        low=frame["low"] + 50.0,
+        close=frame["close"] + 50.0,
+    )
+    base = run_all(PullbackStrategy(CFG, "normal"), FakeContext(frame), frame)
+    moved = run_all(PullbackStrategy(CFG, "normal"), FakeContext(shifted), shifted)
+    assert len(base) == len(moved) == 1
+    assert moved[0].bar_datetime == base[0].bar_datetime
+    assert moved[0].direction == base[0].direction
+    assert moved[0].stop_price == pytest.approx(base[0].stop_price + 50.0)
+    assert moved[0].score == pytest.approx(base[0].score)
+
+
 def test_entries_reset_when_regime_leaves_trend() -> None:
     """设计 §5.4 第 6 条：Regime 由 UP 变为非 UP 时入场计数清零（经 FLAT 中断也要清零）。"""
     frame = pullback_frame()

@@ -84,7 +84,7 @@
                      "sharpe": 0.37984544341459037, "pf": 1.244080037300775, "win_rate": 0.5333333333333333,
                      "payoff": 1.0885700326381782, "trades": 45, "cost_ratio": 0.024792873863446318}}
       ]},
-      {"id": "R-D", "strategy": "D", "batch": 3, "status": "pending", "trials": 0, "prereg_commit": "", "selected_scale": "", "runs": []},
+      {"id": "R-D", "strategy": "D", "batch": 3, "status": "in_progress", "trials": 0, "prereg_commit": "", "selected_scale": "", "runs": []},
       {"id": "R-P", "strategy": "portfolio", "batch": 4, "status": "pending", "trials": 0, "prereg_commit": "", "selected_scale": "", "runs": []},
       {"id": "R-H", "strategy": "holdout", "batch": 5, "status": "pending", "trials": 0, "prereg_commit": "", "selected_scale": "", "runs": []}
     ]

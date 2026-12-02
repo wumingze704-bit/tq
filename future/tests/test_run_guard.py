@@ -114,3 +114,27 @@ def test_perturb_config_changes_every_used_scale_block() -> None:
     # 原配置不被就地修改
     assert [raw["strategies"]["B"]["params"][scale]["W"] for scale in SCALES] == [4, 4, 4]
 
+
+def test_perturb_config_keeps_d_rsi_linkage() -> None:
+    """设计 §7.4 第 3 条：D 的 RSI 空头阈值 = 100 − 多头阈值，扰动多头阈值时同步联动。"""
+    raw = {
+        "strategies": {
+            "D": {
+                "params": {
+                    scale: {"rsi_long": 25, "rsi_short": 75, "sigma": 2.2} for scale in SCALES
+                }
+            }
+        }
+    }
+    up = raw
+    down = raw
+    for scale in perturbation_scales("selected"):
+        up = perturb_config(up, strategy="D", scale=scale, param="rsi_long", delta="+0.2")
+        down = perturb_config(down, strategy="D", scale=scale, param="rsi_long", delta="-0.2")
+    assert [(up["strategies"]["D"]["params"][scale]["rsi_long"], up["strategies"]["D"]["params"][scale]["rsi_short"])
+            for scale in SCALES] == [(30, 70)] * 3
+    assert [(down["strategies"]["D"]["params"][scale]["rsi_long"],
+             down["strategies"]["D"]["params"][scale]["rsi_short"]) for scale in SCALES] == [(20, 80)] * 3
+    # 未扰动参数不受影响
+    assert [up["strategies"]["D"]["params"][scale]["sigma"] for scale in SCALES] == [2.2, 2.2, 2.2]
+

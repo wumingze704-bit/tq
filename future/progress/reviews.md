@@ -463,6 +463,40 @@ scope = kline_and_signal；成交级偏差需任务 5 的 `cta/broker/tq.py`，�
   与 `progress/probe/R-{B,C}_diag_20261202.json` 中找到；R-A 参数平原数字来自重跑后的 8 个扰动运行。
 - 研究判定：R-A（failed，不受 D-18 影响）、R-B（failed）、R-C（failed）；未作废任何已作出的判定
   （D-17 在 R-B 正式运行之前修复，D-18 只影响诊断数字且两个轮次均由主门槛判 failed）。
+## 2026-12-02 R-D 实现与缺陷（D-19 / D-20 / D-21）
+
+### D-19 CLOSED：策略 D 的 ARMED 经过根数按滑窗内下标计算，回测中永不触发（2026-12-02）
+
+- 现象：R-D 预登记前的信号频率测算（2022-03-03 ~ 2024-02-29，c/m/RM/v）得到 0 个 ENTRY。
+- 复现：临时探针统计同一区间四品种共 13,176 根 1H，闸门通过 3,295 根、带内超卖/超买 49 根；
+  `scripts/signal_frequency.py` 仍输出 0 个信号。定位到 `on_bar` 用 `index = len(frame) - 1`（滑窗内下标）
+  记录 `armed_index`，而回测上下文返回固定 300 根的滑窗，`index` 恒为 299 → `elapsed` 恒为 0，
+  ARMED 永不进入 TRIGGERED（设计 §5.6 第 3 条的 t+1…t+3 窗口失效）。单元测试样本 < 300 根，未暴露。
+- 测试：`tests/test_strategy_d.py::test_sliding_window_counts_bars_since_armed`（340 根噪声 + 超卖 + 回带内，
+  修复前 `assert [] == [1]` 失败，修复后通过）。
+- 修复：`cta/strategies/d_meanrev.py` 改为按品种维护 `bar_seq`（每根 K 线 +1）与 `armed_seq`，
+  `elapsed = bar_seq − armed_seq`，并同步 `snapshot/restore`；提交 `87ad6ff`。
+- 影响：信号逻辑此前从未在回测中触发过，R-D 尚未预登记与运行，无需作废任何研究判定。
+
+### D-20 CLOSED：`--perturb rsi_long` 未联动空头阈值（2026-12-02）
+
+- 设计 §7.4 第 3 条规定 D 的可调参数为 σ、RSI 多头阈值（空头阈值联动 = 100 − 多头阈值）、`adx_max`。
+- 现象：`backtest/run.py::perturb_config` 只改被点名的键，扰动 `rsi_long` 后 `rsi_short` 保持原值，
+  参数平原诊断会跑出与设计不一致的参数组合（例如 30/75）。
+- 测试：`tests/test_run_guard.py::test_perturb_config_keeps_d_rsi_linkage`（+20% → 30/70，−20% → 20/80，
+  σ 不受影响），修复前失败、修复后通过。
+- 修复：`perturb_config` 在策略 D 且参数为 `rsi_long` 时同步 `rsi_short = 100 − rsi_long`；提交 `87ad6ff`。
+- 影响：R-A/R-B/R-C 的扰动对象不含 RSI，历史诊断数字不受影响；R-D 在预登记前修复。
+
+### D-21 CLOSED：策略 B / D 缺少平移不变性测试（2026-12-02）
+
+- 4 号指令第 1 步要求每个策略有「复权 OHLC 整体加常数后信号序列逐条相同」的测试；A、C 已有，
+  B、D 只有截断不变性测试。
+- 处理：补 `tests/test_strategy_b.py::test_shift_invariance` 与 `tests/test_strategy_d.py::test_shift_invariance`
+  （OHLC +50：信号时间/方向相同，止损价 +50，score 不变），两个测试在现有实现上直接通过，
+  说明 B 的信号逻辑本身不存在平移依赖，**R-B 已作出的 failed 判定不改变**（无代码改动，无需重跑）；
+  D 的平移测试同时补齐 R-D 的验收要求。提交 `87ad6ff`。
+
 
 
 

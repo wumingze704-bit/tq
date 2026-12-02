@@ -8,6 +8,7 @@ from datetime import date, timedelta
 import pytest
 
 from backtest.engine import BacktestResult
+from backtest.metrics import max_drawdown
 from backtest.walkforward import (
     SCALES,
     Fold,
@@ -19,6 +20,7 @@ from backtest.walkforward import (
     perturb_value,
     pick_scale,
     sensitivity,
+    stitch_equity,
     trend_share,
 )
 
@@ -144,3 +146,43 @@ def test_trials_counted_once_per_run(tmp_path, monkeypatch) -> None:
     outcome = execute_walkforward(None, None, lambda scale: [], cost=None, folds=folds, out_dir=tmp_path)
     assert outcome["trials"] == 3
     assert SCALES == ("conservative", "normal", "aggressive")
+
+
+def test_stitched_nav_compounds_across_folds() -> None:
+    """折间按折收益复利拼接，折界不重置净值、不产生假回撤（设计 §7.4 第 2 条、D-16）。"""
+    folds = [
+        {
+            "index": 0,
+            "equity_daily": [
+                {"trading_day": 20240102, "equity": 31000.0, "nav": 1.0},
+                {"trading_day": 20240103, "equity": 34100.0, "nav": 1.1},
+            ],
+        },
+        {
+            "index": 1,
+            "equity_daily": [
+                {"trading_day": 20240701, "equity": 31000.0, "nav": 1.0},
+                {"trading_day": 20240702, "equity": 29450.0, "nav": 0.95},
+            ],
+        },
+    ]
+    stitched = stitch_equity(folds)
+    navs = [row["nav"] for row in stitched]
+    assert navs == pytest.approx([1.0, 1.1, 1.1, 1.045])
+    assert max_drawdown(navs)[0] == pytest.approx(0.05)
+
+
+def test_stitched_nav_uses_unit_nav_ignoring_deposits() -> None:
+    """定投增加 units：拼接用折内单位净值，不用 `equity / 折首权益`（设计 §7.4 第 2 条、D-16）。"""
+    folds = [
+        {
+            "index": 0,
+            "equity_daily": [
+                {"trading_day": 20240102, "equity": 31000.0, "units": 31000.0, "nav": 1.0},
+                {"trading_day": 20240201, "equity": 32000.0, "units": 32000.0, "nav": 1.0},
+            ],
+        }
+    ]
+    stitched = stitch_equity(folds)
+    assert [row["nav"] for row in stitched] == pytest.approx([1.0, 1.0])
+    assert [row["dd"] for row in stitched] == pytest.approx([0.0, 0.0])

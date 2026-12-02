@@ -152,18 +152,32 @@ def pick_scale(is_calmar: Mapping[str, float], *, trades: int, sensitivity_value
 
 
 def stitch_equity(folds: Sequence[Mapping[str, object]]) -> list[dict]:
-    """把各折样本外净值按折首归一后拼接（设计 §7.4 第 2 条「拼接全部样本外区间评估」）。"""
+    """把各折样本外净值按折收益复利拼接（设计 §7.4 第 2 条「拼接全部样本外区间评估」）。
+
+    每折的 `nav` 是折内单位净值（已按定投的净值单位记账，折首为 1.0）；折间用折末净值作为增长因子
+    复利，折界不重置净值、不产生假回撤。峰谷与回撤按拼接后的净值曲线重算（D-16）。
+    """
     out: list[dict] = []
+    growth = 1.0
+    peak = 0.0
     for fold in folds:
         rows = list(fold.get("equity_daily", []))  # type: ignore[arg-type]
         if not rows:
             continue
-        base = float(rows[0]["equity"])
+        first = float(rows[0].get("nav", 1.0) or 1.0)
+        base_nav = first if first > 0.0 else 1.0
+        last = base_nav
         for row in rows:
             item = dict(row)
-            item["nav"] = float(row["equity"]) / base if base else 0.0
+            value = float(row.get("nav", 1.0) or 0.0)
+            item["nav"] = growth * value
             item["fold"] = int(fold.get("index", 0))  # type: ignore[arg-type]
+            peak = max(peak, float(item["nav"]))
+            item["peak_nav"] = peak
+            item["dd"] = 0.0 if peak <= 0.0 else max(0.0, 1.0 - float(item["nav"]) / peak)
             out.append(item)
+            last = value
+        growth *= last / base_nav
     return out
 
 

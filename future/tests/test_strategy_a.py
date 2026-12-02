@@ -113,6 +113,13 @@ def make_frame(
     )
 
 
+def test_not_against_rejects_missing_regime() -> None:
+    """Regime 缺失（预热不足）时 not_against 必须拒绝两个方向；off 不受影响。"""
+    assert BreakoutStrategy._direction_allowed("not_against", "") == (False, False)
+    assert BreakoutStrategy._direction_allowed("same", "") == (False, False)
+    assert BreakoutStrategy._direction_allowed("off", "") == (True, True)
+
+
 def bar_of(frame: pd.DataFrame, index: int, product: str = "FG") -> Bar:
     row = frame.iloc[index]
     return Bar(

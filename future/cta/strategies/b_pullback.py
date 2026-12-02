@@ -102,7 +102,8 @@ class PullbackStrategy(Strategy):
         mid_band = _tail(boll_mid)
         close = float(bar.close)
         theta = float(self.params["theta"])
-        label = str(ctx.regime(bar.product, theta))
+        regime = ctx.regime(bar.product, theta)
+        label = "" if regime is None else str(regime)
 
         pos = ctx.position(self.name, bar.product)
         if pos is not None:

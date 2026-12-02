@@ -30,12 +30,18 @@ def slope_series(high: object, low: object, close: object, cfg: RegimeCfg) -> pd
 
 
 def regime_labels(slope: pd.Series, close: pd.Series, ema_slow: pd.Series, theta: float) -> pd.Series:
-    """按 θ 给出 `UP` / `DOWN` / `FLAT`（设计 §5.2 三条判据），缺失值记为 `FLAT`。"""
-    up = (slope >= theta) & (close > ema_slow)
-    down = (slope <= -theta) & (close < ema_slow)
-    labels = pd.Series(FLAT, index=close.index, dtype=object)
-    labels[up.fillna(False)] = UP
-    labels[down.fillna(False)] = DOWN
+    """按 θ 给出 `UP` / `DOWN` / `FLAT`（设计 §5.2 三条判据）。
+
+    指标不可用（预热不足、数据缺口）时返回 `None`，**不能记为 FLAT**：FLAT 是有效的横盘
+    环境，D 与 `not_against` 会因此放行；缺失时策略必须保持 GATED。
+    """
+    valid = slope.notna() & ema_slow.notna() & close.notna()
+    up = valid & (slope >= theta) & (close > ema_slow)
+    down = valid & (slope <= -theta) & (close < ema_slow)
+    labels = pd.Series([None] * len(close), index=close.index, dtype=object)
+    labels[up] = UP
+    labels[down] = DOWN
+    labels[valid & ~up & ~down] = FLAT
     return labels
 
 

@@ -338,6 +338,34 @@ def test_gap_day_has_no_signals(tmp_path: Path) -> None:
     assert days_int[7] in strategy.seen
 
 
+def test_data_start_keeps_warmup_history(tmp_path: Path) -> None:
+    """折起点之前的历史必须保留给指标/Regime，但事件、净值与成交只能从折起点开始（设计 §5.1、§7.4）。"""
+    days = trading_days(count=20)
+    days_int = [day_int(day) for day in days]
+    frame = bars_frame(days, OLD)
+    store = make_store(tmp_path, {OLD: frame}, rolls_frame(days))
+    strategy = ScriptedStrategy(CFG)
+    engine = BacktestEngine(
+        CFG,
+        store,
+        [strategy],
+        cost=CostModel(CFG.costs, "base"),
+        data_end=days_int[-1],
+        data_start=days_int[10],
+        no_universe=True,
+    )
+    result = engine.run()
+
+    assert int(engine._frames[PRODUCT]["trading_day"].min()) < days_int[10]
+    assert strategy.seen and min(strategy.seen) >= days_int[10]
+    assert all(int(row["trading_day"]) >= days_int[10] for row in result.equity_daily)
+    first_dt = min(engine._timeline)
+    product, index = engine._timeline[first_dt][0]
+    assert int(engine._frames[product]["trading_day"].iloc[index]) >= days_int[10]
+    # 折起点的 ATR 已由预热历史计算，不是 NaN。
+    assert math.isfinite(float(engine._frames[product]["atr"].iloc[index]))
+
+
 def test_determinism_two_runs_identical(tmp_path: Path) -> None:
     """同一配置连续运行两次，metrics.json 完全一致（设计 §7.4 第 8 条）。"""
     days = trading_days(count=12)

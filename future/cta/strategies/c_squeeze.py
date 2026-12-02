@@ -117,7 +117,8 @@ class SqueezeStrategy(Strategy):
 
         q = float(self.params["q"])
         theta = float(self.params["theta"])
-        label = str(ctx.regime(bar.product, theta))
+        regime = ctx.regime(bar.product, theta)
+        label = "" if regime is None else str(regime)
         allow_long, allow_short = self._direction_allowed(self.params.get("regime", "off"), label)
         machine.on_context(bool(allow_long or allow_short))
         if machine.state == GATED:
@@ -237,6 +238,11 @@ class SqueezeStrategy(Strategy):
     def _direction_allowed(mode: object, label: str) -> tuple[bool, bool]:
         """`regime` 参数口径（设计 §5.1）：same / not_against / off。"""
         text = str(mode)
+        if text == "off":
+            return True, True
+        if label not in {"UP", "DOWN", "FLAT"}:
+            # 预热不足/数据缺口：没有有效日线方向，任何方向过滤都必须拒绝（设计 §5.1）。
+            return False, False
         if text == "same":
             return label == "UP", label == "DOWN"
         if text == "not_against":

@@ -452,10 +452,14 @@ class BacktestEngine:
             frame = self.market.signal_frame(product)
             if frame is None or frame.empty:
                 continue
-            if self.data_start:
-                frame = frame[frame["trading_day"] >= self.data_start]
             frame = frame.reset_index(drop=True)
-            if frame.empty:
+            # 预热：折起点之前的历史保留在 `_frames` 中供指标/Regime 使用，但不进入事件时间线，
+            # 也不产生成交、净值或定投（设计 §5.1 `warmup_bars`、§7.4 第 2 条）。
+            if self.data_start:
+                tradable = frame[frame["trading_day"] >= self.data_start]
+            else:
+                tradable = frame
+            if tradable.empty:
                 continue
             self._frames[product] = frame
             self._index_of[product] = {
@@ -463,6 +467,8 @@ class BacktestEngine:
             }
             self._gap[product] = self.market.gap_days(product)
             for index, row in enumerate(frame.itertuples(index=False)):
+                if self.data_start and int(row.trading_day) < self.data_start:
+                    continue
                 self._timeline.setdefault(int(row.datetime), []).append((product, index))
             self._build_day_slots(product, frame)
             daily = self._daily_adjusted(product, frame)
@@ -470,7 +476,10 @@ class BacktestEngine:
             days = [int(day) for day in daily.index]
             for theta in sorted(thetas):
                 labels = align_to_next_trading_day(table[f"regime_{theta}"], days)
-                self._regime[(product, theta)] = {int(day): str(value) for day, value in labels.items()}
+                self._regime[(product, theta)] = {
+                    int(day): (None if value is None else str(value))
+                    for day, value in labels.items()
+                }
             adx = align_to_next_trading_day(table["adx_d"], days)
             self._adx[product] = {
                 int(day): float(value) for day, value in adx.items() if float(value) == float(value)
@@ -538,8 +547,9 @@ class BacktestEngine:
             return math.nan
         return float(usable["atr"].iloc[-1])
 
-    def regime_value(self, product: str, theta: float) -> str:
-        return self._regime.get((product, float(theta)), {}).get(int(self.current_day), "FLAT")
+    def regime_value(self, product: str, theta: float) -> str | None:
+        """当前交易日的日线方向；预热不足或数据缺口返回 None（策略必须 GATED）。"""
+        return self._regime.get((product, float(theta)), {}).get(int(self.current_day))
 
     def adx_value(self, product: str) -> float:
         return self._adx.get(product, {}).get(int(self.current_day), math.nan)
@@ -828,7 +838,7 @@ class BacktestEngine:
                 "product": pos.product,
                 "strategy": pos.strategy,
                 "scale": pos.scale,
-                "regime": self.regime_value(pos.product, 0.4),
+                "regime": self.regime_value(pos.product, 0.4) or "UNKNOWN",
                 "symbol": str(fill.symbol),
                 "direction": int(pos.direction),
                 "entry_time": int(pos.entry_time),

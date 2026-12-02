@@ -97,7 +97,8 @@ class MeanRevStrategy(Strategy):
             return []
         adx_d = float(ctx.adx_d(bar.product))
         adx_max = float(self.params["adx_max"])
-        label = str(ctx.regime(bar.product, self.theta))
+        regime = ctx.regime(bar.product, self.theta)
+        label = "" if regime is None else str(regime)
         close, low, high = float(bar.close), float(bar.low), float(bar.high)
 
         pos = ctx.position(self.name, bar.product)

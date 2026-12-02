@@ -108,7 +108,8 @@ class BreakoutStrategy(Strategy):
             return []
 
         theta = float(params["theta"])
-        label = str(ctx.regime(bar.product, theta))
+        regime = ctx.regime(bar.product, theta)
+        label = "" if regime is None else str(regime)
         allow_long, allow_short = self._direction_allowed(params.get("regime", "off"), label)
         gate = atr >= float(params["k_atr"]) * atr_ref
         machine.on_context(bool(gate and (allow_long or allow_short)))
@@ -222,6 +223,11 @@ class BreakoutStrategy(Strategy):
     def _direction_allowed(mode: object, label: str) -> tuple[bool, bool]:
         """`regime` 参数口径（设计 §5.1）：same / not_against / off。"""
         text = str(mode)
+        if text == "off":
+            return True, True
+        if label not in {"UP", "DOWN", "FLAT"}:
+            # 预热不足/数据缺口：没有有效日线方向，任何方向过滤都必须拒绝（设计 §5.1）。
+            return False, False
         if text == "same":
             return label == "UP", label == "DOWN"
         if text == "not_against":

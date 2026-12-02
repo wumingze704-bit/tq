@@ -46,6 +46,14 @@ def test_flat_market_is_flat(cfg: RegimeCfg) -> None:
     assert frame["regime_0.4"].iloc[-1] == FLAT
 
 
+def test_missing_history_is_none_not_flat(cfg: RegimeCfg) -> None:
+    """预热不足（EMA60/ATR 尚未形成）不能记为 FLAT，否则 D 与 not_against 会误开仓。"""
+    bars = make_bars(np.linspace(100.0, 110.0, 10))
+    frame = regime_frame(bars, cfg, [0.4])
+    assert frame["regime_0.4"].iloc[-1] is None
+    assert frame["regime_0.4"].isna().all()
+
+
 def test_theta_boundary_more_strict(cfg: RegimeCfg) -> None:
     bars = make_bars(np.linspace(100.0, 220.0, 160))
     loose = regime_frame(bars, cfg, [0.4])

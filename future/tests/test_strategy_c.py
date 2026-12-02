@@ -92,6 +92,13 @@ def make_frame(closes: list[float], *, highs=None, lows=None, opens=None, adj: f
     )
 
 
+def test_not_against_rejects_missing_regime() -> None:
+    """Regime 缺失（预热不足）时 not_against 必须拒绝两个方向；off 不受影响。"""
+    assert SqueezeStrategy._direction_allowed("not_against", "") == (False, False)
+    assert SqueezeStrategy._direction_allowed("same", "") == (False, False)
+    assert SqueezeStrategy._direction_allowed("off", "") == (True, True)
+
+
 def bar_of(frame: pd.DataFrame, index: int, product: str = "v") -> Bar:
     row = frame.iloc[index]
     return Bar(

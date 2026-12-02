@@ -1,4 +1,4 @@
-﻿stage: research
+stage: research
 
 # 进度摘要（给人看；唯一可信来源是 progress/ledger.json）
 

@@ -229,3 +229,29 @@
   无设计变更；未作废任何已作出的研究判定。试验：trials_used 12/40（R-B 3、R-C 3）。
 - 未执行：`git push` 与 R-B/R-C 的 TqBacktest 交叉验证（K12 运维时段不联网），下次会话补。
 
+
+## 2026-12-02 研究 R-D 与收官（0-总控调度）
+
+- 开场：环境 ready（Python 3.11.9 / TqSdk 3.10.6）；HEAD=f96c699 与 last_green_commit=3bc482d 不一致 →
+  重跑三件套；`git pull --rebase` 失败（`Empty reply from server`，本会话不再 pull）；凭据可用，`net_preflight`
+  返回 `ok (quote)`；北京时间 21:57 不在 K12 运维时段。
+- 首轮 pytest 28 个失败（`proc.stdout=None`）已定位为未设置 `PYTHONIOENCODING=utf-8` 时子进程 GBK 输出导致
+  父进程解码失败；设置环境变量后连续全绿（348 → 修复后 354 passed）。非代码缺陷。
+- R-D（策略 D 均值回归）：
+  - 实现校验发现并修复 **D-19**（ARMED 经过根数按滑窗内下标计算 → 回测永不触发；修复前信号频率 0 个，
+    修复后 25 个）、**D-20**（`--perturb rsi_long` 未联动 rsi_short）、**D-21**（补 B/D 平移不变性测试），
+    提交 87ad6ff；缺陷记录 43a4298。
+  - 预登记 `progress/rounds/R-D.md`（ab6a3bb，哈希入账 3c9de7a），预计 27 个月约 28 笔。
+  - 正式运行 `runs/R-D/auto-wf-20261202-221323`（auto、trials=3、selected_scale=normal、逐折 normal×4），
+    入账 f49c68c。基准 PF 0.2277、盈亏比 1.0246、胜率 18.18%、11 笔、CAGR −1.57%、最大回撤 3.18%；
+    压力 PF 0.1632、极端 PF 0.1168。
+  - 诊断 9 个（stress、extreme、sigma/rsi_long/adx_max 各 ±20%、--no-universe），后台作业 r_d_diag 完成；
+    汇总 `progress/probe/R-D_diag_20261202.json`：跨品种 0%（RM 0.525、c/m 0.0、v 无成交）、跨环境通过、
+    蒙特卡洛 p95 5.04% 通过、参数平原最大下降 6.69%（基准 Calmar 为负，仅记录绝对值）。
+  - TqBacktest 交叉验证 `progress/probe/verify_tq_R-D_20261202.json`：executed，c/m 12 个月，signal_match 1.0。
+  - 判定 failed（压力 PF、胜率、跨品种一致、组合贡献不可验证）；不属于可设变体的原因。结果提交 2f86a41。
+- 收官：无 passed/conditional 策略 → R-P 与 R-H 记 exhausted（留出集从未读取，`holdout.used` 置真以禁止后续误用）；
+  写 `progress/CONCLUSION.md`（无可上线候选），`stage = closed`，重写 STATUS.md。
+- 复核：pytest 354 passed（guard_run 900 秒）；check_rules 违规 0 警告 0；verify_progress V1–V18 全 PASS。
+  无设计变更；D-19/D-20/D-21 均 CLOSED；未作废任何研究判定。
+

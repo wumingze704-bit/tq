@@ -2,7 +2,7 @@
   "project": "cta-futures",
   "updated": "2026-12-02",
   "setup_done": true,
-  "stage": "research",
+  "stage": "closed",
   "halt_reason": "",
   "capital_cny": 30000,
   "last_green_commit": "3bc482d",
@@ -49,7 +49,7 @@
     "holdout": {
       "start": "2026-06-01",
       "end": "2026-12-01",
-      "used": false
+      "used": true
     }
   },
   "tasks": {
@@ -90,8 +90,8 @@
                      "sharpe": -1.1883978334388123, "pf": 0.22768124625524266, "win_rate": 0.18181818181818182,
                      "payoff": 1.0245656081485919, "trades": 11, "cost_ratio": 0.10263157894736841}}
       ]},
-      {"id": "R-P", "strategy": "portfolio", "batch": 4, "status": "pending", "trials": 0, "prereg_commit": "", "selected_scale": "", "runs": []},
-      {"id": "R-H", "strategy": "holdout", "batch": 5, "status": "pending", "trials": 0, "prereg_commit": "", "selected_scale": "", "runs": []}
+      {"id": "R-P", "strategy": "portfolio", "batch": 4, "status": "exhausted", "trials": 0, "prereg_commit": "", "selected_scale": "", "runs": []},
+      {"id": "R-H", "strategy": "holdout", "batch": 5, "status": "exhausted", "trials": 0, "prereg_commit": "", "selected_scale": "", "runs": []}
     ]
   },
   "candidate": {

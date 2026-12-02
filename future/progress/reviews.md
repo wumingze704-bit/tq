@@ -501,3 +501,31 @@ scope = kline_and_signal；成交级偏差需任务 5 的 `cta/broker/tq.py`，�
 
 
 
+
+## R-D 机械复核与设计一致性（2026-12-02）
+
+| 命令 | 结果 |
+| --- | --- |
+| `scripts/guard_run.py --timeout 900 -- .venv/Scripts/python.exe -m pytest tests -q` | `354 passed in 36.04s`（exit 0） |
+| `.venv/Scripts/python.exe scripts/check_rules.py` | `违规 0 条，警告 0 条`（exit 0） |
+| `.venv/Scripts/python.exe scripts/verify_progress.py` | `V1–V18 全 PASS，FAILURES 0`（exit 0） |
+
+- 环境性失败说明（不计 D 编号）：本会话首轮 pytest 出现 28 个 `proc.stdout=None`。已复现根因：
+  未设置 `PYTHONIOENCODING=utf-8` 时，子脚本按 GBK 输出、测试按 UTF-8 解码，reader 线程
+  `UnicodeDecodeError` 使 `CompletedProcess.stdout=None`；设置环境变量后同一命令连续 3 次 348 passed、
+  修复后 354 passed。属工具环境问题，不是代码缺陷（与上一会话记录一致）。
+- 设计一致性：R-D.md 的三档参数逐字对照 `config/strategies.toml`（sigma 2.5/2.2/2.0、RSI 20/25/30 与
+  80/75/70、adx_max 18/20/22、T 12/18/24；模块级 boll_len=20、rsi_len=14、theta=0.4、trigger_bars=3、
+  stop_buffer_atr=0.25、tp_r=1.2、adx_exit_add=5）；判定门槛照抄设计 §7.5 的 D 行与 §7.4 第 4–7 条；
+  「组合贡献」按预登记在无趋势组合基准时记为未满足，未放宽任何门槛；C1–C8 不可变约束未被修改（V11 PASS）。
+- TqSdk 口径：本轮未改 TqSdk 调用代码（改动为策略状态机、扰动联动与测试）。联网前 `net_preflight`
+  返回 `ok (quote)`；TqBacktest 交叉验证在 c、m 两品种、12 个月窗口（20250501–20260529）执行，
+  `signal_match = 1.0`，未读取留出集（`data_end = 20260529`，`holdout` 未参与任何运行）。
+- 数字核对：R-D 表中的每个数字来自 `runs/R-D/auto-wf-20261202-221323/metrics.json`、
+  `runs/R-D/selected-diagnostic-*/metrics.json`、`progress/probe/R-D_diag_20261202.json` 与
+  `progress/probe/verify_tq_R-D_20261202.json`；`ledger.metrics` 与 `metrics.json` 一致（V3 PASS）。
+- 研究判定：R-D 为 failed；D-19 在预登记前修复，R-D 唯一正式运行在修复后，未作废任何 run；
+  R-A/R-B/R-C 的判定不受 D-20（RSI 联动，只影响未来 D 诊断）与 D-21（补测试，无代码改动）影响。
+  按 4 号指令第四节，无 passed/conditional 策略 → R-P 与 R-H 记 exhausted；按第七节写
+  `progress/CONCLUSION.md`，stage = closed。
+

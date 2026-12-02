@@ -1,0 +1,98 @@
+{
+  "summary": {
+    "cagr": -0.030293640292254898,
+    "max_dd": 0.057025756355873924,
+    "calmar": -0.5312273300367109,
+    "sharpe": -1.1412503038692963,
+    "max_dd_days": 171,
+    "pf": 0.0,
+    "win_rate": 0.0,
+    "payoff": 0.0,
+    "trades": 4,
+    "cost_ratio": null,
+    "exp_r": -1.0,
+    "gap_over_1r": 0,
+    "entry_abandon": 0
+  },
+  "groups": {
+    "strategy": {
+      "A": {
+        "pf": 0.0,
+        "win_rate": 0.0,
+        "payoff": 0.0,
+        "trades": 4,
+        "cost_ratio": null,
+        "exp_r": -1.0,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      }
+    },
+    "product": {
+      "MA": {
+        "pf": 0.0,
+        "win_rate": 0.0,
+        "payoff": 0.0,
+        "trades": 4,
+        "cost_ratio": null,
+        "exp_r": -1.0,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      }
+    },
+    "sector": {
+      "能源化工": {
+        "pf": 0.0,
+        "win_rate": 0.0,
+        "payoff": 0.0,
+        "trades": 4,
+        "cost_ratio": null,
+        "exp_r": -1.0,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      }
+    },
+    "year": {
+      "2025": {
+        "pf": 0.0,
+        "win_rate": 0.0,
+        "payoff": 0.0,
+        "trades": 4,
+        "cost_ratio": null,
+        "exp_r": -1.0,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      }
+    },
+    "regime": {
+      "FLAT": {
+        "pf": 0.0,
+        "win_rate": 0.0,
+        "payoff": 0.0,
+        "trades": 1,
+        "cost_ratio": null,
+        "exp_r": -0.9999999999999999,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "UP": {
+        "pf": 0.0,
+        "win_rate": 0.0,
+        "payoff": 0.0,
+        "trades": 3,
+        "cost_ratio": null,
+        "exp_r": -1.0,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      }
+    }
+  },
+  "meta": {
+    "title": "",
+    "trades": 4,
+    "days": 482,
+    "equity_start": 1.0,
+    "equity_end": 0.9429742436441261,
+    "kind": "diagnostic",
+    "trials": 0
+  }
+}

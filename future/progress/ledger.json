@@ -60,7 +60,7 @@
   },
   "research": {
     "trial_budget": 40,
-    "trials_used": 12,
+    "trials_used": 15,
     "rounds": [
       {"id": "R-A", "strategy": "A", "batch": 1, "status": "failed", "trials": 6, "prereg_commit": "4406218", "selected_scale": "normal", "runs": [
         {"dir": "runs/R-A/auto-wf-20261202-073343", "kind": "wf", "trials": 3, "cost": "base", "data_end": 20260529, "pass": false, "void": "D-16",
@@ -84,7 +84,12 @@
                      "sharpe": 0.37984544341459037, "pf": 1.244080037300775, "win_rate": 0.5333333333333333,
                      "payoff": 1.0885700326381782, "trades": 45, "cost_ratio": 0.024792873863446318}}
       ]},
-      {"id": "R-D", "strategy": "D", "batch": 3, "status": "in_progress", "trials": 0, "prereg_commit": "ab6a3bb", "selected_scale": "", "runs": []},
+      {"id": "R-D", "strategy": "D", "batch": 3, "status": "in_progress", "trials": 3, "prereg_commit": "ab6a3bb", "selected_scale": "normal", "runs": [
+        {"dir": "runs/R-D/auto-wf-20261202-221323", "kind": "wf", "trials": 3, "cost": "base", "data_end": 20260529, "pass": false,
+         "metrics": {"cagr": -0.01567466188651745, "max_dd": 0.03179934461220324, "calmar": -0.49292405480904716,
+                     "sharpe": -1.1883978334388123, "pf": 0.22768124625524266, "win_rate": 0.18181818181818182,
+                     "payoff": 1.0245656081485919, "trades": 11, "cost_ratio": 0.10263157894736841}}
+      ]},
       {"id": "R-P", "strategy": "portfolio", "batch": 4, "status": "pending", "trials": 0, "prereg_commit": "", "selected_scale": "", "runs": []},
       {"id": "R-H", "strategy": "holdout", "batch": 5, "status": "pending", "trials": 0, "prereg_commit": "", "selected_scale": "", "runs": []}
     ]

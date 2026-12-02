@@ -361,3 +361,21 @@ c3 运行说明：`--strategy-module tests.fixtures.dummy_strategy`（哑策略�
 
 `StrategyContext` 增加 `price_tick(product)`：止损距离取整需要最小变动价位；回测由
 `BacktestEngine.price_tick_value` 实现，实盘上下文留给任务 5。设计 §2.6、§3.5 相关描述同步更新。
+
+## 2026-12-02（会话 3）R-A 诊断与 D-16
+
+### D-16（CLOSED）Walk-Forward 拼接净值的折界重置与定投口径错误
+
+- 现象：`backtest/walkforward.py::stitch_equity` 把每折样本外净值按「折首归一」后直接首尾相接，折界处净值从
+  折末值跳回 1.0（R-A 正式运行实测 20240830 的 1.1613 → 20240902 的 1.0，20250228 的 1.1613 → 20250303 的 1.0，
+  20250829 的 1.1055 → 20250901 的 1.0），使拼接曲线的最大回撤、CAGR、Sharpe、Calmar 全部失真；
+  同时 `nav = equity / 折首权益` 把每月定投 1,000 元当作收益，进一步高估净值。
+- 证据：`runs/R-A/auto-wf-20261202-073343/equity.csv` 的折界行；`metrics.summary.max_dd = 0.1389` 恰为折界跳空值。
+- 复现测试：`tests/test_walkforward.py::test_stitched_nav_compounds_across_folds`、
+  `test_stitched_nav_uses_unit_nav_ignoring_deposits`（新增，修复前失败）。
+- 修复：折内使用引擎的单位净值 `nav`（已按定投单位记账），折间以折末净值作为增长因子复利；峰谷与回撤按拼接后
+  净值重算。提交 `9859643`。
+- 影响：R-A 正式运行 `auto-wf-20261202-073343` 的派生指标（max_dd/cagr/sharpe/calmar/蒙特卡洛用权益）作废，
+  `runs[].void = "D-16"`，重跑后的运行为准；PF、盈亏比、胜率、笔数不受影响（均按成交明细计算）。
+  参数平原、压力/极端成本诊断同样依赖 Calmar，故诊断作业 `r_a_diag` 已中止并按修复后代码重跑。
+

@@ -442,5 +442,28 @@ scope = kline_and_signal；成交级偏差需任务 5 的 `cta/broker/tq.py`，�
   更正为「最大 30.47%（k_atr=+0.2，Calmar −0.407 → −0.531，4 笔）不通过」，R-A.md 已同步更正；
   压力/极端成本与固定全池对照不受影响，沿用原运行。R-A 判定 failed 不变。
 
+## 会话复核（2026-12-02，R-B / R-C / D-17 / D-18）
+
+| 命令 | 结果 |
+| --- | --- |
+| `scripts/guard_run.py --timeout 900 -- .venv/Scripts/python.exe -m pytest tests -q` | `348 passed in 35.41s`（exit 0） |
+| `.venv/Scripts/python.exe scripts/check_rules.py` | `违规 0 条，警告 0 条`（exit 0） |
+| `.venv/Scripts/python.exe scripts/verify_progress.py` | `V1–V18 全 PASS，FAILURES 0`（exit 0） |
+
+- 缺陷：D-17（策略 B 入场计数跨 FLAT 未清零，5121438）、D-18（`--scale selected` 扰动作用错块，d3fdc53），均 CLOSED；
+  另记一条环境性缺陷说明：会话内 `taskkill` 连带终止终端后丢失 `PYTHONUTF8/PYTHONIOENCODING`，
+  导致 28 个「子进程 stdout 解码」测试失败（非代码缺陷，重设环境变量后全绿），未计入 D 编号。
+- 设计一致性：R-B 三档参数逐字核对 `config/strategies.toml` 与 R-B.md 一致；R-C 的 `q/L/regime/theta/T`
+  与模块级 `boll_len/boll_k/bbw_rank_len/trigger_atr/m_vol/invalid_q_add` 逐项一致；
+  R-C 触发判定改为「先用本根之前的箱体判定，再把本根并入箱体」，避免突破根抬高自身箱体（设计 §5.5 第 2、5 条）。
+- TqSdk 口径：本轮未改动任何 TqSdk 调用；WF、诊断与结论全部来自本地快照（`data/raw/20261201`），
+  `data_end = 20260529`，未触碰留出集（`holdout.used = false`）。TqBacktest 复核因会话起始于 K12 运维时段未执行，
+  R-B/R-C 均如实记 `not_executed`。
+- 数字核对：R-B 与 R-C 结果表的每个数字均可在 `runs/R-B/auto-wf-20261202-192905`、`runs/R-C/auto-wf-20261202-201416`
+  与 `progress/probe/R-{B,C}_diag_20261202.json` 中找到；R-A 参数平原数字来自重跑后的 8 个扰动运行。
+- 研究判定：R-A（failed，不受 D-18 影响）、R-B（failed）、R-C（failed）；未作废任何已作出的判定
+  （D-17 在 R-B 正式运行之前修复，D-18 只影响诊断数字且两个轮次均由主门槛判 failed）。
+
+
 
 

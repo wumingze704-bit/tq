@@ -203,3 +203,29 @@
   固定尺度诊断跳过样本内比较后，单项诊断 65 秒（提交 dae97fc）。
 - 试验：trials_used 6/40（R-A 作废首跑 3 + 重跑 3）。下一轮：R-B `--scale auto`。
 
+## 2026-12-02 会话 4（R-B、R-C、D-17、D-18；0-总控调度）
+
+- 开场检查：北京时间 19:22 落在 K12 运维时段（18:55–19:35）→ 本会话不做任何联网步骤；`job.py status` 显示
+  `r_a_diag4` 已完成（R-A 11 项诊断已入账）；HEAD 8ef1345 ≠ last_green_commit，重跑 pytest（337 passed）、
+  check_rules（0/0）、verify（V1–V18 PASS）后把 last_green_commit 更新为 8ef1345（411ff48）。
+- R-B：先复核对预登记（e6f94b1）与 `cta/strategies/b_pullback.py`。**运行前发现 D-17**（入场计数在
+  `Regime` 经 FLAT 中断时未清零，违背设计 §5.4 第 6 条）：写复现测试后修复（5121438），并中止已启动的 WF 作业
+  （PID 30644，作废目录已删除，不产生试验计数）。
+  正式运行 `runs/R-B/auto-wf-20261202-192905`（trials=3、selected_scale=conservative、
+  逐折 conservative/aggressive/conservative/conservative）：PF 0.9533、盈亏比 1.6947、胜率 36%、
+  25 笔、最大回撤 2.67%、CAGR −0.03%。压力 PF 0.7105、极端 PF 0.5089；跨品种 2/3 > 1；
+  跨环境最大回撤 1.45%/0.00%；蒙特卡洛 95 分位 6.11%。**判 failed**（PF、盈亏比、笔数三项不通过）。
+- **诊断阶段发现 D-18**：`--scale selected` 时 `--perturb` 落在配置默认尺度块（normal），对实际逐折尺度无效
+  （6 个扰动运行与基准逐位相同）。新增 `perturbation_scales()` 使 `auto/selected` 扰动三档同名参数（d3fdc53，
+  2 个新测试），随后重跑 R-B 全部 9 项诊断、R-A 的 8 项扰动诊断（`runs/R-{A,B}`、`progress/probe/R-*_diag_*.json`），
+  R-A 参数平原由「5.58% 仅记录」更正为「30.47% 不通过」（R-A 判定 failed 不变）。
+- R-C：实现 `cta/strategies/c_squeeze.py`（设计 §5.5）与 `tests/test_strategy_c.py`（8 项，含截断/平移不变性、
+  真实价格分母、箱体不被突破根抬高），pytest 348 passed、check_rules 0/0（024086c）；
+  笔数测算 118 个信号 / 23.92 个月 → 约 133 笔（`progress/rounds/R-C_freq.json`）；预登记单独提交 6e6aa58。
+  正式运行 `runs/R-C/auto-wf-20261202-201416`（trials=3、selected_scale=conservative）：
+  PF 1.2441、盈亏比 1.0886、胜率 53.33%、45 笔、CAGR 2.45%、最大回撤 8.07%；压力 PF 0.9854、极端 0.8085；
+  跨品种 3/4 > 1；参数平原不通过（q±20% 使 Calmar 由 0.304 转负）。**判 failed**（压力 PF、盈亏比、笔数三项不通过）。
+- 复核：pytest 348 passed、check_rules 违规 0/警告 0、verify V1–V18 全 PASS；D-17、D-18 均 CLOSED；
+  无设计变更；未作废任何已作出的研究判定。试验：trials_used 12/40（R-B 3、R-C 3）。
+- 未执行：`git push` 与 R-B/R-C 的 TqBacktest 交叉验证（K12 运维时段不联网），下次会话补。
+

@@ -412,3 +412,15 @@ scope = kline_and_signal；成交级偏差需任务 5 的 `cta/broker/tq.py`，�
   未宣称成交级偏差；成交级比较留待任务 5 的 `cta/broker/tq.py`。
 - 试验计数：R-A 共 6 次（作废首跑 3 + 重跑 3），`trials_used = 6/40`。
 
+### D-17 CLOSED：策略 B 入场计数在 Regime 经 FLAT 中断时未清零（2026-12-02）
+
+- 复现：`tests/test_strategy_b.py::test_entries_reset_when_regime_leaves_trend`。
+  修复前（`git stash push -- cta/strategies/b_pullback.py` 后运行）：`1 failed`，
+  `AssertionError: assert 1 == 0`（`entries=1`、`trend='UP'`）。
+- 缺陷：`cta/strategies/b_pullback.py` 把「`Regime` 变化 → 入场计数清零」放在 `machine.state == GATED`
+  早退之后。日线 `UP → FLAT` 时提前 return，计数未清零；再回到 `UP` 时 `trend` 仍为 `UP`，
+  整段趋势的 `max_entries` 上限跨多次 FLAT 中断累计，少于设计 §5.4 第 6 条要求的入场次数。
+- 修复：把清零移到 GATED 判断之前，提交随本次修复（修复后 `8 passed`，全量 `338 passed`）。
+  影响范围：仅策略 B（策略 A/D 无每段趋势计数），R-A 判定不受影响。
+
+

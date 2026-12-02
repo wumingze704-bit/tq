@@ -211,3 +211,28 @@ def test_truncation_invariance() -> None:
         (s.bar_datetime, s.direction, s.stop_price) for s in want
     ]
 
+
+def test_entries_reset_when_regime_leaves_trend() -> None:
+    """设计 §5.4 第 6 条：Regime 由 UP 变为非 UP 时入场计数清零（经 FLAT 中断也要清零）。"""
+    frame = pullback_frame()
+    ctx = FakeContext(frame)
+    strategy = PullbackStrategy(CFG, "normal")
+    run_all(strategy, ctx, frame)
+    state = strategy._state("rb")
+    assert state.entries == 1                 # 本段趋势已入场 1 次
+
+    # 同一段趋势内继续出现 UP：计数不清零
+    extra = frame.iloc[-1].copy()
+    extra["datetime"] = int(frame["datetime"].iloc[-1]) + 3_600_000_000_000
+    extended = pd.concat([frame, extra.to_frame().T], ignore_index=True)
+    ctx.frame = extended
+    ctx.index = len(extended) - 1
+    strategy.on_bar(ctx, bar_of(extended, len(extended) - 1))
+    assert state.entries == 1
+
+    # Regime 变为 FLAT：段趋势结束，计数清零
+    ctx.label = "FLAT"
+    strategy.on_bar(ctx, bar_of(extended, len(extended) - 1))
+    assert state.entries == 0
+
+

@@ -130,14 +130,17 @@ class PullbackStrategy(Strategy):
         elif machine.state == TRIGGERED:
             machine.on_rejected()
 
+        if state.trend != label:
+            # 设计 §5.4 第 6 条：Regime 由 UP（或 DOWN）变为非该方向时入场计数清零；
+            # 清零必须发生在 GATED 早退之前，否则经 FLAT 中断后计数不会重置。
+            state.trend = label
+            state.entries = 0
+
         aligned = (label == "UP" and fast > slow) or (label == "DOWN" and fast < slow)
         machine.on_context(bool(aligned))
         if machine.state == GATED:
             state.side = 0
             return []
-        if state.trend != label:
-            state.trend = label
-            state.entries = 0
         if machine.state == COOLDOWN:
             state.side = 0
             machine.on_cooldown_end()

@@ -423,4 +423,20 @@ scope = kline_and_signal；成交级偏差需任务 5 的 `cta/broker/tq.py`，�
 - 修复：把清零移到 GATED 判断之前，提交随本次修复（修复后 `8 passed`，全量 `338 passed`）。
   影响范围：仅策略 B（策略 A/D 无每段趋势计数），R-A 判定不受影响。
 
+### D-18 CLOSED：`--scale selected` 时参数扰动作用到错误尺度块，参数平原诊断失效（2026-12-02）
+
+- 证据（原始输出）：`runs/R-B/selected-diagnostic-20261202-19*` 的 6 个扰动运行（θ / p_atr / W 各 ±20%）
+  与基准运行的 `metrics.json` 全部 25 笔、PF 0.9533、Calmar −0.0103 逐位相同；R-A 亦有多项扰动与基准相同。
+- 原因：`backtest/run.py::main` 在 `--scale selected` 时把扰动尺度取为「配置默认尺度」（B/A 均为 `normal`），
+  而该运行实际使用 `--fold-scales-from` 的逐折尺度（R-B：conservative/aggressive/conservative/conservative），
+  被扰动的 `normal` 块根本没被使用 → 扰动完全无效（设计 §7.4 第 2、4 条要求诊断沿用同一组逐折尺度）。
+- 复现：新增 `tests/test_run_guard.py::test_perturbation_scales_cover_all_when_scale_not_fixed`
+  与 `test_perturb_config_changes_every_used_scale_block`；修复前 `perturbation_scales` 不存在，
+  旧逻辑对 `selected` 只返回配置默认尺度，两个测试在旧逻辑下分别失败（前者无该函数、后者仅 `normal` 块变化）。
+- 修复：新增 `perturbation_scales()`，`auto`/`selected` 时对三档同名参数同时施加同一 **相对** ±20% 扰动；
+  固定尺度仍只扰该档。commit 见本次修复提交。
+- 影响范围：R-A、R-B 的参数平原数字均需重跑诊断（`kind=diagnostic`，不计试验）；两者判定均由主门槛
+  （PF、盈亏比、笔数）决定，不受参数平原影响，故研究判定不作废。
+
+
 

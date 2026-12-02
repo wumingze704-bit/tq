@@ -182,6 +182,18 @@ def perturb_config(
     return body
 
 
+def perturbation_scales(scale: str) -> list[str]:
+    """扰动应作用的参数块（设计 §7.4 第 2、4 条）。
+
+    固定尺度（`conservative` / `normal` / `aggressive`）只扰该档；`auto` 与 `selected`
+    的逐折尺度由运行决定，扰动必须覆盖三档同名参数，否则落在配置默认尺度块上，
+    对实际使用的尺度块毫无影响（诊断失效）。
+    """
+    name = str(scale)
+    return [name] if name in SCALES else [str(item) for item in SCALES]
+
+
+
 def load_fold_scales(run_dir: Path) -> dict[int, str]:
     """从 wf 运行的 `meta.json` 读取逐折尺度（`--fold-scales-from` 与 `--scale selected`）。"""
     meta_path = Path(run_dir) / "meta.json"
@@ -281,8 +293,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     names = [item.strip() for item in str(args.strategies).split(",") if item.strip()]
     if args.perturb:
         param, _, delta = str(args.perturb).partition("=")
-        scale = args.scale if args.scale in SCALES else (cfg.strategies.strategies[names[0]].scale or "normal")
-        raw = perturb_config(raw, strategy=names[0], scale=scale, param=param, delta=delta or "+")
+        for scale in perturbation_scales(args.scale):
+            raw = perturb_config(raw, strategy=names[0], scale=scale, param=param, delta=delta or "+")
         cfg = build_from_raw(raw, source=str(config_dir))
     kind, _ = classify_kind(
         mode=args.mode,

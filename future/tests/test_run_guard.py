@@ -10,10 +10,12 @@ from backtest.run import (
     KIND_HOLDOUT,
     KIND_WF,
     classify_kind,
+    perturb_config,
+    perturbation_scales,
     resolve_data_end,
     resolve_trials,
 )
-from backtest.walkforward import Fold, execute_walkforward
+from backtest.walkforward import SCALES, Fold, execute_walkforward
 
 LEDGER = {
     "data": {
@@ -91,3 +93,24 @@ def test_walkforward_never_reads_beyond_fold_bounds(monkeypatch) -> None:
         outside = [call for call in calls if (call["start"], call["end"]) == (fold.oos_start, fold.oos_end)]
         assert len(inside) == 3 and len(outside) == 1
         assert fold.oos_end <= 20221230
+
+
+def test_perturbation_scales_cover_all_when_scale_not_fixed() -> None:
+    """D-18：`--scale selected/auto` 的逐折尺度未知于配置，扰动须覆盖三档同名参数。"""
+    assert perturbation_scales("normal") == ["normal"]
+    assert perturbation_scales("conservative") == ["conservative"]
+    assert perturbation_scales("aggressive") == ["aggressive"]
+    assert perturbation_scales("selected") == list(SCALES)
+    assert perturbation_scales("auto") == list(SCALES)
+
+
+def test_perturb_config_changes_every_used_scale_block() -> None:
+    """修复前只扰 `normal` 块，实际使用的 conservative/aggressive 块不变，参数平原诊断失效。"""
+    raw = {"strategies": {"B": {"params": {scale: {"W": 4} for scale in SCALES}}}}
+    body = raw
+    for scale in perturbation_scales("selected"):
+        body = perturb_config(body, strategy="B", scale=scale, param="W", delta="+0.2")
+    assert [body["strategies"]["B"]["params"][scale]["W"] for scale in SCALES] == [5, 5, 5]
+    # 原配置不被就地修改
+    assert [raw["strategies"]["B"]["params"][scale]["W"] for scale in SCALES] == [4, 4, 4]
+

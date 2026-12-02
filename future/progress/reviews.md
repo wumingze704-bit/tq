@@ -379,3 +379,24 @@ c3 运行说明：`--strategy-module tests.fixtures.dummy_strategy`（哑策略�
   `runs[].void = "D-16"`，重跑后的运行为准；PF、盈亏比、胜率、笔数不受影响（均按成交明细计算）。
   参数平原、压力/极端成本诊断同样依赖 Calmar，故诊断作业 `r_a_diag` 已中止并按修复后代码重跑。
 
+
+### 机械复核（D-16 与 R-A 重跑、诊断汇总工具）
+
+| 命令 | 结果 |
+| --- | --- |
+| `python -m pytest tests -q`（PYTHONUTF8=1，经 guard_run 900 s） | `336 passed`（31.1 s；新增 2 个拼接净值用例） |
+| `python scripts/check_rules.py` | 违规 0 条，警告 0 条 |
+| `python scripts/verify_progress.py` | V1–V18 全部 PASS，FAILURES 0 |
+
+设计一致性：`stitch_equity` 恢复「拼接全部样本外区间评估」的复利含义（设计 §7.4 第 2 条），
+折内净值改用引擎按定投单位记账的 `nav`（规则页 C1）；重跑运行的 PF/盈亏比/胜率/笔数与作废运行逐项一致
+（`0.3796 / 0.4880 / 0.4375 / 16`），仅派生指标变化，符合缺陷只影响聚合口径的判断。
+
+TqSdk 口径：本轮改动不涉及 TqSdk 调用；TqBacktest 交叉验证按 K9/K11 用 `TqSim + TqBacktest`
+（三个 CPU 品种、12 个月、`wait_update` 免 deadline 有规则页允许的例外标记），结果
+`progress/probe/verify_tq_R-A_20261202.json`：signal_match 0.9945（FG 0.9861、SA 1.0、MA 1.0），
+scope = kline_and_signal；成交级偏差需任务 5 的 `cta/broker/tq.py`，本项不冒充。
+
+数字核对：重跑数字来自 `runs/R-A/auto-wf-20261202-184700/metrics.json` 与 `meta.json`；
+作废运行数字保留在 `runs/R-A/auto-wf-20261202-073343/`。
+

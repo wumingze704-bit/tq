@@ -185,3 +185,16 @@
 - 新增工具：`scripts/signal_frequency.py`（预登记笔数测算）、`scripts/diag_round.py`（诊断批处理）。
 - 复核：pytest 334 passed、check_rules 0/0、verify_progress PASS；D-01 CLOSED；DC-09 记录。
 - 本会话因上下文预算停止；后台作业 `r_a_wf2` 已结束，无运行中作业。
+
+## 2026-12-02（会话 3）
+
+- 开场：check_environment ready（3.11.9 / tqsdk 3.10.6）；凭据可用；net_preflight ok；无运行中作业遗留。
+- 发现并修复 D-16：WF 拼接净值在折界重置为 1.0、且用 `equity / 折首权益` 把定投当收益。
+  复现测试 2 个 → 修复 `backtest/walkforward.py::stitch_equity`（提交 `9859643`）。
+- R-A：作废旧运行 `auto-wf-20261202-073343`（void=D-16，试验仍计），重跑 `auto-wf-20261202-184700`
+  （trials 3 → R-A 共 6，trials_used 6/40）：PF 0.380、盈亏比 0.488、胜率 43.8%、16 笔、
+  CAGR −4.2%、最大回撤 10.4%、Calmar −0.41、Sharpe −0.99 → 三项主门槛不通过，等待诊断后定稿。
+- 新增 `scripts/diag_summary.py`：跨品种 PF、趋势年/震荡年分组（核心池 θ=0.4，样本内起点起算）、
+  参数平原与固定全池汇总；TqBacktest 交叉验证 signal_match 0.9945（12 个月、FG/SA/MA）。
+- 诊断批处理 `r_a_diag2` 已启动（11 项，修复后代码）；提交 `4ffa188`。
+

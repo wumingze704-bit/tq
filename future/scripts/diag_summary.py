@@ -141,18 +141,27 @@ def parse_command(meta: Mapping[str, object]) -> dict:
     }
 
 
-def summarize_diagnostics(round_dir: Path, commit: str) -> list[dict]:
-    """同一 git commit 的诊断运行摘要（设计 §7.4 第 3、4 条）。"""
+def run_stamp(run_dir: Path) -> str:
+    """运行目录名末尾的 `YYYYMMDD-HHMMSS` 时间戳（用于诊断归属筛选）。"""
+    parts = run_dir.name.split("-")
+    if len(parts) >= 2 and len(parts[-2]) == 8 and len(parts[-1]) == 6:
+        return f"{parts[-2]}-{parts[-1]}"
+    return ""
+
+
+def summarize_diagnostics(round_dir: Path, since: str = "") -> list[dict]:
+    """归入该 wf 运行的诊断摘要（不早于 wf 运行时间戳；设计 §7.4 第 3、4 条）。"""
     out: list[dict] = []
     for run_dir in sorted(path for path in round_dir.glob("diagnostic-*") if path.is_dir()):
-        meta = read_json(run_dir / "meta.json")
-        if commit and str(meta.get("git_commit") or "") != commit:
+        if since and run_stamp(run_dir) < since:
             continue
+        meta = read_json(run_dir / "meta.json")
         metrics = read_json(run_dir / "metrics.json")
         summary = metrics.get("summary") or {}
         out.append(
             {
                 "dir": run_dir.relative_to(ROOT).as_posix(),
+                "git_commit": meta.get("git_commit"),
                 "command": parse_command(meta),
                 "selected_scale": meta.get("selected_scale"),
                 "summary": {
@@ -198,7 +207,7 @@ def build_summary(run_dir: Path, round_dir: Path, cfg, store: KlineStore, end: i
         "classes": {str(year): label for year, label in classes.items()},
         "groups": year_returns(equity, classes),
     }
-    diagnostics = summarize_diagnostics(round_dir, str(meta.get("git_commit") or ""))
+    diagnostics = summarize_diagnostics(round_dir, run_stamp(run_dir))
     base_calmar = summary.get("calmar")
     drops: dict[str, float] = {}
     extreme: list[dict] = []

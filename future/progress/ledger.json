@@ -62,7 +62,7 @@
     "trial_budget": 40,
     "trials_used": 6,
     "rounds": [
-      {"id": "R-A", "strategy": "A", "batch": 1, "status": "in_progress", "trials": 6, "prereg_commit": "4406218", "selected_scale": "normal", "runs": [
+      {"id": "R-A", "strategy": "A", "batch": 1, "status": "failed", "trials": 6, "prereg_commit": "4406218", "selected_scale": "normal", "runs": [
         {"dir": "runs/R-A/auto-wf-20261202-073343", "kind": "wf", "trials": 3, "cost": "base", "data_end": 20260529, "pass": false, "void": "D-16",
          "metrics": {"cagr": 0.06499147805246319, "max_dd": 0.13888888888888895, "calmar": 0.46793864197773477,
                      "sharpe": 0.4302448783971089, "pf": 0.3795843247000817, "win_rate": 0.4375,

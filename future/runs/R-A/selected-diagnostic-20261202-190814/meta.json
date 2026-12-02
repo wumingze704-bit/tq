@@ -1,0 +1,57 @@
+{
+  "git_commit": "dae97fc9f7c6fa37230f7d2a432c5ccba0a5a4a2",
+  "data_snapshot": "data/raw/20261201",
+  "data_end": 20260529,
+  "data_scope": "research",
+  "cost": "base",
+  "seed": 0,
+  "command": "C:\\Users\\32837\\Desktop\\tqsdk-python-master\\tqsdk-python-master\\future\\backtest\\run.py --round R-A --strategies A --mode wf --fold-scales-from runs/R-A/auto-wf-20261202-184700 --scale selected --cost base --perturb k_atr=+0.2",
+  "fee_source": "config",
+  "margin_source": "config",
+  "kind": "diagnostic",
+  "trials": 0,
+  "mode": "wf",
+  "scale": "selected",
+  "selected_scale": "normal",
+  "fold_scales": {
+    "0": "conservative",
+    "1": "conservative",
+    "2": "aggressive",
+    "3": "normal"
+  },
+  "products": [
+    "FG",
+    "MA",
+    "SA"
+  ],
+  "no_universe": false,
+  "holdout": false,
+  "monte_carlo": {
+    "independent": {
+      "mean": 0.07892654374468165,
+      "p95": 0.12978793480356787,
+      "max": 0.16036862597486523,
+      "prob_over": 0.0,
+      "draws": 1000
+    },
+    "stationary": {
+      "mean": 0.07337163228861604,
+      "p95": 0.11128829990613832,
+      "max": 0.1631230186622119,
+      "prob_over": 0.0,
+      "draws": 1000
+    },
+    "decision": {
+      "p95": 0.12978793480356787,
+      "prob_over": 0.0,
+      "threshold": 0.25,
+      "passed": true
+    },
+    "average_block": 10,
+    "seed": 0,
+    "last_block_lengths": [
+      11
+    ],
+    "trades": 11
+  }
+}

@@ -400,3 +400,15 @@ scope = kline_and_signal；成交级偏差需任务 5 的 `cta/broker/tq.py`，�
 数字核对：重跑数字来自 `runs/R-A/auto-wf-20261202-184700/metrics.json` 与 `meta.json`；
 作废运行数字保留在 `runs/R-A/auto-wf-20261202-073343/`。
 
+
+### R-A 结果复核（failed）
+
+- 设计一致性：门槛取值逐条对照设计 §7.5「单策略（趋势类 A/B/C）」与 §7.4 第 4~7 条；判定为 failed
+  （压力 PF 0.323 < 1.3、盈亏比 0.488 < 2.0、笔数 16 < 100），未调参补救，未设变体（失败原因不属品种/周期）。
+- 诊断数字均来自 `runs/R-A/selected-diagnostic-*`（11 项）与 `progress/probe/R-A_diag_20261202.json`；
+  跨品种 0/3 一致、跨环境最大回撤 6.61%/1.43%（≤25%）、参数平原公式下降 5.58%（基准 Calmar 为负，仅记录）、
+  极端成本 PF 0.244（< 1.0）、固定全池 PF 0.475（20 笔）。
+- TqSdk 口径：TqBacktest 交叉验证仅覆盖数据与信号时序（`scope=kline_and_signal`，signal_match 0.9945），
+  未宣称成交级偏差；成交级比较留待任务 5 的 `cta/broker/tq.py`。
+- 试验计数：R-A 共 6 次（作废首跑 3 + 重跑 3），`trials_used = 6/40`。
+

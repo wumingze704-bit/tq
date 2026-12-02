@@ -198,3 +198,8 @@
   参数平原与固定全池汇总；TqBacktest 交叉验证 signal_match 0.9945（12 个月、FG/SA/MA）。
 - 诊断批处理 `r_a_diag2` 已启动（11 项，修复后代码）；提交 `4ffa188`。
 
+- R-A 定稿：failed（压力 PF 0.323、盈亏比 0.488、16 笔；跨品种 0/3；极端成本 PF 0.244）。
+  诊断 11 项完成（`progress/probe/R-A_diag_20261202.json`）；TqBacktest signal_match 0.9945。
+  固定尺度诊断跳过样本内比较后，单项诊断 65 秒（提交 dae97fc）。
+- 试验：trials_used 6/40（R-A 作废首跑 3 + 重跑 3）。下一轮：R-B `--scale auto`。
+

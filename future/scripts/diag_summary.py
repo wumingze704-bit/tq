@@ -152,7 +152,7 @@ def run_stamp(run_dir: Path) -> str:
 def summarize_diagnostics(round_dir: Path, since: str = "") -> list[dict]:
     """归入该 wf 运行的诊断摘要（不早于 wf 运行时间戳；设计 §7.4 第 3、4 条）。"""
     out: list[dict] = []
-    for run_dir in sorted(path for path in round_dir.glob("diagnostic-*") if path.is_dir()):
+    for run_dir in sorted(path for path in round_dir.glob("*-diagnostic-*") if path.is_dir()):
         if since and run_stamp(run_dir) < since:
             continue
         meta = read_json(run_dir / "meta.json")

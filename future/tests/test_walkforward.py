@@ -186,3 +186,35 @@ def test_stitched_nav_uses_unit_nav_ignoring_deposits() -> None:
     stitched = stitch_equity(folds)
     assert [row["nav"] for row in stitched] == pytest.approx([1.0, 1.0])
     assert [row["dd"] for row in stitched] == pytest.approx([0.0, 0.0])
+
+
+def test_fixed_scales_skip_in_sample(tmp_path, monkeypatch) -> None:
+    """诊断沿用固定逐折尺度时只跑样本外，不重复样本内比较（设计 §7.4 第 2 条）。"""
+    calls: list[tuple[int | None, int]] = []
+
+    def fake_run(cfg, store, strategies, *, cost, data_end, data_start=None, no_universe=False, **kwargs):
+        del cfg, store, strategies, cost, no_universe, kwargs
+        calls.append((data_start, data_end))
+        return BacktestResult(
+            trades=[],
+            equity_daily=[{"trading_day": int(data_end), "nav": 1.0, "equity": 30000.0}],
+            stats={},
+        )
+
+    monkeypatch.setattr("backtest.engine.run_backtest", fake_run)
+    folds = [
+        Fold(0, 20220103, 20231229, 20240102, 20240628),
+        Fold(1, 20220701, 20240628, 20240701, 20241231),
+    ]
+    outcome = execute_walkforward(
+        None,
+        None,
+        lambda scale: [],
+        cost=None,
+        folds=folds,
+        out_dir=tmp_path,
+        fixed_scales={0: "normal", 1: "conservative"},
+    )
+    assert calls == [(fold.oos_start, fold.oos_end) for fold in folds]
+    assert [fold["selected_scale"] for fold in outcome["folds"]] == ["normal", "conservative"]
+    assert outcome["folds"][0]["is_calmar"] == {}

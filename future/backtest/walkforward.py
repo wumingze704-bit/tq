@@ -208,22 +208,26 @@ def execute_walkforward(
             continue
         is_calmar: dict[str, float] = {}
         is_trades = 0
-        for scale in scales:
-            result = run_backtest(
-                cfg,
-                store,
-                factory(scale),
-                cost=cost,
-                data_end=fold.is_end,
-                data_start=fold.is_start,
-                no_universe=no_universe,
-            )
-            metrics = build_metrics(result.trades, result.equity_daily, cfg=cfg, stats=result.stats)
-            summary = metrics["summary"]
-            is_calmar[scale] = float(summary["calmar"]) if summary["calmar"] is not None else math.nan
-            is_trades = max(is_trades, int(summary["trades"] or 0))
         fixed = None if fixed_scales is None else fixed_scales.get(fold.index)
-        chosen = fixed or pick_scale(is_calmar, trades=is_trades, sensitivity_value=0.0)
+        if fixed is None:
+            for scale in scales:
+                result = run_backtest(
+                    cfg,
+                    store,
+                    factory(scale),
+                    cost=cost,
+                    data_end=fold.is_end,
+                    data_start=fold.is_start,
+                    no_universe=no_universe,
+                )
+                metrics = build_metrics(result.trades, result.equity_daily, cfg=cfg, stats=result.stats)
+                summary = metrics["summary"]
+                is_calmar[scale] = float(summary["calmar"]) if summary["calmar"] is not None else math.nan
+                is_trades = max(is_trades, int(summary["trades"] or 0))
+            chosen = pick_scale(is_calmar, trades=is_trades, sensitivity_value=0.0)
+        else:
+            # 诊断沿用固定逐折尺度时不重新选择，样本内比较无用途，直接跑该折样本外（设计 §7.4 第 2 条）。
+            chosen = fixed
         oos = run_backtest(
             cfg,
             store,

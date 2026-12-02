@@ -5,7 +5,7 @@
   "stage": "closed",
   "halt_reason": "",
   "capital_cny": 30000,
-  "last_green_commit": "9fce3c8",
+  "last_green_commit": "3ec3905",
   "env": {
     "python": "C:/Users/32837/Desktop/tqsdk-python-master/tqsdk-python-master/future/.venv/Scripts/python.exe",
     "python_version": "3.11.9",
@@ -44,7 +44,25 @@
   "data": {
     "snapshot_dir": "data/raw/20261201",
     "snapshot_end": "2026-12-01",
-    "products": ["c", "m", "RM", "MA", "TA", "v", "bu", "rb", "FG", "SA", "hc", "eg", "pp", "l", "fu", "SR", "cs"],
+    "products": [
+      "c",
+      "m",
+      "RM",
+      "MA",
+      "TA",
+      "v",
+      "bu",
+      "rb",
+      "FG",
+      "SA",
+      "hc",
+      "eg",
+      "pp",
+      "l",
+      "fu",
+      "SR",
+      "cs"
+    ],
     "research_end": "2026-05-29",
     "holdout": {
       "start": "2026-06-01",
@@ -53,45 +71,295 @@
     }
   },
   "tasks": {
-    "1": {"name": "基础与数据层", "status": "done", "checks": {"c1": "pass", "c2": "pass", "c3": "pass", "c4": "pass", "c5": "pass", "c6": "pass", "c7": "pass"}},
-    "2": {"name": "风控与组合", "status": "done", "checks": {"c1": "pass", "c2": "pass", "c3": "pass", "c4": "pass"}},
-    "3": {"name": "回测引擎", "status": "done", "checks": {"c1": "pass", "c2": "pass", "c3": "pass", "c4": "pass", "c5": "pass", "c6": "pass"}},
-    "5": {"name": "实盘工程与本地模拟", "status": "pending", "checks": {}}
+    "1": {
+      "name": "基础与数据层",
+      "status": "done",
+      "checks": {
+        "c1": "pass",
+        "c2": "pass",
+        "c3": "pass",
+        "c4": "pass",
+        "c5": "pass",
+        "c6": "pass",
+        "c7": "pass"
+      }
+    },
+    "2": {
+      "name": "风控与组合",
+      "status": "done",
+      "checks": {
+        "c1": "pass",
+        "c2": "pass",
+        "c3": "pass",
+        "c4": "pass"
+      }
+    },
+    "3": {
+      "name": "回测引擎",
+      "status": "done",
+      "checks": {
+        "c1": "pass",
+        "c2": "pass",
+        "c3": "pass",
+        "c4": "pass",
+        "c5": "pass",
+        "c6": "pass"
+      }
+    },
+    "5": {
+      "name": "实盘工程与本地模拟",
+      "status": "pending",
+      "checks": {}
+    }
   },
   "research": {
     "trial_budget": 40,
-    "trials_used": 15,
+    "trials_used": 27,
     "rounds": [
-      {"id": "R-A", "strategy": "A", "batch": 1, "status": "failed", "trials": 6, "prereg_commit": "4406218", "selected_scale": "normal", "runs": [
-        {"dir": "runs/R-A/auto-wf-20261202-073343", "kind": "wf", "trials": 3, "cost": "base", "data_end": 20260529, "pass": false, "void": "D-16",
-         "metrics": {"cagr": 0.06499147805246319, "max_dd": 0.13888888888888895, "calmar": 0.46793864197773477,
-                     "sharpe": 0.4302448783971089, "pf": 0.3795843247000817, "win_rate": 0.4375,
-                     "payoff": 0.48803698890010505, "trades": 16, "cost_ratio": 0.04737079966913009}},
-        {"dir": "runs/R-A/auto-wf-20261202-184700", "kind": "wf", "trials": 3, "cost": "base", "data_end": 20260529, "pass": false,
-         "metrics": {"cagr": -0.04244564139296303, "max_dd": 0.10424493845697136, "calmar": -0.40717220443737034,
-                     "sharpe": -0.9943212219908689, "pf": 0.3795843247000817, "win_rate": 0.4375,
-                     "payoff": 0.48803698890010505, "trades": 16, "cost_ratio": 0.04737079966913009}}
-      ]},
-      {"id": "R-B", "strategy": "B", "batch": 1, "status": "failed", "trials": 3, "prereg_commit": "e6f94b1", "selected_scale": "conservative", "runs": [
-        {"dir": "runs/R-B/auto-wf-20261202-192905", "kind": "wf", "trials": 3, "cost": "base", "data_end": 20260529, "pass": false,
-         "metrics": {"cagr": -0.00027597681309999341, "max_dd": 0.026711065545923063, "calmar": -0.01033192829860944,
-                     "sharpe": 0.005461552713323706, "pf": 0.9532927445370573, "win_rate": 0.36,
-                     "payoff": 1.6947426569547686, "trades": 25, "cost_ratio": 0.02518813224595552}}
-      ]},
-      {"id": "R-C", "strategy": "C", "batch": 2, "status": "failed", "trials": 3, "prereg_commit": "6e6aa58", "selected_scale": "conservative", "runs": [
-        {"dir": "runs/R-C/auto-wf-20261202-201416", "kind": "wf", "trials": 3, "cost": "base", "data_end": 20260529, "pass": false,
-         "metrics": {"cagr": 0.024529219856970652, "max_dd": 0.08070659965349614, "calmar": 0.3039307809061941,
-                     "sharpe": 0.37984544341459037, "pf": 1.244080037300775, "win_rate": 0.5333333333333333,
-                     "payoff": 1.0885700326381782, "trades": 45, "cost_ratio": 0.024792873863446318}}
-      ]},
-      {"id": "R-D", "strategy": "D", "batch": 3, "status": "failed", "trials": 3, "prereg_commit": "ab6a3bb", "selected_scale": "normal", "runs": [
-        {"dir": "runs/R-D/auto-wf-20261202-221323", "kind": "wf", "trials": 3, "cost": "base", "data_end": 20260529, "pass": false,
-         "metrics": {"cagr": -0.01567466188651745, "max_dd": 0.03179934461220324, "calmar": -0.49292405480904716,
-                     "sharpe": -1.1883978334388123, "pf": 0.22768124625524266, "win_rate": 0.18181818181818182,
-                     "payoff": 1.0245656081485919, "trades": 11, "cost_ratio": 0.10263157894736841}}
-      ]},
-      {"id": "R-P", "strategy": "portfolio", "batch": 4, "status": "exhausted", "trials": 0, "prereg_commit": "", "selected_scale": "", "runs": []},
-      {"id": "R-H", "strategy": "holdout", "batch": 5, "status": "exhausted", "trials": 0, "prereg_commit": "", "selected_scale": "", "runs": []}
+      {
+        "id": "R-A",
+        "strategy": "A",
+        "batch": 1,
+        "status": "failed",
+        "trials": 9,
+        "prereg_commit": "4406218",
+        "selected_scale": "normal",
+        "runs": [
+          {
+            "dir": "runs/R-A/auto-wf-20261202-073343",
+            "kind": "wf",
+            "trials": 3,
+            "cost": "base",
+            "data_end": 20260529,
+            "pass": false,
+            "void": "D-16",
+            "metrics": {
+              "cagr": 0.06499147805246319,
+              "max_dd": 0.13888888888888895,
+              "calmar": 0.46793864197773477,
+              "sharpe": 0.4302448783971089,
+              "pf": 0.3795843247000817,
+              "win_rate": 0.4375,
+              "payoff": 0.48803698890010505,
+              "trades": 16,
+              "cost_ratio": 0.04737079966913009
+            }
+          },
+          {
+            "dir": "runs/R-A/auto-wf-20261202-184700",
+            "kind": "wf",
+            "trials": 3,
+            "cost": "base",
+            "data_end": 20260529,
+            "pass": false,
+            "metrics": {
+              "cagr": -0.04244564139296303,
+              "max_dd": 0.10424493845697136,
+              "calmar": -0.40717220443737034,
+              "sharpe": -0.9943212219908689,
+              "pf": 0.3795843247000817,
+              "win_rate": 0.4375,
+              "payoff": 0.48803698890010505,
+              "trades": 16,
+              "cost_ratio": 0.04737079966913009
+            },
+            "void": "D-22"
+          },
+          {
+            "dir": "runs/R-A/auto-wf-20261202-231700",
+            "kind": "wf",
+            "trials": 3,
+            "cost": "base",
+            "data_end": 20260529,
+            "pass": false,
+            "note": "D-22 ?????",
+            "metrics": {
+              "cagr": -0.024993441612709,
+              "max_dd": 0.04716356764612861,
+              "calmar": -0.5299311069984454,
+              "sharpe": -1.1871043448587695,
+              "pf": 0.15555127622318754,
+              "win_rate": 0.42857142857142855,
+              "payoff": 0.2074017016309167,
+              "trades": 7,
+              "cost_ratio": 0.1182714228695517
+            }
+          }
+        ]
+      },
+      {
+        "id": "R-B",
+        "strategy": "B",
+        "batch": 1,
+        "status": "failed",
+        "trials": 6,
+        "prereg_commit": "e6f94b1",
+        "selected_scale": "aggressive",
+        "runs": [
+          {
+            "dir": "runs/R-B/auto-wf-20261202-192905",
+            "kind": "wf",
+            "trials": 3,
+            "cost": "base",
+            "data_end": 20260529,
+            "pass": false,
+            "metrics": {
+              "cagr": -0.0002759768130999934,
+              "max_dd": 0.026711065545923063,
+              "calmar": -0.01033192829860944,
+              "sharpe": 0.005461552713323706,
+              "pf": 0.9532927445370573,
+              "win_rate": 0.36,
+              "payoff": 1.6947426569547686,
+              "trades": 25,
+              "cost_ratio": 0.02518813224595552
+            },
+            "void": "D-22"
+          },
+          {
+            "dir": "runs/R-B/auto-wf-20261202-232414",
+            "kind": "wf",
+            "trials": 3,
+            "cost": "base",
+            "data_end": 20260529,
+            "pass": false,
+            "note": "D-22 ?????",
+            "metrics": {
+              "cagr": -0.037834527683026864,
+              "max_dd": 0.0960416190578075,
+              "calmar": -0.3939388783133096,
+              "sharpe": -0.9390751017546747,
+              "pf": 0.5528319395546173,
+              "win_rate": 0.2127659574468085,
+              "payoff": 2.045478176352084,
+              "trades": 47,
+              "cost_ratio": 0.02932816973323743
+            }
+          }
+        ]
+      },
+      {
+        "id": "R-C",
+        "strategy": "C",
+        "batch": 2,
+        "status": "failed",
+        "trials": 6,
+        "prereg_commit": "6e6aa58",
+        "selected_scale": "conservative",
+        "runs": [
+          {
+            "dir": "runs/R-C/auto-wf-20261202-201416",
+            "kind": "wf",
+            "trials": 3,
+            "cost": "base",
+            "data_end": 20260529,
+            "pass": false,
+            "metrics": {
+              "cagr": 0.024529219856970652,
+              "max_dd": 0.08070659965349614,
+              "calmar": 0.3039307809061941,
+              "sharpe": 0.37984544341459037,
+              "pf": 1.244080037300775,
+              "win_rate": 0.5333333333333333,
+              "payoff": 1.0885700326381782,
+              "trades": 45,
+              "cost_ratio": 0.024792873863446318
+            },
+            "void": "D-22"
+          },
+          {
+            "dir": "runs/R-C/auto-wf-20261202-233032",
+            "kind": "wf",
+            "trials": 3,
+            "cost": "base",
+            "data_end": 20260529,
+            "pass": false,
+            "note": "D-22 ?????",
+            "metrics": {
+              "cagr": -0.07635602122871654,
+              "max_dd": 0.15655699952792002,
+              "calmar": -0.4877202645615304,
+              "sharpe": -1.310677367100241,
+              "pf": 0.3713509233336011,
+              "win_rate": 0.3235294117647059,
+              "payoff": 0.7764610215157114,
+              "trades": 34,
+              "cost_ratio": 0.04676766633897454
+            }
+          }
+        ]
+      },
+      {
+        "id": "R-D",
+        "strategy": "D",
+        "batch": 3,
+        "status": "failed",
+        "trials": 6,
+        "prereg_commit": "ab6a3bb",
+        "selected_scale": "aggressive",
+        "runs": [
+          {
+            "dir": "runs/R-D/auto-wf-20261202-221323",
+            "kind": "wf",
+            "trials": 3,
+            "cost": "base",
+            "data_end": 20260529,
+            "pass": false,
+            "metrics": {
+              "cagr": -0.01567466188651745,
+              "max_dd": 0.03179934461220324,
+              "calmar": -0.49292405480904716,
+              "sharpe": -1.1883978334388123,
+              "pf": 0.22768124625524266,
+              "win_rate": 0.18181818181818182,
+              "payoff": 1.0245656081485919,
+              "trades": 11,
+              "cost_ratio": 0.10263157894736841
+            },
+            "void": "D-22"
+          },
+          {
+            "dir": "runs/R-D/auto-wf-20261202-234053",
+            "kind": "wf",
+            "trials": 3,
+            "cost": "base",
+            "data_end": 20260529,
+            "pass": false,
+            "note": "D-22 ?????",
+            "metrics": {
+              "cagr": -0.031466543180374895,
+              "max_dd": 0.0643767647300515,
+              "calmar": -0.48878727149962087,
+              "sharpe": -1.6210719518637786,
+              "pf": 0.2766862898077878,
+              "win_rate": 0.28,
+              "payoff": 0.7114790309343115,
+              "trades": 25,
+              "cost_ratio": 0.08920789541143295
+            }
+          }
+        ]
+      },
+      {
+        "id": "R-P",
+        "strategy": "portfolio",
+        "batch": 4,
+        "status": "exhausted",
+        "trials": 0,
+        "prereg_commit": "",
+        "selected_scale": "",
+        "runs": []
+      },
+      {
+        "id": "R-H",
+        "strategy": "holdout",
+        "batch": 5,
+        "status": "exhausted",
+        "trials": 0,
+        "prereg_commit": "",
+        "selected_scale": "",
+        "runs": []
+      }
     ]
   },
   "candidate": {
@@ -128,7 +396,17 @@
     "dd": null
   },
   "blockers": [
-    {"id": "B-SNAP", "text": "原始数据快照已完成并核对（data/raw/20261201：1041 个文件、0 失败、SHA256 全一致、17 个品种全部 ok）", "status": "closed", "owner": "ai"},
-    {"id": "B-FEE", "text": "config/costs.toml 已用 2026-12-01 行情实测值占位（DC-07，手续费 1.0–3.2 元/手、保证金率 0.06–0.16）；期货公司实际费率需使用者开户后替换，R-P 冻结候选前必须完成", "status": "open", "owner": "user"}
+    {
+      "id": "B-SNAP",
+      "text": "原始数据快照已完成并核对（data/raw/20261201：1041 个文件、0 失败、SHA256 全一致、17 个品种全部 ok）",
+      "status": "closed",
+      "owner": "ai"
+    },
+    {
+      "id": "B-FEE",
+      "text": "config/costs.toml 已用 2026-12-01 行情实测值占位（DC-07，手续费 1.0–3.2 元/手、保证金率 0.06–0.16）；期货公司实际费率需使用者开户后替换，R-P 冻结候选前必须完成",
+      "status": "open",
+      "owner": "user"
+    }
   ]
 }

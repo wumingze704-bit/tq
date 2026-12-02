@@ -529,3 +529,40 @@ scope = kline_and_signal；成交级偏差需任务 5 的 `cta/broker/tq.py`，�
   按 4 号指令第四节，无 passed/conditional 策略 → R-P 与 R-H 记 exhausted；按第七节写
   `progress/CONCLUSION.md`，stage = closed。
 
+
+## 2026-12-02 D-22：Walk-Forward 预热与 Regime 缺失口径
+
+### D-22（CLOSED）WF 每折未保留折前预热历史 / Regime 缺失被记为 FLAT
+
+- 现象：`Strategy.warmup_bars()`（A/B/C/D 均为 `{"1h": 300, "1d": 120}`）在引擎与
+  `backtest.run` 中从未被调用；`BacktestEngine._prepare` 直接执行
+  `frame[frame["trading_day"] >= data_start]`，把折起点之前的全部历史截掉，再用截断后的数据
+  计算 ATR、BBW、ADX 与日线 Regime。Walk-Forward 的每个样本内/样本外折都受影响。
+- 证据：折起点后指标首次可用所需交易日（全部品种、四个折一致）：日线 Regime（EMA60+ATR20+slope）
+  **59 个交易日**、ADX(14) **27 个**、1H ATR(20)+SMA(100) **16–17 个**、BBW 250 根分位 **38 个**。
+  一个 6 个月折只有 116–125 个交易日；首笔成交日期与预热长度吻合：B 四折 61–73 个交易日，
+  C 39–40 个（保守折 0 笔），D 41/78/64 个，A 15/25 个。
+- 次生偏差：`cta/regime.py::regime_labels` 把缺失值记为 `FLAT`。`same`/`UP`/`DOWN` 在预热期被挡住，
+  但 `not_against`（A/C 正常档）把缺失当 FLAT 放行，D 的 `FLAT` 闸门在 ADX 可用后也会误开仓。
+  实测 A fold3 首笔在第 25 个交易日、C fold1 首笔在第 40 个、D fold1 首笔在第 41 个，均落在
+  Regime 尚未形成的窗口内，这些交易是在日线过滤被静默关闭/误判的状态下开的。
+- 修复（提交 `3ec3905`）：`_prepare` 保留完整历史到 `_frames` 供指标/Regime 使用，只把
+  `trading_day >= data_start` 的 K 线放入 `_timeline`；净值、定投、交易仍从折起点开始。
+  `regime_labels` 缺失值返回 `None`；`regime_value` 缺省返回 `None`；A/C 的 `not_against` 与 `same`
+  在没有有效 `UP/DOWN/FLAT` 时一律拒绝，`off` 不受影响；B/D 的 `str(None)` 改为空标签并保持 GATED。
+- 回归测试：`tests/test_engine.py::test_data_start_keeps_warmup_history`（折前历史保留、事件/净值从折起点开始、
+  折首 ATR 有限）、`tests/test_regime.py::test_missing_history_is_none_not_flat`、
+  `tests/test_strategy_a.py` 与 `tests/test_strategy_c.py` 的 `test_not_against_rejects_missing_regime`。
+  修复前这些用例会失败；修复后 `pytest tests -q` **358 passed**，`scripts/check_rules.py` **违规 0、警告 0**。
+- 影响：四轮旧正式运行全部作废（`void = "D-22"`）：R-A `auto-wf-20261202-184700`、
+  R-B `auto-wf-20261202-192905`、R-C `auto-wf-20261202-201416`、R-D `auto-wf-20261202-221323`；
+  R-A 早先的 `auto-wf-20261202-073343` 仍记 D-16。作废 run 的试验次数保留，新增 12 次重跑试验，
+  `trials_used = 27 / 40`。
+- 重跑（同一预登记参数/门槛，基准成本）：R-A `auto-wf-20261202-231700`（7 笔、PF 0.156）、
+  R-B `auto-wf-20261202-232414`（47 笔、PF 0.553）、R-C `auto-wf-20261202-233032`（34 笔、PF 0.371）、
+  R-D `auto-wf-20261202-234053`（25 笔、PF 0.277）。四轮仍全部 failed；R-C 旧「基准 PF 1.2441、
+  最接近通过」不再成立。压力/极端成本、参数平原、跨环境与固定全池诊断未重跑，旧诊断依赖已作废的
+  无预热样本外曲线，不再作为判定依据。
+- 机械复核：`pytest tests -q` 358 passed；`scripts/check_rules.py` 违规 0、警告 0；
+  `scripts/verify_progress.py` V1–V18 全 PASS（ledger/STATUS/CONCLUSION 更新后执行）。
+

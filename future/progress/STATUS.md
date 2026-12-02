@@ -6,6 +6,7 @@ stage: closed
 
 **无可上线候选**（`progress/CONCLUSION.md`）。R-A / R-B / R-C / R-D 均为 failed；
 R-P（组合）与 R-H（留出集）记 exhausted；留出集从未读取。
+D-22（WF 未保留折前预热历史、Regime 缺失记为 FLAT）已修复并重跑四轮，旧 run 全部作废，结论仍为 failed。
 
 ## 环境
 
@@ -22,19 +23,20 @@ R-P（组合）与 R-H（留出集）记 exhausted；留出集从未读取。
 | 3 回测引擎 | done | c1–c6 全部 pass |
 | 5 实盘工程与本地模拟 | pending | 未进入 paper 阶段 |
 
-## 研究进展（2026-12-02 收官）
+## 研究进展（2026-12-02，含 D-22 修复后重跑）
 
 | 轮次 | 状态 | 预登记 | 试验 | 关键数字（样本外，基准成本） |
 | --- | --- | --- | --- | --- |
-| R-A 策略 A | failed | 4406218 | 6 | PF 0.380（压力 0.323）、盈亏比 0.488、16 笔 |
-| R-B 策略 B | failed | e6f94b1 | 3 | PF 0.9533（压力 0.7105）、盈亏比 1.6947、25 笔 |
-| R-C 策略 C | failed | 6e6aa58 | 3 | PF 1.2441（压力 0.9854）、盈亏比 1.0886、45 笔 |
-| R-D 策略 D | failed | ab6a3bb | 3 | PF 0.2277（压力 0.1632）、盈亏比 1.0246、胜率 18.18%、11 笔 |
+| R-A 策略 A | failed | 4406218 | 9 | PF 0.156、盈亏比 0.207、7 笔、CAGR −2.50% |
+| R-B 策略 B | failed | e6f94b1 | 6 | PF 0.553、盈亏比 2.045、胜率 21.28%、47 笔、CAGR −3.78% |
+| R-C 策略 C | failed | 6e6aa58 | 6 | PF 0.371、盈亏比 0.776、34 笔、CAGR −7.64%、最大回撤 15.66% |
+| R-D 策略 D | failed | ab6a3bb | 6 | PF 0.277、盈亏比 0.711、胜率 28.00%、25 笔、CAGR −3.15% |
 | R-P 组合 | exhausted | — | 0 | 无 passed/conditional 策略 |
 | R-H 留出集 | exhausted | — | 0 | 留出集未使用（标记为不可再用） |
 
-- 试验：`trials_used = 15 / 40`。
-- 最接近通过：R-C（压力 PF 0.9854、盈亏比 1.0886、45 笔，三项未达门槛）。
+- 试验：`trials_used = 27 / 40`（四轮各新增 3 次 D-22 重跑试验；作废 run 的试验仍计入）。
+- 无接近通过者：R-B 的盈亏比 2.045 是唯一达到趋势门槛的子项，但 PF 0.553、胜率 21.28%、47 笔仍远低；
+  R-C 旧「基准 PF 1.2441、最接近通过」是无预热样本外曲线的结果，D-22 后不再成立。
 
 ## 缺陷与修复（本次会话）
 
@@ -42,6 +44,9 @@ R-P（组合）与 R-H（留出集）记 exhausted；留出集从未读取。
   改为按 K 线序号计数并新增回归测试。
 - **D-20 CLOSED（87ad6ff）**：`--perturb rsi_long` 未联动空头阈值，参数平原诊断失真。
 - **D-21 CLOSED（87ad6ff）**：补策略 B、D 的平移不变性测试（B 的判定不受影响）。
+- **D-22 CLOSED（3ec3905）**：WF 每折在 `data_start` 截断预热历史（`warmup_bars()` 从未被调用），且
+  `regime_labels` 把缺失值记为 FLAT；修复为保留折前历史、只从折起点记净值/成交，缺失 Regime 返回 None
+  并让 `not_against`/D 保持 GATED。四轮旧 run 全部 `void = "D-22"`，重跑后结论仍为 failed。
 
 ## 数据快照与留出集
 
@@ -55,8 +60,10 @@ R-P（组合）与 R-H（留出集）记 exhausted；留出集从未读取。
 
 ## 下一步
 
-- 本项目已按 4 号指令第七节收尾（stage=closed）。若继续，需要使用者决定新的研究方向或新的数据快照。
-- 研究记录：`progress/CONCLUSION.md`、`progress/rounds/R-*.md`、`progress/probe/R-*_diag_*.json`。
+- 本项目维持 stage=closed：D-22 修复后四轮重跑仍全部 failed，无可上线候选。
+- 研究记录：`progress/CONCLUSION.md`、`progress/rounds/R-*.md`、`progress/reviews.md` 的 D-22 条目。
+- 压力/极端成本、参数平原、跨环境与固定全池诊断未在 D-22 后重跑；旧诊断依赖已作废的无预热样本外曲线，
+  不再作为判定依据。
 
 ## 使用者本人要做的事
 

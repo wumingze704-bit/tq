@@ -255,3 +255,18 @@
 - 复核：pytest 354 passed（guard_run 900 秒）；check_rules 违规 0 警告 0；verify_progress V1–V18 全 PASS。
   无设计变更；D-19/D-20/D-21 均 CLOSED；未作废任何研究判定。
 
+
+## 2026-12-02 D-22：WF 预热与 Regime 缺失口径修复、四轮重跑
+
+- 现象：`warmup_bars()` 未被引擎调用；`_prepare` 在 `data_start` 截断历史，导致每个 WF 折前
+  59 个交易日没有日线 Regime、27 个没有 ADX、16–17 个没有 1H ATR100、38 个没有 BBW250；
+  `regime_labels` 又把缺失值记为 FLAT，使 `not_against` 与 D 在预热期误开仓。
+- 修复（`3ec3905`）：保留折前历史给指标/Regime，只从折起点进入事件循环与记净值/定投；
+  缺失 Regime 返回 None，A/C 的 `not_against`/`same` 与 D 在缺失时 GATED。新增 4 个回归测试；
+  `pytest tests -q` 358 passed，`check_rules` 违规 0、警告 0。
+- 重跑：R-A `auto-wf-20261202-231700`（7 笔、PF 0.156）、R-B `auto-wf-20261202-232414`
+  （47 笔、PF 0.553）、R-C `auto-wf-20261202-233032`（34 笔、PF 0.371）、R-D
+  `auto-wf-20261202-234053`（25 笔、PF 0.277）；四轮仍 failed。旧四个正式 run 全部 `void = "D-22"`，
+  `trials_used = 27 / 40`。压力/参数平原/跨环境等诊断未重跑（旧诊断依赖无预热曲线，已作废）。
+- 研究状态维持 `stage = closed`，无可上线候选。
+

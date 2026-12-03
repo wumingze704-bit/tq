@@ -81,7 +81,7 @@
     "from_schema": 1,
     "commit": "76c8c0c",
     "date": "2026-12-03",
-    "done": false,
+    "done": true,
     "pending_checks": [
       {
         "check": "V21",
@@ -611,5 +611,6 @@
       "status": "closed",
       "owner": "user"
     }
-  ]
+  ],
+  "schema_version": 2
 }

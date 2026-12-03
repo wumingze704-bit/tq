@@ -270,3 +270,22 @@
   `trials_used = 27 / 40`。压力/参数平原/跨环境等诊断未重跑（旧诊断依赖无预热曲线，已作废）。
 - 研究状态维持 `stage = closed`，无可上线候选。
 
+
+## 2026-12-03 升级到第二代（M-升级）
+
+- 指令：future/plan/M-升级到第二代.txt（由 0-总控 二.3 调用）。北京时间 18:57 起，处于规则页 K12 运维时段 → 未执行任何联网步骤；
+  迁移与自检全部离线完成，未 push（下次会话补）。
+- 第 1 步：stage=closed 允许升级；无 `state/*.pid`；H0 = 80ed07f（`future: 接收未提交改动`，吸收使用者交付的第二代设计与 plan 更新）。
+- 第 2 步：写 `progress/migration_gen2.md`（第一代 stage、setup_steps、tasks、6 个轮次与 9 个 run、trials 27/40、候选、数据、结论文件、blockers）。
+- 第 3 步：归档第一代研究到 `research.archive[0]`（含 void=GEN1 / gen=1）；`git mv` 四个轮次文档与 `CONCLUSION.md` 到 `progress/rounds/gen1/`、`progress/gen1/`；
+  rounds 重置为第二代 10 轮；trials_used 保持 27、trial_budget 100、generation 2；candidate 重置；reviews.md 追加 D-GEN1。提交 2cdc248。
+- 第 4 步：留出集按分支 1 处理（R-H 从未运行、`used=true` 是关闭锁，见 migration_gen2.md 证据）→ 区间 20260601~20261201 保留、used=false；
+  data 升级为 snapshot_dirs/research_start/holdout_min_start/holdout_retry_after，交易日字段转整数。
+- 第 5 步：任务重开（1: c8~c11；2: c5~c9；3: c7~c11；4: c1~c6；5: c1~c5），setup_steps 6/7 置 pending，stage=build，migration.from_schema=1，
+  audit.verdict=none，B-FEE 关闭。提交 76c8c0c（migration.commit）。
+- 第 6 步：verify_progress 增加 V19~V23 与 PENDING 规则；check_rules 增加 R17/R18 并扩 R9/R12 豁免；测试同步改写并新增用例。
+  pending_checks：V21 → 任务 1 c8、R18 → 任务 3 c7。实跑：pytest 370 passed；check_rules 违规 0 / PENDING 3 / 警告 0；
+  verify_progress FAILURES 0（V21 PENDING）。提交 d4cb29c。
+- 第 7 步：schema_version=2、migration.done=true；预算测算 66 ≥ 24（8 轮 × 3）。
+- 下一步：任务 1 c8（第二代配置），随后补做 S-准备 第 6、7 步。
+

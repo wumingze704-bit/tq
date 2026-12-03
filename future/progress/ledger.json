@@ -1,5 +1,6 @@
 {
   "project": "cta-futures",
+  "schema_version": 2,
   "updated": "2026-12-03",
   "setup_done": true,
   "stage": "build",
@@ -611,6 +612,5 @@
       "status": "closed",
       "owner": "user"
     }
-  ],
-  "schema_version": 2
+  ]
 }

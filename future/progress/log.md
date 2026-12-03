@@ -348,6 +348,18 @@
   `scp` 到 `tokyo:~/backup/`，两侧 SHA256 均为 `5d907084720b256a02f61dd3fbb8c57ffbf0eef6cb39c34d1a89224dc30547be`（22 M）。
   `data/` 为 git 忽略目录，备份文件不入库；新快照 20261203 完成后再做一次同样的异地备份。
 
+## 2026-12-04 早上：S 第 7 步（原始数据快照）核对与提交
+
+- `snapshot` 作业 2026-12-03 20:07:46 启动，**77/77 品种跑完**，`exit_code = 1`（仅因 6 个品种 `partial`）。
+- 结果：71 个 `ok` + 6 个 `partial`（JR 失败 20、LR 24、PM 20、RI 24、WH 14、ZC 18，共 120 条），
+  120 条失败全部为 `RuntimeError: 等待 K 线超时（25 秒无已结算数据）`，即这些历史合约无成交、无已结算 K 线；
+  按 S 第 7 步"如实记录、标为不可用、不阻塞"处理。
+- 写入 `data/raw/20261203` 共 **5389 个文件**；清单 `progress/data_manifest/raw_20261203.json` 入库（1.75 MB）。
+- **基准 10 品种（c、m、RM、MA、TA、v、bu、rb、FG、SA）1H/1D 全部 `ok`**，满足 S 第 7 步的核对要求。
+- ledger：`data.snapshot_dirs` 追加 `data/raw/20261203`；`data.snapshot_end` 保持 20261201（留出集划定基准，永不修改）；
+  `setup_steps."7" = done`。第 8 步（留出集）已完成，不重做。
+
+
 
 
 

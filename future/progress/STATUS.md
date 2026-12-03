@@ -31,7 +31,10 @@ stage: build
 - 实测（`progress/probe/probe_20261203.json`）：主连 1H 8000 根 2022-03-07 09:00 ~ 2026-12-03 14:00；
   1D 8000 根 2016-01-05 ~ 2026-12-03（`all_beijing_midnight = true`）；`query_his_cont_quotes` n=2000 完整；
   TqBacktest 免费版可用；`get_trading_status` 实测可用但本项目仍禁用（DC-03）。
-- 数据快照：`data/raw/20261201`（17 个品种、1041 个文件、0 失败）；`data/raw/20261203` 由后台作业生成中（77 个品种）。
+- 数据快照：`data/raw/20261201`（17 品种、1041 文件、0 失败）；`data/raw/20261203`（77 品种、5389 文件）。
+  20261203 的 120 条失败全部是 `等待 K 线超时（25 秒无已结算数据）`，仅涉及 JR、LR、PM、RI、WH、ZC 六个不活跃品种
+  （无成交即无已结算 K 线，如实记入清单、标为不可用，不阻塞）；基准 10 品种全部 `ok`。
+  `data.snapshot_end` 仍为 20261201（留出集划定基准，永不修改）；`snapshot_dirs` 已含两个快照。
 - 留出集：`20260601 ~ 20261201`，未读取，`used = false`；`research_end = 20260529`。
 
 ## 研究
@@ -51,14 +54,15 @@ stage: build
 
 ## 后台作业
 
-- `snapshot`（pid 48508，timeout 43200）：`scripts/snapshot_raw.py --date 20261203 --products-file progress/probe/products_20261203.json`，
-  日志 `logs/jobs/snapshot.log`。完成后由 0-总控 核对清单并推进任务 1 c10、c11，随后第 8 步不重做（留出集已划定）。
+- `snapshot`：**已完成**（2026-12-03 20:07:46 启动，`exit_code = 1`，原因仅为 6 个不活跃品种 `partial`）。
+  清单 `progress/data_manifest/raw_20261203.json` 已入库；日志 `logs/jobs/snapshot.log`。
 
 ## 下一步
 
-1. 下一次会话先 `job.py status`：作业未完成则继续离线工作；完成后核对其清单并提交 `future: 准备 第7步 原始数据快照`。
-2. 任务 1 c10（多快照 sync_data 合并 + research_start）→ c11（次主力/next_main 抽查）。
-3. 之后按 1 → 2 → 3 → 4 推进。
+1. 任务 1 c10（`sync_data --from-raw` 合并两个快照 + 计算 `research_start` + 数据报告含折数）→ c11（次主力/`next_main` 抽查）。
+2. 之后按 1 → 2 → 3 → 4 推进（任务 2/3 的 59 项测试改写与迁移检查项）。
+3. 进入研究前需要发 00（`audit.verdict = "none"`）。
+
 
 ## 使用者本人要做的事（仅第八节 B 类；A 类已授权 AI 代办并记入 log.md）
 

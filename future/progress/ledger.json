@@ -23,7 +23,7 @@
     "4": "done",
     "5": "done",
     "6": "done",
-    "7": "in_progress",
+    "7": "done",
     "8": "done",
     "9": "done"
   },
@@ -47,7 +47,8 @@
   },
   "data": {
     "snapshot_dirs": [
-      "data/raw/20261201"
+      "data/raw/20261201",
+      "data/raw/20261203"
     ],
     "snapshot_end": 20261201,
     "products": [

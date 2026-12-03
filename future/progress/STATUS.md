@@ -60,8 +60,9 @@ stage: build
 2. 任务 1 c10（多快照 sync_data 合并 + research_start）→ c11（次主力/next_main 抽查）。
 3. 之后按 1 → 2 → 3 → 4 推进。
 
-## 使用者本人要做的事
+## 使用者本人要做的事（仅第八节 B 类；A 类已授权 AI 代办并记入 log.md）
 
-1. 备份 `future/data/raw/`（免费接口只能取最近 8000 根，过期数据无法重新获取）。
-2. 保持 TQ_AUTH_USER / TQ_AUTH_PASSWORD 可用（第 7 步与后续同步需要联网）。
-3. 若在 18:55–19:35 发起会话，联网步骤会自动顺延，属正常。
+1. 保持 TQ_AUTH_USER / TQ_AUTH_PASSWORD 可用；实盘阶段再提供 TQ_BROKER_ID / TQ_ACCOUNT_ID / TQ_ACCOUNT_PASSWORD。
+2. 服务器部署目录下的 `.env` 由你本人填写凭据（AI 只创建不含值的 `.env.example`）。
+3. 后续阶段：向徽商期货报备（运行位置"云服务器（东京）"、登记 IP 124.156.217.239）并完成入金；
+   在 `progress/approvals/` 创建 `SHADOW_TARGET.json` 与 `APPROVE_LIVE_SMALL/FULL.txt`。

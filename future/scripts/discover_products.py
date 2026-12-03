@@ -61,6 +61,20 @@ SECTOR_CLUSTERS: dict[str, tuple[str, tuple[str, ...]]] = {
     "软商品": ("棉花", ("CF", "CY")),
     "软商品#1": ("白糖", ("SR",)),
     "软商品#2": ("纸浆", ("sp",)),
+    # 设计 §4.1 表外品种（按产业链归入最近板块，cluster 取品种代码自身；归类见 decisions.md「表外品种归类」）
+    "黑色建材#6": ("ZC", ("ZC",)),          # 郑煤：煤焦产业链
+    "黑色建材#7": ("bb", ("bb",)),          # 胶板：建材
+    "黑色建材#8": ("fb", ("fb",)),          # 纤板：建材
+    "黑色建材#9": ("lg", ("lg",)),          # 原木：林产建材
+    "有色金属#4": ("ad", ("ad",)),          # 铝合金：铝产业链
+    "新能源材料#1": ("li", ("li",)),        # 氢氧化锂：新能源
+    "贵金属#1": ("pt", ("pt",)),            # 铂
+    "贵金属#2": ("pd", ("pd",)),            # 钯
+    "能源化工#7": ("PL", ("PL",)),          # 丙烯：烯烃产业链
+    "能源化工#8": ("PR", ("PR",)),          # 瓶片：聚酯产业链
+    "能源化工#9": ("bz", ("bz",)),          # 纯苯：芳烃/苯乙烯产业链
+    "农产品#9": ("SO", ("SO",)),            # 葵花籽油：油脂
+    "软商品#3": ("op", ("op",)),            # 胶版纸：纸浆产业链
 }
 
 QUOTE_FIELDS = (
@@ -147,17 +161,17 @@ def _quote_record(quote) -> dict:
 # 品种发现
 # ---------------------------------------------------------------------------
 def _list_cont(api, exchange: str) -> list[tuple[str, str]]:
-    """某交易所的主连列表 → [(exchange, product)]；排除期权、组合与非期货（§3.10 第 1 条）。"""
-    frame = api.query_quotes(ins_class="CONT", exchange_id=exchange)
+    """某交易所的主连列表 → [(exchange, product)]；排除期权、组合与非期货（§3.10 第 1 条）。
+
+    `api.query_quotes(ins_class="CONT")` 返回 SymbolList（字符串列表），元素形如 `KQ.m@SHFE.cu`。
+    """
+    symbols = api.query_quotes(ins_class="CONT", exchange_id=exchange)
     pairs: list[tuple[str, str]] = []
-    if frame is None or len(frame) == 0:
-        return pairs
-    for _, row in frame.iterrows():
-        instrument = str(row.get("instrument_id") or "")
-        ins_class = str(row.get("ins_class") or "")
-        if not instrument or ins_class != "CONT":
+    for instrument in list(symbols or []):
+        code = str(instrument)
+        if not code.upper().startswith("KQ.M@"):
             continue
-        ex, product = _product_from_instrument(instrument)
+        ex, product = _product_from_instrument(code)
         if not product:
             continue
         if (ex or exchange, product) not in pairs:
@@ -166,7 +180,11 @@ def _list_cont(api, exchange: str) -> list[tuple[str, str]]:
 
 
 def discover(date_tag: str) -> dict:
-    """遍历允许交易所，逐品种取主力 quote 并计算单手保证金估算（§3.10 第 1~2 条）。"""
+    """遍历允许交易所，逐品种取主力 quote 并计算单手保证金估算（§3.10 第 1~2 条）。
+
+    为满足 K16（串行、单会话）与总时长限制：先订阅全部主连 quote，再统一等待
+    `underlying_symbol`／`datetime` 就绪，最后统一等待具体合约的 quote；全程一个 TqApi 会话。
+    """
     cfg = _config()
     pool = cfg.universe.pool
     excluded = set(pool.excluded_products)
@@ -176,52 +194,64 @@ def discover(date_tag: str) -> dict:
     api = _api()
     products: dict[str, dict] = {}
     try:
+        pairs: list[tuple[str, str]] = []
         for exchange in pool.permitted_exchanges:
-            for ex, product in _list_cont(api, exchange):
-                if product in excluded:
-                    products.setdefault(product, {"exchange": ex, "excluded": True})
-                    continue
-                symbol = f"KQ.m@{ex}.{product}"
-                quote = api.get_quote(symbol)  # rules:allow-loop-subscribe
-                _wait_until(api, lambda q=quote: bool(q.underlying_symbol) or bool(q.datetime))
-                underlying = str(quote.underlying_symbol or "")
-                record: dict = {"exchange": ex, "excluded": False, "main_symbol": symbol,
-                                "underlying_symbol": underlying}
-                source = quote
-                if underlying:
-                    contract = api.get_quote(underlying)  # rules:allow-loop-subscribe
-                    _wait_until(api, lambda q=contract: bool(q.datetime)
-                                or _finite(q.pre_settlement) > 0)
-                    source = contract
-                record.update(_quote_record(source))
-                sector, cluster = _sector_cluster(product)
-                record["sector"] = sector
-                record["cluster"] = cluster
-                multiplier = _finite(record.get("volume_multiple"))
-                pre_settlement = _finite(record.get("pre_settlement"))
-                margin = _finite(record.get("margin"))
-                commission = _finite(record.get("commission"))
-                upper = _finite(record.get("upper_limit"))
-                notional = pre_settlement * multiplier
-                record["limit_pct"] = (round(upper / pre_settlement - 1, 3)
-                                       if pre_settlement > 0 and upper > 0 else None)
-                if notional > 0:
-                    record["margin_rate_exchange"] = round(margin / notional, 4)
-                    record["margin_est"] = round(margin + margin_add * notional, 2)
-                    exchange_fee_rate = commission / notional
-                    one_side = max(exchange_fee_rate, fee_ratio) * notional
-                    record["fee_one_side_est"] = round(one_side, 2)
-                    record["fee_roundtrip_est"] = round(one_side + close_today_mult * one_side, 2)
-                    record["affordable_30k"] = bool(0 < record["margin_est"] <= MARGIN_BUDGET_CNY)
-                else:
-                    record["margin_rate_exchange"] = None
-                    record["margin_est"] = None
-                    record["fee_one_side_est"] = None
-                    record["fee_roundtrip_est"] = None
-                    record["affordable_30k"] = None
-                if not underlying:
-                    record["error"] = "underlying_symbol 为空（数据未就绪）"
-                products[product] = record
+            for pair in _list_cont(api, exchange):
+                if pair not in pairs:
+                    pairs.append(pair)
+        quotes: dict[str, object] = {}
+        for ex, product in pairs:
+            if product in excluded:
+                products.setdefault(product, {"exchange": ex, "excluded": True})
+                continue
+            quotes[product] = api.get_quote(f"KQ.m@{ex}.{product}")  # rules:allow-loop-subscribe
+        _wait_until(api, lambda: all(bool(q.underlying_symbol) or bool(q.datetime)
+                                     for q in quotes.values()), 90)
+        contracts: dict[str, object] = {}
+        for product, quote in quotes.items():
+            underlying = str(quote.underlying_symbol or "")
+            if underlying:
+                contracts[product] = api.get_quote(underlying)  # rules:allow-loop-subscribe
+        if contracts:
+            _wait_until(api, lambda: all(bool(c.datetime) or _finite(c.pre_settlement) > 0
+                                         for c in contracts.values()), 90)
+        for ex, product in pairs:
+            if product in excluded:
+                continue
+            quote = quotes[product]
+            underlying = str(quote.underlying_symbol or "")
+            record: dict = {"exchange": ex, "excluded": False,
+                            "main_symbol": f"KQ.m@{ex}.{product}",
+                            "underlying_symbol": underlying}
+            record.update(_quote_record(contracts.get(product, quote)))
+            sector, cluster = _sector_cluster(product)
+            record["sector"] = sector
+            record["cluster"] = cluster
+            multiplier = _finite(record.get("volume_multiple"))
+            pre_settlement = _finite(record.get("pre_settlement"))
+            margin = _finite(record.get("margin"))
+            commission = _finite(record.get("commission"))
+            upper = _finite(record.get("upper_limit"))
+            notional = pre_settlement * multiplier
+            record["limit_pct"] = (round(upper / pre_settlement - 1, 3)
+                                   if pre_settlement > 0 and upper > 0 else None)
+            if notional > 0:
+                record["margin_rate_exchange"] = round(margin / notional, 4)
+                record["margin_est"] = round(margin + margin_add * notional, 2)
+                exchange_fee_rate = commission / notional
+                one_side = max(exchange_fee_rate, fee_ratio) * notional
+                record["fee_one_side_est"] = round(one_side, 2)
+                record["fee_roundtrip_est"] = round(one_side + close_today_mult * one_side, 2)
+                record["affordable_30k"] = bool(0 < record["margin_est"] <= MARGIN_BUDGET_CNY)
+            else:
+                record["margin_rate_exchange"] = None
+                record["margin_est"] = None
+                record["fee_one_side_est"] = None
+                record["fee_roundtrip_est"] = None
+                record["affordable_30k"] = None
+            if not underlying:
+                record["error"] = "underlying_symbol 为空（数据未就绪）"
+            products[product] = record
         calendar = api.get_trading_calendar(start_dt=date.today() - timedelta(days=5),
                                             end_dt=date.today() + timedelta(days=5))
         calendar_rows = int(len(calendar))

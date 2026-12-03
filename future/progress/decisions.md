@@ -114,5 +114,49 @@
   具体合约的 `price_tick`（来自 `data/contracts.json`），只是未暴露给策略。
 - 改法：`StrategyContext` 增加 `price_tick(product) -> float`（当前结算时刻所交易具体合约的最小变动价位）；
   回测由 `BacktestEngine.price_tick_value` 实现（按信号帧 `contract` 取 `Market.spec`），实盘上下文在任务 5 实现。
-- 影响：`00-overview.md` §2.6（`StrategyContext` 列表）、`03-strategy.md` §5.1（上下文说明）；
-  `cta/strategies/base.py`、`backtest/engine.py`。不可变约束（第四节 C1–C8）不受影响。
+
+## 第 6 步补测（2026-12-03，第二代全市场口径）
+
+`progress/probe/probe_20261203.json`：P1~P11 全部 `ok`（P3 首次 120 秒超时后改为批量订阅，二次通过；
+P1 71.5s、P2 61.8s、P4 5.8s、P5 223.2s、P6 6.6s、P7 10.7s、P8 9.5s、P9 57.5s、P10 51.6s、P11 5.5s）。
+
+| 项 | 实测结论 |
+| --- | --- |
+| P1 | 基准 10 品种主连 1H 均 8000 根已结算；首根 2022-03-07 09:00，末根 2026-12-03 14:00（北京时间） |
+| P2 | 基准 10 品种主连 1D 均 8000 根；首日 2016-01-05（SA 自 2019-12-06），末日 2026-12-03；`all_beijing_midnight = true` |
+| P3 | 17 个已配置品种主连 `underlying_symbol` 全部非空，`missing_underlying = []` |
+| P4 | `query_his_cont_quotes` 的 `n = 2000` 完整返回 |
+| P5 | 基准品种最近 4 个已下市主力合约 1H 可取，`query_symbol_info` 可返回 `expire_datetime`/`price_tick`/`volume_multiple` |
+| P6 | 交易日历 2022-03-07 ~ 2027-01-02 共 1763 行、1172 个交易日 |
+| P7 | `get_trading_status` 仍**实测可用**（`NOTRADING`），按 DC-03 本项目仍禁用，代码不依赖 |
+| P8 | `TqSim + TqBacktest` 最近 3 个交易日回测至 `BacktestFinished`，免费版可用 |
+| P9 | `TqScenario` 十品种保证金增量试算成功（与 DC-05 一致） |
+| P10 | 两个 TqApi 会话可同时在线（与 DC-06 一致） |
+| P11 | 全市场 77 个品种全部可用、`missing_underlying = []`；3 万元时单手保证金 ≤ 5,000 元的有 33 个 |
+
+- 与设计 §3.10 一致性：`limit_pct` 由 P11 的 `round(upper_limit / pre_settlement − 1, 3)` 计算；
+  已配置的 17 个品种中仅 SA 由 0.071 修正为 0.07（本次实测），其余不变。
+- 历史实测第 4、6、7、8、12 条本次仍未复测（不影响第二代实现，相关实现均有单独门禁）。
+
+## 表外品种归类（任务 1 c9 前置，设计 §4.1 的"表中没有的新品种"）
+
+按"产业链归属最接近的板块"，`cluster` 取品种代码自身（`scripts/discover_products.SECTOR_CLUSTERS` 同步登记）：
+
+| 品种 | 中文名 | 交易所 | 归入板块 | 依据 |
+| --- | --- | --- | --- | --- |
+| ZC | 郑煤 | CZCE | 黑色建材 | 动力煤，与煤焦 j/jm 同属煤炭产业链 |
+| bb | 胶板 | DCE | 黑色建材 | 建筑/家具板材（建材） |
+| fb | 纤板 | DCE | 黑色建材 | 建筑/家具板材（建材） |
+| lg | 原木 | DCE | 黑色建材 | 林产建材 |
+| ad | 铝合金 | SHFE | 有色金属 | 铝产业链（al/ao） |
+| li | 氢氧化锂 | GFEX | 新能源材料 | 锂电材料（si/lc/ps） |
+| pt | 铂 | GFEX | 贵金属 | 贵金属（au/ag） |
+| pd | 钯 | GFEX | 贵金属 | 贵金属（au/ag） |
+| PL | 丙烯 | CZCE | 能源化工 | 烯烃产业链（pp/l） |
+| PR | 瓶片 | CZCE | 能源化工 | 聚酯产业链（TA/eg/PF） |
+| bz | 纯苯 | DCE | 能源化工 | 芳烃/苯乙烯产业链（eb） |
+| SO | 葵花籽油 | CZCE | 农产品 | 油脂（y/p/OI） |
+| op | 胶版纸 | SHFE | 软商品 | 纸浆产业链（sp） |
+
+中文名取自 2026-12-03 `query_symbol_info`（对应具体合约）。
+

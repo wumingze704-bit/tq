@@ -92,7 +92,7 @@ limit_pct = 0.081
 exchange = "CZCE"
 sector = "黑色建材"
 cluster = "玻璃纯碱"
-limit_pct = 0.071
+limit_pct = 0.07
 
 [products.hc]
 exchange = "SHFE"

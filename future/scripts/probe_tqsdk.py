@@ -214,14 +214,26 @@ def _quote_field(quote, name: str) -> dict:
 
 
 def item_p3(date_tag: str) -> dict:
+    """quote 字段口径与 limit_pct：先批量订阅主连与具体合约，再统一等待（K16 单会话串行）。"""
     uni = _universe()
     api = _api()
     detail = {"products": {}, "fields": list(P3_FIELDS)}
     try:
-        for name in sorted(uni["products"]):
-            symbol = _main_symbol(name, uni["products"][name]["exchange"])
-            quote = api.get_quote(symbol)
-            _wait_until(api, lambda q=quote: bool(q.underlying_symbol) or bool(q.datetime), 20)
+        names = sorted(uni["products"])
+        quotes = {name: api.get_quote(_main_symbol(name, uni["products"][name]["exchange"]))
+                  for name in names}  # rules:allow-loop-subscribe
+        _wait_until(api, lambda: all(bool(q.underlying_symbol) or bool(q.datetime)
+                                     for q in quotes.values()), 60)
+        contracts: dict[str, object] = {}
+        for name, quote in quotes.items():
+            if quote.underlying_symbol:
+                contracts[name] = api.get_quote(quote.underlying_symbol)  # rules:allow-loop-subscribe
+        if contracts:
+            _wait_until(api, lambda: all(bool(c.datetime) or _finite(c.pre_settlement) > 0
+                                         for c in contracts.values()), 60)
+        for name in names:
+            quote = quotes[name]
+            underlying = quote.underlying_symbol
             record = {field: _quote_field(quote, field) for field in P3_FIELDS}
             upper = float(quote.upper_limit or 0.0)
             pre_settlement = float(quote.pre_settlement or 0.0)
@@ -229,11 +241,9 @@ def item_p3(date_tag: str) -> dict:
                 math.isfinite(upper) and math.isfinite(pre_settlement) and pre_settlement > 0
                 and upper > 0) else None
             record["limit_pct_computed"] = pct
-            underlying = quote.underlying_symbol
             record["underlying"] = underlying
-            if underlying:
-                contract_quote = api.get_quote(underlying)
-                _wait_until(api, lambda q=contract_quote: bool(q.datetime), 15)
+            contract_quote = contracts.get(name)
+            if contract_quote is not None:
                 record["underlying_fields"] = {field: _quote_field(contract_quote, field)
                                                for field in P3_FIELDS}
                 up = float(contract_quote.upper_limit or 0.0)

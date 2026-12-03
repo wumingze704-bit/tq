@@ -22,14 +22,14 @@
     "3": "done",
     "4": "done",
     "5": "done",
-    "6": "in_progress",
+    "6": "done",
     "7": "pending",
     "8": "done",
     "9": "done"
   },
   "probe": {
-    "file": "progress/probe/probe_20261201.json",
-    "date": "2026-12-01",
+    "file": "progress/probe/probe_20261203.json",
+    "date": "2026-12-03",
     "items": {
       "P1": "ok",
       "P2": "ok",
@@ -40,9 +40,10 @@
       "P7": "ok",
       "P8": "ok",
       "P9": "ok",
-      "P10": "ok"
+      "P10": "ok",
+      "P11": "ok"
     },
-    "products_file": ""
+    "products_file": "progress/probe/products_20261203.json"
   },
   "data": {
     "snapshot_dirs": [

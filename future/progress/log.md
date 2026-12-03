@@ -289,3 +289,22 @@
 - 第 7 步：schema_version=2、migration.done=true；预算测算 66 ≥ 24（8 轮 × 3）。
 - 下一步：任务 1 c8（第二代配置），随后补做 S-准备 第 6、7 步。
 
+
+## 2026-12-03 任务1 c8 第二代配置与模型（0-总控调度）
+
+- 开场检查：环境 ready（Python 3.11.9 / TqSdk 3.10.6）；schema 2 且 migration.done=true；工作区干净；
+  `job.py status` 全部作业已结束（无运行中作业）；凭据可用（只检测存在性）；北京时间 19:10 处于规则页 K12 的
+  18:55–19:35 运维时段 → 本会话不做任何联网步骤，setup_steps 6~8 的联网部分继续 deferred（未记 B-NET/B-CRED）；
+  按三.0 的第二条先执行任务 1 c8（c8 不依赖品种发现与快照）。
+- 全绿基线：pytest 370 passed（经 guard_run）、check_rules 违规 0、verify_progress FAILURES 0；
+  发现 pytest 必须在同一 shell 内带 PYTHONIOENCODING=utf-8，否则子脚本输出解码失败产生 38 项假失败（已在 reviews.md 记录）。
+- c8 实现：cta/config.py 重写为第二代（§2.5 + §7.2 [broker] 规则 + §1.6 overlay 按"文件名.节名"收紧、FROZEN_FILES 补 fuse 与
+  E/G/I/K）；config/ 四份 TOML 重写（删除全部第一代键，补 equity_ref_days/比例键/bt_lock_days/priority_base=9/pool 全市场结构/
+  rules 与 correlation 新键/八策略三档参数）；cta/models.py 与 cta/strategies/base.py 按 §2.6 补齐 risk_period、risk_atr、
+  ladder_step/ladder_stop、StrategyContext 三个方法；probe_tqsdk/sync_data 改读第二代 pool 键；其余模块的调用点补 gen2 字段。
+- 测试：tests/test_config.py 与 test_models.py 改写为第二代断言（55 项全通过）；后续任务模块的 59 项断言按 M 第 6 步第 3 条
+  标 `xfail(strict=False)` 并逐条登记 `migration.pending_checks`（任务 2 c5/c6/c9、任务 3 c7/c8）。
+- 复核：pytest 301 passed / 59 xfailed / 23 xpassed；check_rules 违规 0、PENDING 3（R18）；verify_progress FAILURES 0
+  （V11、V21 转 PASS）。提交 cfa61d0（future: 任务1 c8 第二代配置与模型）。未 push（K12 运维时段）。
+- 下一步：联网补做 S-准备 第 6、7 步（全市场品种发现 + 新快照），随后任务 1 c9~c11，再进入任务 2/3/4。
+

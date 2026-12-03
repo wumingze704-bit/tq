@@ -592,3 +592,44 @@ scope = kline_and_signal；成交级偏差需任务 5 的 `cta/broker/tq.py`，�
 - 留出集处理说明：第一代 `holdout.used = true` 但 R-H 从未运行（0 次试验、无 runs/R-H、CONCLUSION 明确"从未读取"），
   按分支 1 保留原区间并解除关闭锁；证据与判断写入 `progress/migration_gen2.md` 第 4 步。
 
+
+## 2026-12-03 任务1 c8 第二代配置与模型 复核
+
+- 机械复核（本次会话实跑）：
+  - `pytest tests -q`（经 guard_run 900 秒）→ **301 passed、59 xfailed、23 xpassed**，退出码 0；59 项 xfail 为 M 第 6 步第 3 条登记的后续任务改写项。
+  - `scripts/check_rules.py` → 违规 0、PENDING 3（R18 归任务 3 c7）、警告 0，退出码 0。
+  - `scripts/verify_progress.py` → FAILURES 0，V11、V21 由 PENDING 转为 PASS，退出码 0。
+  - 环境提示：pytest 必须在设置 `PYTHONIOENCODING=utf-8` 的同一 shell 内运行，否则子脚本输出的 GBK 字节会让
+    `capture_output` 解码失败并产生 38 项假失败（非代码缺陷，规则页第六节第 1 条已要求该变量）。
+- 设计一致性（1 号指令第六节 + 设计 §2.5、§7.2、§2.6、§1.6）：
+  - settings/universe/strategies/costs 键名与 §2.5、§7.2 逐字一致；第一代键（per_trade_cap、per_lot_margin_cap、
+    caution_r_max、pool_feasible_risk、min_stop_atr、core/extended/enabled_extended、merge_threshold、
+    strategies.*.products、[runtime].mode）全部删除，出现即报未知键。
+  - `[broker]` 数值与 §7.2 一致并在加载时强制（规则页 Q8、V21）：name=徽商期货、fee_ratio=0.0001、
+    fee_floor=exchange、close_today_mult=3.0、margin_add=0.01；品种覆盖节可选且允许 nan。
+  - 新配置项：equity_ref_days=20、per_trade_pct=0.02、caution_r_pct=0.0133、pool_feasible_ratio=0.92、
+    per_lot_margin_pct=0.1667、pool_margin_exit_mult=1.15、pool_exit_days=2、[guard].bt_lock_days=20、
+    [portfolio].priority_base=9、[position].max_products_cap=4（基础键，overlay 只能收紧）。
+  - universe：[pool] mode=dynamic、permitted_exchanges 四项、excluded/disable 为空、benchmark 10 个；
+    [rules] 新增 limit_lock_tol_ticks=2、open_limit_abandon_ticks=1、jump_quantile=0.995、jump_window_days=250；
+    [correlation] 改为 pair_threshold=0.7 与 max_per_cluster/sector/sector_direction=1/2/2。
+  - strategies：A/B/C/D/E/G/I/K 八个策略齐全，risk_period 按 §2.5（E/G/I=h4，其余 1h），无 products 键，
+    tunable ≤ 4，D 的 rsi_short = 100 − rsi_long 在加载时校验。
+  - models（§2.6）：Signal.risk_period/ladder_step、OrderIntent.strategy/scale/risk_period/risk_atr/ladder_step、
+    PositionState.risk_period/ladder_step/ladder_stop 全部补齐；StrategyContext 增加 active_products/risk_atr/warmed，
+    vol_ratio 带 period 参数。
+  - 不可变约束：C2、C3、C3a、C4、C5、C6、C7 以及 heat_pct、caution_heat_pct、档位递增均有失败用例（test_config 55 项）。
+  - [products.*] 目前 17 个（基准 10 + 第一代已入池 7 个），全市场补齐属 c9（需 S 第 6 步 products_file）。
+- 未迁移模块（按 M 第 6 步第 3 条登记 xfail + pending_checks）：cta/universe.py（任务 2 c5）、cta/risk.py（2 c6）、
+  cta/portfolio.py（2 c9）、backtest/engine.py 与 backtest/costs.py（3 c7）、cta/broker/sim.py（3 c8）、
+  策略 A~D 的品种白名单移除与 risk_period 传参（4 c2）。
+- TqSdk 口径（K1~K16）：本次未新增或修改任何 TqSdk 调用，R1~R18 全量扫描通过；scripts/probe_tqsdk.py 只把
+  `uni["core"]` 改为第二代 `uni["pool"]["benchmark"]`（读原始 TOML 的元数据），未触碰取数逻辑；
+  本会话处于 K12 运维时段，未建立任何 TqApi 会话。
+- 量化口径（Q1、Q8）：Q8 由 config 加载校验与 V21 双重保证；本次无回测运行，无 sanity.json 需核对（Q3）；
+  Q2 的预热口径仍属任务 3 c7（R18 保持 PENDING）。
+- 数字核对：pytest 计数与 xfail 计数取自本次实跑输出；`migration.pending_checks` 60 项 = R18 1 项 + pytest:: 59 项，
+  与 pytest XFAIL 列表逐条对应。
+- 缺陷/设计变更：无新增缺陷、无 DC 记录；未作废任何研究判定（本阶段无研究运行）。
+- 结论：c8 通过。任务 1 剩余 c9~c11 依赖 S 第 6、7 步（products_file 与新快照），在本会话 K12 时段内无法补做。
+

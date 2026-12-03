@@ -67,3 +67,30 @@
 4. `research.trials_used = 27` 保持不变；`research.trial_budget = max(100, 40) = 100`；`research.generation = 2`。
 5. `candidate` 重置为 `{"id": "", "status": "none", "conditional": false, "files_sha256": {}}`。
 6. `reviews.md` 追加 D-GEN1（CLOSED，由第二代设计修复）。
+
+## 第 4 步 留出集处理
+
+### 判定：按分支 1 处理（第一代留出集未被消耗，原区间保留）
+
+第一代 `data.holdout.used = true`，但磁盘证据表明 R-H 从未运行，该标记是"关闭项目后禁止后续运行"的锁，不是消耗记录：
+
+- `ledger.research.rounds` 中 R-H：`status = "exhausted"`、`trials = 0`、`prereg_commit = ""`、`runs = []`。
+- `runs/` 下只有 `R-A`、`R-B`、`R-C`、`R-D` 与 `diag`，没有 `R-H` 目录；`progress/rounds/` 下也没有 `R-H.md`（现 `progress/rounds/gen1/`）。
+- `progress/gen1/CONCLUSION.md` 第 6~7 行："留出集 2026-06-01 ~ 2026-12-01 **从未读取**（`holdout.used` 置真仅为在关闭项目后禁止任何后续运行误用留出集）"。
+- `progress/rounds/gen1/R-A.md`~`R-D.md` 的"数据末端"一栏均为"研究期 research_end = 2026-05-29，留出集本阶段不读取"。
+
+因此 M 第 4 步第 2 条的前提"第一代 R-H 已运行"不成立，按分支 1 执行：留出集区间不变（`2026-06-01 ~ 2026-12-01`），
+`research_end` 保持 `20260529`，`setup_steps."8"` 保持 `done`，不写 `data.holdout_min_start`、不记 B-HOLDOUT。
+`holdout.used` 重置为 `false`（解除关闭锁），供第二代 R-H 在预登记后一次性使用。
+
+### 结构升级（已写入 ledger）
+
+- `data.snapshot_dir`（字符串）→ `data.snapshot_dirs`（列表）：`["data/raw/20261201"]`。
+- 新增 `data.research_start = 0`（由任务 1 c10 写入）、`data.holdout_min_start = 0`、`data.holdout_retry_after = 0`。
+- 交易日字段统一为整数 YYYYMMDD：`data.snapshot_end = 20261201`、`data.research_end = 20260529`、
+  `data.holdout = {"start": 20260601, "end": 20261201, "used": false}`；归档中的 `holdout` 与各 `runs[].data_end` 同步转整数。
+- 归档 `holdout.used` 保留第一代的原始值 `true`（归档是只读的历史快照）。
+
+### 提交备注
+
+第 4 步的账本改动与第 3 步同处一次提交 `2cdc248`（脚本先于提交运行，两步账本改动一起入库）；本文件的文字记录单独提交。

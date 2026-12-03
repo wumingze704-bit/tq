@@ -13,10 +13,12 @@
 ====================================================================
 二、运行目标（由使用者决定）
 ====================================================================
-读取 future/progress/approvals/SHADOW_TARGET.json（使用者本人创建；你不得创建或修改）：
+部署方案已定为东京云服务器 + Docker（设计 §6.6），推荐 target = "server"；local 只作为服务器暂不可用时的临时方案。
+读取 future/progress/approvals/SHADOW_TARGET.json（路径固定；使用者本人创建；你不得创建或修改）：
   {"target": "server", "ssh_host": "<~/.ssh/config 中的主机别名>", "remote_dir": "/opt/cta", "env_ready": true}
 或 {"target": "local", "local_24h_confirmed": true}
-- 文件不存在或字段不全 → 停止，报告使用者需要创建该文件（附上述两种格式），并说明推荐东京服务器 + Docker（设计 §6.6）。
+- 文件不存在或字段不全 → 停止，报告使用者需要创建该文件（附 server 格式），并列出服务器准备清单：固定公网 IP（已向徽商期货报备）、Docker Engine 与 Compose 插件、
+  chrony、2 GB swap、ufw 只放行 SSH、SSH 密钥登录、服务器上的 .env（设计 §6.6"主机配置"）。
 - 所有 ssh/scp 命令一律带 `-o BatchMode=yes -o ConnectTimeout=15`，并经 guard_run（120 秒；docker compose build 1800 秒）。
   ssh 首次连接失败（密钥未配置、主机不可达）→ 记 blocker B-SSH（owner=user），停止。
 - 服务器上的 .env 由使用者创建；你只检查变量名是否存在且非空：
@@ -27,13 +29,16 @@
 三、部署（首次，或冻结候选变化后）
 ====================================================================
 target=server：
-1. 用 scp 上传：cta/、backtest/、scripts/、config/（含 overlay_*.toml 与 costs_actual.toml，若存在）、frozen/<编号>/、requirements.txt、Dockerfile、docker-compose.yml、
+1. 用 scp 上传：cta/、backtest/、scripts/、config/（含 overlay_*.toml，若存在）、frozen/<编号>/、requirements.txt、Dockerfile、docker-compose.yml、
    data/kline、data/rolls、data/contracts.json、data/calendar.csv、data/adjusted（不上传 .venv、.env、data/raw、state、logs、progress、plan）。
+1a. 部署前只读核对服务器环境（经 ssh，只读命令）：`docker compose version`、`timedatectl`（时区 Asia/Shanghai、NTP 同步）、`free -m`（内存 ≥ 4 GB、swap 已启用）、
+    `curl -s --max-time 10 https://ifconfig.me`（出口 IP，写入 ledger.shadow.egress_ip，报告中提醒使用者核对与报备的 IP 一致）。不满足的项报告使用者，不自行修改服务器配置。
 2. `ssh ... <host> "cd <dir> && docker compose build"`（后台作业，1800 秒），完成后
    `ssh ... <host> "cd <dir> && MODE=shadow FROZEN=frozen/<编号> docker compose up -d"`；检查 `docker compose ps` 与健康状态。
 3. 服务器侧补做本地无法执行的演练（设计 §7.7，含标注"持久柜台"的项）：`docker kill` 后自动恢复、删除 state.json → ORPHAN、POSITION_MISMATCH 对账、
    健康检查不健康时的重启、主机 cron 巡检、外部心跳、Webhook 主备通道。结果写入 ledger.paper.drills 中原为 not_applicable 的项（注明在 shadow 中完成）。
-4. 部署信息写入 ledger.shadow：target、start（首个完整交易日）、镜像构建时间、提交哈希。ledger.shadow.status = running。
+4. 部署信息写入 ledger.shadow：target、start（首个完整交易日）、image_built（镜像构建时间）、commit（提交哈希）。ledger.shadow.status = running。
+5. 从实盘回退到影子盘（7-实盘 第五节）时：不重新 build，在服务器上以 `MODE=shadow FROZEN=frozen/<编号> docker compose up -d` 重启；ledger.shadow 已由 7 号指令重置，按首次运行计数。
 target=local：
 1. 与 5-实盘工程与本地模拟 第三节相同的方式后台启动
    `<PY> scripts/supervise.py -- <PY> -m cta.app --mode shadow --frozen frozen/<candidate.id>`，PID 写入 state/supervise.pid 与 state/app.pid。
@@ -66,7 +71,7 @@ target=local：
 全部满足 → ledger.shadow.status = passed，stage = live_ready，提交 `future: 影子盘验收通过`，报告使用者准备实盘（见 7-实盘 第二节的批准文件）。
 失败处理：
   - 影子盘账户风控进入 LOCKED，或净值回撤 > 25% → ledger.shadow.status = failed，stage = halted，halt_reason 写明数据，停止；由使用者决定后续。
-  - signal_match 或滑点不达标 → 记缺陷、修复后影子盘计数重新开始（修复涉及冻结文件时按 4-策略研究 第六节视为新候选）。
+  - signal_match 或滑点不达标 → 记缺陷、修复后影子盘计数重新开始（修复涉及冻结文件时按 4-策略研究 第七节视为新候选）。
 
 ====================================================================
 六、报告（中文，≤ 15 行）

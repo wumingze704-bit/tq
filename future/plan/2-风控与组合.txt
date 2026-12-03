@@ -2,20 +2,21 @@
 异常熔断、策略接口基类与信号仲裁。全部为纯逻辑，回测与实盘共用，不直接调用 TqSdk。
 先完整读规则页 future/plan/T-TqSdk口径与通用规则.txt。全程不提问。不下单。
 进度记在 ledger.tasks."2".checks，每完成一个模块提交一次（`future: 任务2 <摘要>`）。中断后重发从第一个非 pass 项继续。
-前置：tasks."1".status = done，或其未完成项仅为数据类检查（c4、c5、c6）。否则先回到 0-总控。
+前置：tasks."1".status = done，或其未完成项仅为数据类检查（c4、c5、c6、c9、c10、c11）且 c8（第二代配置）已 pass。否则先回到 0-总控。
+第二代（M-升级 后）新增 c5~c9（第六节）；已 pass 的第一代检查项涉及的代码若与第二代设计冲突，在对应新检查项中改写并重新验证。
 
 一、必读
-- 设计：00-overview.md §1.2、§1.4、§1.6、§2.3、§2.5、§2.6；02-risk.md（全文）；03-strategy.md §5.1、§5.9、§5.10、§5.11；
+- 设计：00-overview.md §1.2、§1.4、§1.6、§2.3、§2.5、§2.6；02-risk.md（全文）；03-strategy.md §5.1、§5.12、§5.13、§5.14；
   04-live-ops.md §6.2（换月对止损的影响）；05-backtest-rollout.md §7.1（回测中各规则的口径）。
 - 技能包：SKILL.md、object-fields.md（Account/Position 字段）、scenario-and-margin.md（保证金口径）。
 
 二、交付物与实现要点
 1. cta/universe.py（设计 §4.1–§4.3）
-   - 每日入池筛选 8 条规则（§4.2，含"口径"小节：流动性窗口、封板定义、回测按时点重算），输出 ACTIVE / WATCH / EXCLUDED 及每条规则的判定原因；
+   - 每日入池筛选 10 条规则（第二代：规则 2 比例安全线与滞回、规则 4 风险可行线、规则 9 账户权限、规则 10 预热）（§4.2，含"口径"小节：流动性窗口、封板定义、回测按时点重算），输出 ACTIVE / WATCH / EXCLUDED 及每条规则的判定原因；
      结果作用于下一交易日。
-   - 保证金估算接口抽象为 `MarginSource`：backtest 用 真实价格 × 乘数 × broker_margin_rate × margin_markup；
+   - 保证金估算接口抽象为 `MarginSource`：backtest 用 前一交易日真实收盘价 × 乘数 × broker_margin_rate（设计 §7.2）；
      shadow/live 由任务 5 注入 TqScenario 实现（K10），本任务只实现接口与回测实现，以及"TqScenario 失败回退 quote.margin"的逻辑与测试替身。
-   - 板块、相关性簇限额；月度相关性复核函数（60 日日收益相关 > 0.7 并簇，按时点滚动）。
+   - 板块、相关性簇限额；月度相关对复核函数（60 日日收益相关 > 0.7 记为相关对，只做两两限制、不做传递合并，按时点滚动，设计 §4.3）。
 2. cta/risk.py：设计 §4.5 的 15 项校验，严格按顺序；每通过一笔即更新同批次的预计保证金与 Heat；
    单笔风险金额公式按 §4.5（stop_dist、slip_stop_ticks、roundtrip_fee 取最坏）；超限直接放弃信号，不收窄止损。
    全局槽位上限按 §4.4 末尾取 min（档位、CAUTION、conditional、overlay）。
@@ -29,11 +30,11 @@
 5. cta/fuse.py：设计 §4.8 的 7 种熔断及解除条件（ORDER_RATE 只计开仓报撤单）；时间由外部注入（便于测试与回测）。
 6. cta/strategies/base.py：设计 §5.1 的 Strategy 抽象类、StrategyContext 协议（设计 §2.6）、通用信号状态机基类（GATED/IDLE/ARMED/TRIGGERED/IN_POSITION/COOLDOWN）、
    止损距离约束的公共函数（策略只给 stop_raw）。
-7. cta/portfolio.py：设计 §5.10 的 7 条仲裁规则与按结算时刻成批处理；§5.11 尺度切换规则（含 conditional 与 overlay max_scale）；allow_open = false 的策略不开仓。
+7. cta/portfolio.py：设计 §5.13 的 7 条仲裁规则与按结算时刻成批处理；§5.14 尺度切换规则（含 conditional 与 overlay max_scale）；allow_open = false 的策略不开仓。
 8. 共同要求：所有阈值从 config 对象读取；每个拒绝/状态迁移返回结构化原因（供 journal 记录）；不得 import tqsdk。
 
 三、测试（tests/，离线）
-- test_universe：8 条入池规则各有通过/不通过用例；规则 4 的单位（点数 × 乘数 + 手续费）；封板判定；板块与簇限额；MarginSource 回退；
+- test_universe：10 条入池规则（第二代）各有通过/不通过用例；规则 4 的单位（点数 × 乘数 + 手续费）；封板判定；板块与簇限额；MarginSource 回退；
   回测保证金使用真实价格（传入复权价应得不同结果的用例）。
 - test_risk：15 项校验每项至少一个通过用例与一个拒绝用例；同批次多笔累计占用保证金与 Heat；CAUTION 下的收紧值；
   conditional 与 overlay 对全局槽位的收紧；allow_open = false。
@@ -49,9 +50,37 @@
 
 四、验收（全部 pass 才能把 tasks."2".status 改为 done）
   c1 pytest 全绿；check_rules 通过；cta/universe、risk、stops、guard、fuse、portfolio、strategies/base 中没有 import tqsdk
-  c2 设计 §4.2、§4.5 的 15 项、§4.6 的全部规则与迁移、§4.7 的全部迁移与重新武装、§4.8 的 7 种熔断、§5.10 的 7 条规则均有对应测试，
+  c2 设计 §4.2、§4.5 的 15 项、§4.6 的全部规则与迁移、§4.7 的全部迁移与重新武装、§4.8 的 7 种熔断、§5.13 的 7 条规则均有对应测试，
      在 reviews.md 中贴出 `## 任务2 对照表`（设计条目 → 测试函数名）
   c3 config 中的风控数值与设计一致，且通过不可变约束校验（verify_progress V11 PASS）
   c4 用一条手工构造的完整交易路径（开仓 → 保本 → 吊灯 → 离场）做端到端测试，逐根 K 线断言止损价与阶段；另一条路径覆盖换月（ROLLING → 原阶段）
 
 五、报告：各检查项结果、对照表摘要、设计变更编号、未完成项。
+
+====================================================================
+六、第二代新增（M-升级 后或新环境均适用）
+====================================================================
+交付物：
+1. Universe（设计 §4.1–§4.4）：E_ref 由 AccountGuard 提供；L = per_lot_margin_pct × E_ref；规则 2 的进池 / 出池滞回（pool_margin_exit_mult、pool_exit_days，
+   以前一日状态为输入）；规则 4 用 pool_feasible_ratio × R_max；规则 9、10；封板容差 2 跳；回测保证金 = 前一日真实收盘价 × 乘数 × broker_margin_rate（由任务 3 的 costs 提供）；
+   MarginSource 回退口径 quote.margin × (1 + margin_add / 交易所保证金率)；相关对两两限制。
+2. RiskEngine（§4.5）：第 7 条 L、第 9 条 R_max（NORMAL / CAUTION 比例）、第 11 条 min_stop_ticks（ATR 下限由 StopManager 的 clip 按 ATR(risk_period) 保证）、第 13 条次主力（调用任务 1 的 next_main）；
+   成交后核对 margin_over_cap（WARN，不平仓）。
+3. StopManager（§4.6）：按 PositionState.risk_period 取 ATR_r；h4 策略的 ATR_r_now 只在 H4 结算时更新；阶梯止损（Strategy.ladder_stop，仅保本后生效）
+   并入 max/min 单调规则；换月时 ladder_stop 同步平移。
+4. AccountGuard（§4.4、§4.7）：E_ref = min(上一交易日结算权益, 近 equity_ref_days 日均值)；回测恢复路径接口：影子账本累计 R 的查询接口（撮合由任务 3 实现）、
+   bt_lock_days 模拟复位（peak_nav 重置为当时 nav、状态 CAUTION、写 flatten_events）；回撤与单日亏损在每次权益更新时判定（回测为每根 1H 结算）。
+5. Portfolio（§5.13、§5.14）：priority_base = 9；并列按 risk_money、margin_est、品种代码字典序；尺度切换只换参数、不重置策略状态；记录 scale_usage。
+6. 清理 migration.pending_checks 中 owner_task = "2" 的项。
+测试（离线）：
+- test_universe：E_ref 为 3 万与 6 万时安全线与入池结果；滞回（在池品种 1.1 × L 不出池、1.2 × L 连续 2 日出池）；入金日 E_ref 不跳升；规则 9、10；相关对不传递（A~B、B~C 时 A 与 C 可同时持有）。
+- test_risk：比例化第 7、9 条；CAUTION 比例；h4 策略第 11 条用 ATR(h4)；第 13 条次主力；margin_over_cap。
+- test_stops：risk_period = h4 的止损距离、吊灯与 ATR 更新时点；阶梯止损：保本前不生效、k = 1 不生效、k ≥ 2 生效、不回退、换月平移；T 恒为 1H 根数。
+- test_guard：HALT_NEW 在影子账本累计 > 0R 且冷却满后恢复、≤ 0R 时不恢复；策略暂停后影子 ≥ +2R 恢复；LOCKED 在 bt_lock_days 后复位且最大回撤统计不重置。
+- test_portfolio：priority_base 9 的排序；并列的字典序确定性；尺度切换后策略内部状态保持（用一个带计数状态的测试策略断言）。
+验收（追加）：
+  c5 Universe 第二代与测试通过
+  c6 RiskEngine 第二代与测试通过
+  c7 StopManager 第二代（risk_period、阶梯止损）与测试通过；c4 的端到端路径各补一条 risk_period = h4 与带阶梯止损的路径
+  c8 AccountGuard 第二代（E_ref、恢复路径、盯市频率）与测试通过
+  c9 Portfolio 第二代与测试通过；reviews.md `## 任务2 对照表` 补充第二代条目

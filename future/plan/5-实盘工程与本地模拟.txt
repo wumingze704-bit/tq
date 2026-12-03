@@ -4,7 +4,7 @@
 只允许对 TqSim 本地模拟账户下单（由执行器自动下单）；不得构造 TqKq 或 TqAccount 下单。
 进度记在 ledger.tasks."5".checks 与 ledger.paper，每完成一个模块提交一次（`future: 任务5 <摘要>`）。
 前置：
-- 第二节（工程）中不依赖凭据与候选的部分（c1、c2、c4）：tasks."2" 与 "3" 为 done 即可开始（0-总控 在 build/research 阶段作为填充工作安排）。
+- 第二节（工程）中不依赖凭据与候选的部分（c1、c2、c4、c5 的离线部分）：tasks."2" 与 "3" 为 done 即可开始（0-总控 在 build/research 阶段作为填充工作安排）。
 - 第二节 c3 与第三节（本地模拟）：ledger.stage = paper，candidate.status = frozen。
 
 ====================================================================
@@ -20,9 +20,11 @@
 1. cta/broker/tq.py：TqApi 适配层（唯一调用 insert_order / cancel_order 的地方）。
    - 账户构造按模式：paper→TqSim(init_balance=30000)；shadow→TqKq()；live→TqAccount(TQ_BROKER_ID, TQ_ACCOUNT_ID, TQ_ACCOUNT_PASSWORD)（K9）。
      live 登录失败抛错退出，绝不回退为模拟。
-   - 订阅：每个品种 KQ.m@ 1H/1D（data_length ≤ 8000）、当前主力与持仓合约的 quote 与 1H，只订阅一次（K3）；换月后新增订阅新合约。
+   - 订阅（设计 §6.6）：只订阅当日 ACTIVE、WATCH 与持仓品种的 KQ.m@ 1H/1D（data_length ≤ 8000）、当前主力与持仓合约的 quote 与 1H，每个对象只订阅一次（K3）；
+     交易池变化时在 15:15 日终任务中为新增品种订阅（不在主循环每次迭代中订阅）；换月后新增订阅新合约。
    - insert_order 前断言：symbol 不以 "KQ." 开头；开仓 volume == 1；order_id 按设计 §6.1 的确定性规则生成。
-   - 实现任务 2 定义的 MarginSource：TqScenario（K10，from tqsdk.scenario import TqScenario），只在日终任务中调用，失败回退 quote.margin。
+   - 实现任务 2 定义的 MarginSource：TqScenario（K10，from tqsdk.scenario import TqScenario），只在日终任务中调用，全部候选合计限时 180 秒；
+     失败或超时回退 quote.margin × (1 + margin_add / 交易所保证金率) 并告警 WARN。
 2. cta/execution.py：设计 §6.1 订单状态机与报价规则；只用 insert_order / cancel_order（K8）；成交以 volume_left 与 trade_records 判定；
    SHFE/INE 平今平昨；幂等 intent_id 与确定性 order_id；集合竞价不报单；开盘 60 秒后开仓；止损连续竞价开始后立即执行；
    价格被夹到涨跌停时保持排队不撤单、对手盘恢复后再重报并告警；ORDER_RATE 只计开仓报撤单。
@@ -36,6 +38,9 @@
    启动参数按设计 §6.6"启动参数"：`--mode`、`--frozen frozen/<编号>`（paper/shadow/live 必填，SHA256SUMS 校验失败拒绝启动）、`--dry-run [--minutes N]`；
    运行时配置 = cta.config.load_runtime(冻结目录, config/)（overlay 只能收紧）；读取冻结目录的 CANDIDATE.json，conditional = true 时
    强制保守尺度与全局持仓上限 conditional_max_products。cta/ 内不读取 progress/。
+7a. 第二代（设计 §6.1、§6.5、§6.6）：换月边界信号的 gap 换算（与回测同一函数）；日终任务计算 E_ref 并执行全部候选入池筛选；
+    新进入候选的品种先补齐本地历史，未满足预热前入池原因为 WARMUP；成交后按 position.margin 与 commission 反推实际费率写入 state/costs_actual.toml，
+    与 [broker] 规则计算值偏差 > 25% 时 WARN（设计 §7.9）。
 8. scripts/supervise.py（设计 §6.6"守护与运维"：子进程退出 10 秒后拉起，state/stop.flag 停止守护）；scripts/healthcheck.py；scripts/export_journal.py
    （sqlite3 backup API 生成一致性快照）；Dockerfile、docker-compose.yml、.env.example（设计 §6.6，环境变量名按 K13）。
 9. 测试（离线，用 FakeApi / FakeBroker 替身，不连 TqSdk）：
@@ -56,7 +61,9 @@
   c2 设计 §6.1、§6.2、§6.3、§6.6"启动参数"的每条规则都有对应测试，reviews.md 贴出 `## 任务5 对照表`
   c3 `<PY> -m cta.app --mode paper --frozen frozen/<candidate.id> --dry-run --minutes 5`（经 guard_run，600 秒）：连接行情、完成订阅与对账、
      跑 5 分钟主循环后正常退出，日志无异常（需凭据、net_preflight 通过、不在运维时段；需 stage = paper）
-  c4 test_replay_parity 通过
+  c4 test_replay_parity 通过（含换月边界 gap 换算、开盘贴板放弃、尺度切换不重置状态、阶梯止损的场景）
+  c5 第二代工程项（7a、订阅范围、TqScenario 限时、docker-compose mem_limit 2g、Dockerfile 与设计 §6.6 一致）有对应测试并通过；
+     test_app_clock 增加"交易池新增品种在日终订阅、预热前不开仓"的用例
 
 ====================================================================
 三、本地模拟运行与故障演练（第二阶段，设计 §7.6 P2；前置 stage = paper 且 c1~c4 已 pass）
@@ -76,7 +83,7 @@
    - signal_match ≥ 95%；
    - 本地模拟期间没有任何越过风控约束的开仓。
    满足后：创建 state/stop.flag 并按 PID 结束本项目的 supervise 与 app 进程，ledger.paper.status = passed，stage = shadow，提交 `future: 本地模拟完成`。
-6. 本地模拟中发现缺陷：按 0-总控 第五节处理；修复涉及冻结文件 → 视为新候选，回到 4-策略研究 的 R-P（并在报告中说明留出集已用尽，
+6. 本地模拟中发现缺陷：按 0-总控 第五节处理；修复涉及冻结文件 → 视为新候选，按 4-策略研究 第七节处理（并在报告中说明留出集已用尽，
    新候选只能靠影子盘前向验证）。
 
 ====================================================================

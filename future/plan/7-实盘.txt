@@ -21,7 +21,8 @@ future/progress/approvals/APPROVE_LIVE_SMALL.txt，必须逐行包含：
   期货账户已开通且服务器 .env 已填写实盘凭据: 是
   程序化交易报备已完成: 是
   期货公司允许当前服务器 IP 登录: 是
-  config/costs.toml 已按期货公司费率填写: 是
+  徽商期货费率与 costs.toml [broker] 一致（手续费 0.01%、保证金交易所 + 1%）: 是
+  程序化交易报备登记的服务器 IP 与当前东京服务器一致: 是
   初始入金(元): <数字>
   日期: <YYYY-MM-DD>
 future/progress/approvals/APPROVE_LIVE_FULL.txt，必须逐行包含：
@@ -37,7 +38,7 @@ future/progress/approvals/APPROVE_LIVE_FULL.txt，必须逐行包含：
 1. 检查 APPROVE_LIVE_SMALL.txt；未批准 → 报告设计 §7.8"实盘上线检查清单"中由使用者完成的项，停止。
 2. 逐条完成设计 §7.8 中可由程序核对的项（配置一致性、数据就绪、运维机制、告警送达、时间同步），结果写入 reviews.md；任一不通过则停止并报告。
 3. 小规模限制：生成 config/overlay_live_small.toml（只用设计 §1.6 允许的键）：
-   [position] max_products_cap = 2；不在 A、B 之列的已启用策略 [strategies.<X>] allow_open = false；所有策略 [strategies.<X>] max_scale = "normal"。
+   [settings.position] max_products_cap = 2；所有已启用策略 [strategies.<X>] max_scale = "normal"（冻结候选中只含通过验收的策略，设计 §7.6 P4）。
    用 cta.config.load_runtime 加载一次，确认校验通过（只能收紧），提交 `future: 小规模实盘 overlay`，并部署到运行目标的 config/。
 4. 切换：停止影子盘执行器（server：`docker compose down`；local：创建 state/stop.flag 后按 PID 结束本项目 supervise 与 app）→
    以 MODE=live FROZEN=frozen/<编号> 启动 → 确认登录成功、对账通过。
@@ -51,9 +52,9 @@ future/progress/approvals/APPROVE_LIVE_FULL.txt，必须逐行包含：
 2. 取回 journal 快照（export_journal.py）与日报到 future/runs/live/<YYYYMMDD>/（不含凭据、资金账号、主机信息）。
 3. 对账：柜台持仓、委托、成交与本地 state 一致；不一致 → 设计 §6.3 流程，CRITICAL 告警，记 D-xx。
 4. 记账：权益、净值单位（自动识别入金/出金）、峰值净值、回撤、风控状态、当日手续费，写入 ledger.live 与 equity_daily。
-5. 执行质量：实盘成交价与理论账本的滑点差（跳/笔）；止损触发到成交的延迟。
+5. 执行质量：实盘成交价与理论账本的滑点差（跳/笔）；止损触发到成交的延迟；首笔及每周的手续费与保证金按设计 §7.2 [broker] 规则核对（偏差 > 25% 按 §7.9 处理）。
 6. 每周：设计 §7.9 周度复盘；每月：月度复盘（策略/品种/板块分解、相关性簇复核、按设计 §7.9 的"保证金与手续费率核对"：
-   实际费率写 config/costs_actual.toml，冻结的 costs.toml 不改；超阈值时重跑压力诊断，不满足则写 overlay `[universe] disable_products`）。
+   实际费率写 state/costs_actual.toml，冻结的 costs.toml 不改；超阈值时重跑压力诊断，不满足则写 overlay `[universe.pool] disable_products`）。
 7. 策略下线（设计 §7.9 三个条件之一满足）：在 overlay 中写 `[strategies.<X>] allow_open = false`（只平不开，持仓按止损规则自然退出），
    部署后确认生效，记入 decisions.md，报告使用者。
 
@@ -62,8 +63,8 @@ future/progress/approvals/APPROVE_LIVE_FULL.txt，必须逐行包含：
 ====================================================================
 - 对账不一致且 30 分钟内无法消除 → pause，CRITICAL，记 D-xx。
 - 发现影响实盘的程序缺陷 → pause；缺陷可能导致持仓失控时 flatten；修复并通过全部测试后，经复核恢复（resume）。
-- 账户风控进入 FLATTEN / LOCKED（程序自动执行）→ 停止执行器，stage 回退为 shadow（设计 §7.6 回退规则），影子盘计数重新开始，报告使用者。
-- 连续 3 个月实盘月收益低于回测月收益 10 分位 → pause，持仓按规则自然退出后停止执行器，stage 回退为 shadow，报告使用者。
+- 账户风控进入 FLATTEN / LOCKED（程序自动执行）→ 停止执行器，stage 回退为 shadow（设计 §7.6 回退规则）；ledger.shadow 重置：status = "running"、start = 下一个完整交易日、trading_days = 0、trades = 0、各指标为 null；ledger.live.phase = "none"；按 6-影子盘 第三节第 5 条重启，报告使用者。
+- 连续 3 个月实盘月收益低于回测月收益 10 分位 → pause，持仓按规则自然退出后停止执行器，stage 回退为 shadow，ledger.shadow 按上一条重置，报告使用者。
 - 以上任何情形都不得修改风控阈值、手数、持仓上限或冻结配置（overlay 只能收紧）。
 
 ====================================================================

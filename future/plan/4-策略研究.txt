@@ -1,114 +1,145 @@
-你是本仓库策略工程 future/ 的执行者。本指令推进研究轮次：实现策略、预登记、运行、判定、组合、留出集一次性检验。
-按 batch、再按列表顺序，依次处理 ledger.research.rounds 中 status ∈ {pending, in_progress} 的轮次；一个轮次结束（提交结果）后立即处理下一个，
-直到没有可处理的轮次，或需要使用者操作，或触发 0-总控 第四节的停止条件。
-先完整读规则页 future/plan/T-TqSdk口径与通用规则.txt。全程不提问。不下单。
-前置：tasks."1"、"2"、"3" 均为 done；ledger.data.research_end 与 holdout 已写入。否则回到 0-总控。
+你是本仓库策略工程 future/ 的执行者。本指令包含两部分：
+- 第二节"任务 4 策略实现"（build 阶段执行）：按第二代设计实现或改造全部策略 A、B、C、D、E、G、I、K；
+- 第三~八节"研究"（research 阶段执行）：预登记、运行、判定、组合、留出集一次性检验。按 batch、再按列表顺序，依次处理
+  ledger.research.rounds 中 status ∈ {pending, in_progress} 的轮次；一个轮次结束（提交结果）后立即处理下一个，
+  直到没有可处理的轮次，或需要使用者操作，或触发 0-总控 第四节的停止条件。
+先完整读规则页 future/plan/T-TqSdk口径与通用规则.txt（尤其第八节量化口径）。全程不提问。不下单。
+上一代研究已归档在 research.archive 与 progress/rounds/gen1/，只读：不得据此跳过任何当前轮次的实现、预登记或运行，不得引用其结果作为当前判定依据。
 
 ====================================================================
 一、必读
 ====================================================================
-- 设计：03-strategy.md（全文）；05-backtest-rollout.md §7.1–§7.5；02-risk.md §4.5–§4.7；00-overview.md §1.2、§1.3、§1.6、§2.5。
+- 设计：03-strategy.md（全文）；05-backtest-rollout.md §7.1–§7.5、§7.10；02-risk.md §4.4–§4.7；00-overview.md §1.2、§1.3、§1.6、§2.5、§2.6。
 - 技能包：SKILL.md、market-data.md（K 线已结算柱的取法）、simulation-and-backtest.md（TqBacktest 交叉验证）。
 
 ====================================================================
-二、研究纪律（违反即作废该轮）
+二、任务 4 策略实现（build 阶段；进度记在 ledger.tasks."4".checks，每完成一个策略提交一次 `future: 任务4 <策略>`）
 ====================================================================
+前置：tasks."1"、"2"、"3" 中与策略相关的检查项已 pass（1 的 c8、2 的 c5~c9、3 的 c7）。否则回到 0-总控。
+1. 改造 A、B、C、D（cta/strategies/a_breakout.py、b_pullback.py、c_squeeze.py、d_meanrev.py），无论文件是否已存在、是否在上一代通过测试，都按第二代设计逐条复核并改造：
+   - 删除品种白名单，作用于 ctx.active_products() 且 ctx.warmed() 的品种（设计 §5.1）；
+   - risk_period 取自配置；stop_raw 中出现的 ATR(1H,20) 保持 1H（A、B、C、D 的 risk_period 为 1h）；
+   - warmup_bars 覆盖全部窗口（A：atr_sma_len 100 + N；C：BBW 分位 250 + 20；全部：日线 EMA60 + 斜率 5 + ATR_d 20、vol_ratio 20 个交易日）；
+   - 尺度切换只换参数不重置状态（§5.14）；日终类输入次日生效。
+2. 实现 E、G、I、K（e_xsmom.py、g_ma_ladder.py、i_carry.py、k_keltner_fade.py），严格按设计 §5.7、§5.8、§5.9、§5.10 的逻辑、状态机、score 与三档参数；
+   E、I 使用 on_day_end；G 实现 ladder_stop；I 使用任务 1 的 next_main 与 term；E 只对当日 ACTIVE 品种排名并检查 min_active。
+3. 期限结构过滤 F（设计 §5.11）实现为可选过滤器，默认关闭；本指令的单策略轮次均不开启 F，F 只能作为单独预登记的变体轮次检验；F 对 I 恒不启用。
+4. 测试（每个策略）：每个状态迁移、每个尺度的关键阈值、stop_raw 计算、score；"截断末尾后历史信号不变"的无未来函数测试；
+   "复权 OHLC 整体加常数后信号序列逐条相同"的平移不变性测试；warmup_bars 不足时不产生 ENTRY、刚满足时可以产生；尺度切换后内部状态保持。
+   专项：A 的 ΔOI 跨换月不通过；C 的 BBW 使用真实价格分母；E 的排名只用 ACTIVE 品种、ACTIVE < 15 时无候选、排名次日生效；
+   G 的交叉窗口与动量确认、阶梯止损 k ≥ 2 才生效；I 的 ry 连续 2 日确认、次主力流动性保护、退出比例；K 的假突破与收回判定、env 两种取值。
+5. 在真实数据上的行为检查（需任务 1 c10；kind=diagnostic，不计试验，`--round diag`）：每个策略以 normal 尺度在研究期跑一次 single 模式，
+   贴出 sanity.json 结论与每月 TRIGGERED 数；任一策略出现 sanity FAIL 或全程 TRIGGERED = 0 → 记缺陷排查，不得进入研究。只看信号与覆盖率，不看、不记录盈亏指标。
+6. 清理 migration.pending_checks 中 owner_task = "4" 的项（R17 与任务 4 负责的 pytest:: 待改写项），c2 标 pass 前必须移除。
+验收（全部 pass 才能把 tasks."4".status 改为 done）：
+  c1 pytest 全绿；check_rules 通过（含 R10、R17）
+  c2 A、B、C、D 第二代改造完成，测试通过；check_rules R17 通过（无品种白名单），owner_task = "4" 的 pending_checks 已清空
+  c3 E、G、I、K 实现完成，测试通过
+  c4 每个策略的 warmup_bars 与其用到的窗口逐项核对，结果写入 reviews.md
+  c5 第 5 条真实数据行为检查全部 sanity 不为 FAIL，且每个策略 TRIGGERED > 0
+  c6 reviews.md 有 `## 任务4 对照表`（设计条目 → 代码位置 → 测试函数）
+
+====================================================================
+三、研究纪律（违反即作废该轮）
+====================================================================
+前置：tasks."1"~"4" 均为 done；ledger.data.research_end、research_start 与 holdout 已写入；0-总控 第三节第 6 条 a) 研究闸门已通过。否则回到 0-总控。
 1. 先预登记、后出结果：预登记文件单独提交，提交哈希写入 rounds[].prereg_commit；任何结果文件都必须晚于该提交（verify_progress V5）。
-2. 参数只来自设计 §5.3–§5.6 的三档预设表（即 config/strategies.toml）；全池共用一组参数；禁止逐品种调参；禁止在预登记之外增加网格。
+2. 参数只来自设计的三档预设表（即 config/strategies.toml）；全池共用一组参数；禁止逐品种调参；禁止在预登记之外增加网格。
 3. 试验计数：每次 `--scale auto` 的 Walk-Forward 运行计 3 次试验（比较了三档），固定尺度的 wf 与 holdout 各计 1 次；
    成本压力、蒙特卡洛、参数平原扰动、分组分析、固定全池对照、TqBacktest 复核为诊断（kind=diagnostic），不计试验，
    诊断结果只能用于否决，不能用于改选尺度。
-4. 试验预算：单策略轮次与变体轮次的累计试验数不得超过 trial_budget − 5；剩余 5 次只留给 R-P（≤ 4）与 R-H（1）。
-   开始一个新的单策略或变体 wf 前，若 trials_used + 3 > trial_budget − 5 → 该轮次记 exhausted，后续仍为 pending 的单策略/变体轮次同样记 exhausted。
+4. 试验预算：trials_used（含上一代）+ 本次计划试验数 ≤ trial_budget − 7 时才可开始一个单策略或变体 wf；剩余 7 次只留给 R-P（≤ 6）与 R-H（1）。
+   不满足 → 该轮次记 exhausted，后续仍为 pending 的单策略 / 变体轮次同样记 exhausted。
 5. 研究只读 research_end 之前的数据；留出集只在 R-H 中用一次，用过后 holdout.used=true，永不重跑。
 6. 判定门槛照抄设计 §7.4、§7.5，不得放松；未达到任何一项即判 failed，禁止通过调参补救。
 7. 所有数字来自 runs/ 下的原始输出；轮次文档中的数字与 metrics.json 必须一致。
 8. 长时间运行（wf、诊断批量）经 job.py 作为后台作业；作业期间可按 0-总控 第三节第 6 条做填充工作。
+9. 健全性（规则页 Q3、Q4）：每个计试验的运行都必须有 sanity.json；FAIL → 该运行作废（void = "D-xx"，仍计入试验），记缺陷、修复、重跑；
+   S8 < 0.6 → 先做漏斗诊断并在轮次文档写明结论，确认不是缺陷后才能判定。
 
 ====================================================================
-三、单策略轮次（R-A、R-B、R-C、R-D）
-策略 E 延后（设计 §5.7 启用条件），本指令不实现、不研究 E；启用条件满足后由使用者决定是否新增 R-E 轮次。
+四、单策略轮次（R-A、R-B、R-G、R-C、R-I、R-E、R-D、R-K）
 ====================================================================
-第 1 步 实现策略（若尚未实现）
-  - cta/strategies/<a_breakout|b_pullback|c_squeeze|d_meanrev>.py，严格按设计对应小节的逻辑、状态机、score 与三档参数；
-    参数从 config/strategies.toml 读取（键名见设计 §2.5）；共用口径按设计 §5.1；量能一律用 vol_ratio；日线方向用 cta/regime.py；
-    策略只给 stop_raw，距离约束由 base 的公共函数执行。
-  - 期限结构过滤 F（设计 §5.8）在首个需要它的轮次前实现为可选过滤器，默认关闭（term_filter = "off"）；本指令中各轮次均不开启 F，
-    F 只能作为单独预登记的变体轮次检验。
-  - 测试：每个状态迁移、每个尺度的关键阈值、stop_raw 计算、score；"截断末尾后历史信号不变"的无未来函数测试；
-    "复权 OHLC 整体加常数后信号序列逐条相同"的平移不变性测试；A 的 ΔOI 跨换月不通过；C 的 BBW 使用真实价格分母。
-  - pytest 与 check_rules 通过后提交：`future: <轮次> 实现策略`。
+第 1 步 确认实现：tasks."4" 为 done；否则回到 0-总控。
 第 2 步 预登记 future/progress/rounds/<轮次>.md（单独提交 `future: 预登记 <轮次>`，记录哈希到 prereg_commit）
-  内容：假设（取自设计对应小节的"目标"）；适配品种（设计 §5.9 默认品种）；三档参数表（逐字复制配置）；
-  Walk-Forward 设置（设计 §7.4 第 2 条，`--scale auto`）；成本情景；计划试验数 = 3；
-  判定门槛（照抄设计 §7.5 单策略对应行与 §7.4 第 4~7 条；R-D 另加"加入后组合样本外最大回撤下降"，以 R-P 之前已通过的趋势策略组合为基准）；
-  必须报告的诊断清单（见第 3 步）；预期笔数测算 = 样本外月数 × 研究期前 24 个月的信号频率（只数信号，不看盈亏），
-  测算值 < 100 时如实写明"按门槛大概率因笔数不足判 failed"。
+  内容：假设（取自设计对应小节的"目标"与依据）；适用品种 = 当日 ACTIVE 品种（动态池，写明研究期内 ACTIVE 品种数的分布，只数品种、不看盈亏）；
+  三档参数表（逐字复制配置）；risk_period；Walk-Forward 设置（设计 §7.4 第 2 条，`--scale auto`，样本外连续运行）；成本情景（[broker] 规则）；计划试验数 = 3；
+  判定门槛（照抄设计 §7.5 对应类别：A、B、C、E、G、I 为趋势类，D、K 为 D 类，以及 §7.4 第 4~7 条；D 类另加"加入后组合样本外最大回撤下降"，
+  以本代已通过的趋势策略组合为基准，没有已通过的趋势策略时该项记"无法评估"并判 failed）；
+  必须报告的诊断清单（见第 3 步）；预期笔数 = 样本外月数 × 研究期前 24 个月的月均 TRIGGERED 数（只数信号，不看盈亏），
+  测算值 < 100（趋势类）时如实写明"按门槛大概率因笔数不足判 failed"。预期笔数写成一行 `预期笔数：<整数>`，供 sanity S8 读取。
+  预期笔数所需的信号计数在预登记之前用 `--round diag --mode single`（kind=diagnostic，不计试验，输出在 runs/diag/ 下，只读取 TRIGGERED 计数）获得，
+  不得读取或记录该运行的任何盈亏指标；它不属于本轮次的 runs，不受 V5 约束。
 第 3 步 运行
-  1) 运行一次 `<PY> -m backtest.run --round <轮次> --strategies <X> --scale auto --mode wf --cost base` → trials += 3，写入 ledger.runs，
-     selected_scale = 该运行 meta.json 的 selected_scale，提交。
+  1) 运行一次 `<PY> -m backtest.run --round <轮次> --strategies <X> --scale auto --mode wf --cost base` → trials += 3，写入 ledger.runs（含 gen = 2、sanity），
+     selected_scale = 该运行 meta.json 的 selected_scale，提交。先看 sanity.json（第三节第 9 条）。
   2) 对该运行（`--fold-scales-from <该运行目录>`）执行诊断：压力与极端成本；蒙特卡洛；参数平原（设计 §7.4 第 3 条的每个可调参数 ±20%，`--perturb`）；
-     跨品种一致性（各品种样本外 PF）；趋势年份与震荡年份分组；固定全池对照（--no-universe）；TqBacktest 交叉验证（凭据与权限可用时；否则记 not_executed）。
+     跨品种一致性（实际交易笔数 ≥ 5 的品种的样本外 PF）；趋势年份与震荡年份分组；固定全池对照（--no-universe）；scale_usage；
+     TqBacktest 交叉验证（凭据与权限可用时；否则记 not_executed）。
 第 4 步 判定与记录
-  - passed：设计 §7.5 单策略各行与 §7.4 第 4~7 条全部满足。
+  - passed：设计 §7.5 对应类别各行与 §7.4 第 4~7 条全部满足。
   - conditional：其他全部满足，仅蒙特卡洛回撤 95 分位或分组最大回撤落在 20%–25%。
-  - 参数平原不满足且 selected_scale ≠ conservative：允许一次固定 `--scale conservative` 的 wf（trials += 1，受第二节第 4 条预算约束），
+  - 参数平原不满足且 selected_scale ≠ conservative：允许一次固定 `--scale conservative` 的 wf（trials += 1，受第三节第 4 条预算约束），
     对其重新执行第 3 步第 2) 项诊断并按本步判定；仍不满足 → failed。
   - failed：其余情况。
-  - 在 rounds/<轮次>.md 末尾追加"结果"节：第一行 `结论：passed|conditional|failed`，其后逐条列出门槛与实测值、
-    selected_scale 与逐折尺度、诊断摘要、失败原因。更新 ledger：status、trials、runs[].pass、trials_used、selected_scale。提交 `future: <轮次> 结果`。
+  - 在 rounds/<轮次>.md 末尾追加"结果"节：第一行 `结论：passed|conditional|failed`，其后逐条列出门槛与实测值（含 exp_r 与笔数）、
+    selected_scale 与逐折尺度、scale_usage、sanity 结论、诊断摘要、失败原因。更新 ledger：status、trials、runs[].pass、trials_used、selected_scale。提交 `future: <轮次> 结果`。
 第 5 步 变体轮次（可选，每个策略最多 1 次）
-  - 仅当原轮次 failed，且失败原因可归结为下列之一：适配品种选择（可并入设计 §5.3–§5.6 列出的扩展品种）、信号周期（1H ↔ H4）。
+  - 仅当原轮次 failed，且失败原因可归结为风险标尺（risk_period 1h ↔ h4，受规则页 C5 约束）。信号周期写在三档参数表中，改动它等于改参数表，不允许作为变体。
   - 新增轮次 <原轮次>-V1 到 ledger（batch 同原轮次，列在原轮次之后），重新预登记，写明改动与依据；不得改动三档参数表的数值。
-    改动通过该变体专用的配置副本 runs/<变体>/config/ 实现，不修改 config/strategies.toml。
-  - 试验数照计，受第二节第 4 条预算约束。
+    改动通过该变体专用的配置副本 runs/gen2/<变体>/config/strategies.toml 实现（只改该策略的 risk_period），运行时用 `--config-dir` 指定，不修改 config/strategies.toml。
+  - 试验数照计，受第三节第 4 条预算约束。
 
 ====================================================================
-四、组合轮次 R-P
+五、组合轮次 R-P
 ====================================================================
 前置：batch 1~3 的轮次（含变体）均已结束（passed / conditional / failed / exhausted）。
-没有任何 passed 或 conditional 的策略 → R-P 与 R-H 都记 exhausted，跳到第七节。
-1. 前置检查：参与策略的品种在 config/costs.toml 中的费率与保证金率均已由使用者填写（非 nan）。
-   未填写 → ledger.blockers 追加 {"id": "B-FEE", "text": "R-P 冻结前需填写 costs.toml 中参与品种的费率与保证金率：<品种列表>", "status": "open", "owner": "user"}，
-   R-P 保持 pending，停止本指令。填写后关闭 B-FEE，并用新费率对每个参与策略重跑一次压力成本诊断（不计试验），仍须满足 §7.5 压力门槛。
-2. 预登记：参与策略 = 所有 passed/conditional 策略（各用其 selected_scale 与逐折尺度）；候选组合按优先级（设计 §5.9）由高到低逐个加入，
-   最多 4 个组合（例如 {B}、{B,A}、{B,A,C}、{B,A,C,D}，只包含已通过的策略）；每个组合 1 次 wf 试验（`--scale selected`）。
-3. 判定门槛：设计 §7.5"组合"各行（含 Sharpe 随 trials_used 提高的门槛）与 §7.4 第 6、7 条；组合含 D 时另需 D 的"组合贡献"成立。
+没有任何 passed 或 conditional 的策略 → R-P 与 R-H 都记 exhausted，跳到第八节。
+1. 前置检查：costs.toml [broker] 与设计 §7.2 一致（V21 PASS）。不需要逐品种填写费率。
+2. 预登记：参与策略 = 所有 passed/conditional 策略（各用其 selected_scale 与逐折尺度）；候选组合按优先级（设计 §5.12）由高到低逐个加入，
+   最多 6 个组合（例如通过者为 B、A、G、I、D 时：{B}、{B,A}、{B,A,G}、{B,A,G,I}、{B,A,G,I,D}），每个组合 1 次 wf 试验（`--scale selected`）。R-P 的运行因缺陷作废后重跑同样计试验；trials_used + 1 > trial_budget − 1 时不得再开 R-P 运行，R-P 记 exhausted。
+3. 判定门槛：设计 §7.5"组合"各行（含 Sharpe 随 trials_used 提高的门槛）与 §7.4 第 6、7 条；组合含 D 类策略时另需该策略的"组合贡献"成立（以"不含该 D 类策略的同一组合"为对照，对照组合本身就是候选组合之一时直接比较，否则做一次 kind=diagnostic 的对照运行，不计试验）
 4. 选择规则：通过者中样本外 Calmar 最高；差值 < 0.1 时选策略数更少的组合。
-5. 冻结候选：候选编号 `C<YYYYMMDD>-<序号>`。把 config/*.toml（选中组合写入 strategies.toml：未入选策略 enabled = false，入选策略 scale = selected_scale）
-   复制到 future/frozen/<候选编号>/config/，写 CANDIDATE.json {"id", "conditional"}；对 cta.config.FROZEN_FILES 中的文件（配置副本、CANDIDATE.json 与决策源码）
+5. 冻结候选：候选编号 `C<YYYYMMDD>-<序号>`。把 config/*.toml 复制到冻结目录后，只在冻结副本的 strategies.toml 中修改（config/strategies.toml 不改）：未入选策略 enabled = false，入选策略 scale = selected_scale（激进改为 normal，设计 §5.14），以变体通过的策略合并其变体的 risk_period。
+   冻结目录为 future/frozen/<候选编号>/config/；写 CANDIDATE.json {"id", "conditional"}；对 cta.config.FROZEN_FILES 中的文件（配置副本、CANDIDATE.json 与决策源码）
    计算 SHA256，写入该目录的 SHA256SUMS 与 ledger.candidate.files_sha256；candidate.id = 编号，candidate.status = "frozen_pending_holdout"，
    candidate.conditional = 组合结果是否 conditional。提交 `future: R-P 结果与候选冻结`。
 
 ====================================================================
-五、留出集轮次 R-H（每个项目只运行一次）
+六、留出集轮次 R-H（每个项目每个留出集只运行一次）
 ====================================================================
-1. 前置：candidate.status = frozen_pending_holdout，且冻结文件 SHA256 与磁盘一致（verify_progress V6、V15）。
+1. 前置：candidate.status = frozen_pending_holdout，且冻结文件 SHA256 与磁盘一致（verify_progress V6、V15）；B-HOLDOUT 不为 open 且 data.holdout.start ≠ 0（M-升级 第 4 步、S-准备 第 8 步第 4 条）。
+   不满足 → R-H 保持 pending，停止并报告 data.holdout_retry_after（新留出集预计满足 120 个交易日的日期）。
 2. 预登记（单独提交）：候选编号、留出区间（ledger.data.holdout）、判定门槛（设计 §7.5"留出集"各行，照抄）。
 3. 运行前把 holdout.used 置为 true 并提交；然后运行一次 `<PY> -m backtest.run --round R-H --mode holdout --final --frozen frozen/<候选编号> --cost base`（trials += 1）。
+   留出集同样按设计 §7.1 预热：history_start 取数据最早交易日，trade_start = holdout.start。
 4. 判定：passed / conditional / failed，结果追加到 rounds/R-H.md，第一行 `结论：…`。
    - passed 或 conditional → candidate.status = "frozen"；R-H 为 conditional 时把 candidate.conditional 置为 true 并重写 CANDIDATE.json、
      更新 SHA256SUMS 与 files_sha256（这是冻结后唯一允许的改动）；
-   - failed → candidate.status = "rejected"，跳到第七节。
-5. 提交 `future: R-H 结果`。此后无论结果如何，留出集不得再用于任何运行。
+   - failed → candidate.status = "rejected"，跳到第八节。
+5. 提交 `future: R-H 结果`。此后无论结果如何，该留出集不得再用于任何运行。
 
 ====================================================================
-六、输出给后续阶段的约定
+七、输出给后续阶段的约定
 ====================================================================
 - candidate.conditional = true 时，模拟盘、影子盘与实盘强制所有策略使用保守尺度、全局持仓上限 conditional_max_products（设计 §7.5），
   由 app 读取冻结目录的 CANDIDATE.json 执行。
-- 后续阶段只能使用冻结目录中的配置（另加只能收紧的 overlay）；修改任何被 SHA256SUMS 覆盖的文件都视为产生新候选，必须重新走 R-P，
-  并在报告中说明留出集已用尽、新候选只能靠影子盘前向验证。
+- 后续阶段只能使用冻结目录中的配置（另加只能收紧的 overlay）；修改任何被 SHA256SUMS 覆盖的文件都视为产生新候选。产生新候选时：
+  1) stage = research（若当前为 paper/shadow，先按 5/6 号指令停止执行器）；在 rounds 末尾追加 {"id": "R-P<n>", "strategy": "portfolio", "batch": 4, "status": "pending", …}（n 从 2 起）；
+  2) R-P<n> 按第五节执行（参与策略与逐折尺度沿用原轮次结果，代码变化导致需重跑的单策略轮次按 0-总控 第五节第 6 条 c) 改回 pending）；
+  3) 留出集已用过时不再运行 R-H：新候选冻结后 candidate.status = "frozen_no_holdout"，candidate.conditional = true（强制保守尺度与 conditional_max_products），
+     由影子盘前向验证兜底，报告中写明"留出集已用尽"；留出集未用过时照常走第六节；
+  4) paper.status 与 shadow.status 重置为 not_started，计数清零，从本地模拟重新开始。
   执行、持久化、告警等不在冻结范围内的工程代码可以修复，但必须通过全部测试与 0-总控 第五节复核。
 
 ====================================================================
-七、结论（没有候选时）
+八、结论（没有候选时）
 ====================================================================
-写 future/progress/CONCLUSION.md：第一行 `结论：无可上线候选`；其后列出每个轮次的结论与关键数字、试验总数、
+写 future/progress/CONCLUSION.md：第一行 `结论：无可上线候选`；其后列出每个轮次的结论与关键数字（含 exp_r、笔数、sanity）、试验总数（含上一代）、
 最接近通过的策略与差距、可选的后续方向（仅建议，不执行）。ledger.stage = closed。提交 `future: 研究结论`。
 
 ====================================================================
-八、报告（中文，≤ 15 行）
+九、报告（中文，≤ 15 行）
 ====================================================================
-本次处理的轮次、预登记哈希、selected_scale 与主要指标、判定与原因、trials_used / trial_budget、候选状态、运行中的后台作业、下一步。
+本次处理的任务 4 检查项或轮次、预登记哈希、selected_scale 与主要指标、sanity 结论、判定与原因、trials_used / trial_budget、候选状态、运行中的后台作业、下一步。
 所有表现数字后注明"样本外回测，不代表未来收益"。

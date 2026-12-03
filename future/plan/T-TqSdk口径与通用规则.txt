@@ -7,7 +7,7 @@
 1. 仓库根目录：C:\Users\mingze.wu\Desktop\buy\tq-develop\tq-develop（下称 <ROOT>）。
    策略工程：<ROOT>\future（下称 future/）。仓库根的 tqsdk/ 是 SDK 源码，只读参考，永远不改。
 2. 设计文档：future/design/（README.md 为索引，00~05 为模块设计）。实现必须以设计文档为准；配置键名以 00-overview.md §2.5 为准。
-3. 解释器：future\.venv\Scripts\python.exe（Python 3.11，由 00 建立）。下文 <PY> 均指它。
+3. 解释器：future\.venv\Scripts\python.exe（Python 3.11，由 S-准备 建立）。下文 <PY> 均指它。
    - 一律在 future/ 目录下运行 Python（cwd = future/），避免仓库根的 tqsdk/ 遮蔽已安装的包。
    - git 命令一律写成 `git -C <ROOT>\future ...`，与当前目录无关。
    - 系统 PATH 中的 python 是 C:\Program Files\Python38（版本过低，TqSdk 3.10.6 要求 ≥ 3.9），禁止使用裸 `python`。
@@ -40,7 +40,7 @@
 仍不可得 → 停止所有 TqSdk 相关代码改动，只做不涉及 TqSdk 的工作，并报告"缺少技能包"。
 
 ====================================================================
-三、TqSdk 口径（K1~K16，违反即为缺陷；括号内为自动检查项，见 00 第 5 步）
+三、TqSdk 口径（K1~K16，违反即为缺陷；括号内为自动检查项，见 S-准备 第 5 步）
 ====================================================================
 K1  只用免费版接口。禁止：get_kline_data_series、get_tick_data_series、DataDownloader、本地风控规则（add_risk_rule 等）、
     get_trading_status（需付费权限）、TqKqStock。遇到权限错误如实记 blocker，不得用替代数据或外推。（R1、R2）
@@ -86,9 +86,12 @@ K16 取数礼仪：单一 TqApi 会话、串行请求、每个请求设 deadline
 C1 初始本金 30,000 元；每月定投 1,000 元按净值单位记账。ledger.capital_cny 只有使用者能改。（V13）
 C2 单一品种最多 1 手；禁止加仓、亏损加仓、马丁格尔、锁仓。（lots_per_product = 1；R13；broker 断言）
 C3 全局同时持仓 ≤ 4 个品种（资金档位见设计 §4.4）；总保证金 ≤ 动态权益 50%（目标 45%）。（max_products_tiers、margin_*_pct）
-C4 单手保证金 ≤ 5,000 元；单笔最大亏损 ≤ min(600 元, 2% × 权益)。（per_lot_margin_cap、per_trade_cap、per_trade_pct）
-C5 开仓即有止损；止损只向有利方向移动；初始止损 ≤ 2 × ATR(1H,20)；保本 1.5R；吊灯 2.5 × ATR。
-   （initial_atr_mult ≤ 2.0、breakeven_r = 1.5、chandelier_atr_mult = 2.5；test_stops 单调性）
+C3a 交易池只能来自 permitted_exchanges（不含 INE、CFFEX），策略不得设置品种白名单。（universe.toml [pool]；strategies.toml 无 products 键）
+C4 单手保证金 ≤ E_ref / 6；单笔最大亏损 ≤ 2% × E_ref；CAUTION 单笔 ≤ caution_r_pct × E_ref 且 caution_r_pct ≤ per_trade_pct。
+   E_ref = min(上一交易日结算权益, 近 20 个交易日结算权益均值)（设计 §4.4）。（per_lot_margin_pct ≤ 0.1667、per_trade_pct ≤ 0.02、caution_r_pct）
+C5 开仓即有止损；止损只向有利方向移动；初始止损 ≤ 2 × ATR(risk_period,20)，risk_period 只能是 1h 或 h4（按策略配置）；保本 1.5R；
+   吊灯 2.5 × ATR(risk_period)；阶梯止损只能在保本之后生效且只参与 max()（设计 §4.6）。
+   （initial_atr_mult ≤ 2.0、breakeven_r = 1.5、chandelier_atr_mult = 2.5、risk_period ∈ {1h, h4}；test_stops 单调性）
 C6 组合最大回撤目标 ≤ 20%，研究阶段容忍上限 25%；账户风控阈值 7% / 12% / 18%（设计 §4.7），配置不得高于。
 C7 只做中低频：信号周期 1H / H4 时段线 / 1D；禁止 Tick、分钟级与日内高频。（R15）
 C8 进入实盘阶段（live_small、live_full）必须有使用者本人在 future/progress/approvals/ 创建的批准文件，AI 不得代办。（V7、V12）
@@ -97,23 +100,25 @@ C8 进入实盘阶段（live_small、live_full）必须有使用者本人在 fut
 ====================================================================
 五、通用工作规则
 ====================================================================
-1. git：future/ 是一个 git 仓库（00 建立或沿用已有仓库）。每完成一个可验证的步骤就提交，信息以 `future: ` 开头，一律 `-m`；
+1. git：future/ 是一个 git 仓库（S-准备 建立或沿用已有仓库）。每完成一个可验证的步骤就提交，信息以 `future: ` 开头，一律 `-m`；
    有 remote 时 push（失败记录后继续，不 force）。禁止 force push、禁止改写历史、禁止 `git reset --hard`。
    `git pull --rebase` 失败 → 立即 `git rebase --abort`，记录后继续，本会话不再 pull。
 2. 测试：`<PY> -m pytest tests -q` 必须全绿。测试不过就修代码，不改断言、不跳过、不删测试。
    测试必须离线可跑：不得连接 TqSdk 或任何网络；需要网络的验证写成脚本，不写成测试。
-3. 规则检查：`<PY> scripts/check_rules.py` 与 `<PY> scripts/verify_progress.py` 必须通过（由 00 建立）。
+   唯一例外（第二代迁移）：stage == build 且 migration.from_schema == 1 时，按 M-升级 第 6 步第 3 条登记在 migration.pending_checks 的
+   `pytest::<nodeid>` 项允许暂时以 xfail(strict=False) 出现；其 owner_check 标 pass 前必须改写为第二代断言并移除。
+3. 规则检查：`<PY> scripts/check_rules.py` 与 `<PY> scripts/verify_progress.py` 必须通过（由 S-准备 建立，M-升级 更新）；migration.pending_checks 中的项输出 PENDING，不算失败（M-升级 第 6 步第 2 条）。
 4. 设计变更：实现中发现设计有错、与 SDK 实测不符或缺少必要细节时：
    a) 在 future/progress/decisions.md 追加一条：编号 DC-xx、日期、问题、证据（实测输出/源码位置）、改法、影响的设计章节；
    b) 修改 future/design/ 对应章节，保持设计文档内部一致、干净（设计文档中不写变更历史、不引用 progress/）；
    c) 不得借设计变更修改第四节的不可变约束；涉及收益/风险判据（设计 §7.4、§7.5）的修改只能改为"更严格"，不能放松；
-   d) 设计变更若触及冻结清单（设计 00-overview.md §1.6）中的文件且候选已冻结，按 4-策略研究 第六节视为新候选。
+   d) 设计变更若触及冻结清单（设计 00-overview.md §1.6）中的文件且候选已冻结，按 4-策略研究 第七节视为新候选。
 5. 缺陷：复核发现问题记入 future/progress/reviews.md（编号 D-xx、状态 OPEN/CLOSED、复现方式、修复提交哈希）；
    先写能复现的测试，再修代码。同一缺陷 3 次修不好 → 记 BLOCKED，写入 ledger.blockers，停止该任务。
 6. 日志：每次会话在 future/progress/log.md 末尾追加一段（日期、执行的指令、结果、提交哈希）。
 7. 上下文快满：先完成当前检查项并把进度写入 ledger.json 与 log.md 并提交，再停止并报告（0-总控 第四节第 7 条）。
 8. 生成的文件：代码注释与 docstring 写明对应的设计章节（如 `设计 §4.6`）；不得在 cta/ 代码中引用 plan/ 或 progress/ 文件。
-9. 禁止：改 <ROOT>\tqsdk 源码；升级 TqSdk；修改 future/skills/；创建、修改、删除 future/progress/approvals/ 下的文件；
+9. 禁止：改 <ROOT>\tqsdk 源码；升级 TqSdk；修改 future/skills/；创建、修改、删除 future/progress/approvals/ 下的文件（S-准备 创建的 .gitkeep 除外）；
    用 setx 或其他方式设置用户级环境变量；在 5/6/7 号指令规定之外下任何委托（包括模拟账户）。
 
 ====================================================================
@@ -126,7 +131,7 @@ C8 进入实盘阶段（live_small、live_full）必须有使用者本人在 fut
    guard_run 的行为：subprocess 启动（Windows 用 CREATE_NEW_PROCESS_GROUP），继承第 1 条的环境变量；超时先发 CTRL_BREAK_EVENT，
    10 秒后 `taskkill /PID <子进程PID> /T /F`；超时返回码 124 并打印 `TIMEOUT <秒>`；原样返回子进程退出码。
 3. 超时上限（秒）：pip 安装 900；pytest 全量 900（单个测试另由 pytest-timeout 限 120）；probe 单项 120（每项在独立子进程中运行）；
-   快照单品种 900；单次回测 1800；net_preflight 45；ssh/scp 单条 120（ssh 一律加 -o BatchMode=yes -o ConnectTimeout=15）；
+   快照单品种 1200；单次回测 1800；net_preflight 45；ssh/scp 单条 120（ssh 一律加 -o BatchMode=yes -o ConnectTimeout=15）；
    docker compose build 1800；git push/pull 120；其他 300。
 4. 联网前：先运行 `<PY> scripts/net_preflight.py`（30 秒内完成 TqAuth 登录并收到 1 次行情更新，经 guard_run 限 45 秒）。
    失败 → 记 B-NET（owner=ai，status=open），本会话转做离线工作；下次会话先重试 preflight，成功则关闭 B-NET。
@@ -145,3 +150,19 @@ C8 进入实盘阶段（live_small、live_full）必须有使用者本人在 fut
 4. 作业完成后由 AI 读取输出、核对数字、写 ledger 并提交。会话结束时作业仍在运行 → 报告中写明作业名与预计完成条件，
    下次会话开场先 `job.py status`。
 5. 同一作业失败或超时 3 次 → blocker（owner=ai），写明日志末尾的错误。
+
+====================================================================
+八、量化口径（所有涉及回测、研究、策略、风控的改动都适用；违反即为缺陷）
+====================================================================
+Q1 设计 05-backtest-rollout.md §7.10 的量化陷阱清单 P1~P34 是全部改动的自查清单；00-排查 指令逐条审查。
+Q2 预热与样本边界（设计 §7.1）：history_start 与 trade_start 必须分开；样本外整段连续运行；不得按可交易起点截断指标输入。
+   任何改动回测引擎、数据访问、策略或指标的提交，都必须让"切片等价测试"与"预热充分测试"保持通过。
+Q3 每次回测运行必须生成 sanity.json（设计 §7.3）；sanity 为 FAIL 的运行无效：记缺陷 D-xx，不得据此判 passed/failed/exhausted。
+Q4 结果反常先排查（设计 §7.4 第 11 条）：S8 比值 < 0.6、某折 TRIGGERED 为 0 而其他折正常、某策略全程零交易 → 先查漏斗与覆盖率，
+   在轮次文档中写明排查结论，再判定。
+Q5 回测中的状态机必须有恢复路径（设计 §4.7）：HALT_NEW、策略暂停、LOCKED 在回测里都要可达恢复，否则视为缺陷。
+Q6 日终类输入（Regime、ADX_d、ry、E 排名、交易池、相关对、E_ref）一律作用于下一交易日。
+Q7 测试不能只验证"自己写的实现符合自己的理解"：任务 1、3、4 的验收必须包含至少一个在真实数据上运行的行为检查（任务 2 为纯逻辑，由任务 3、4 的真实数据检查覆盖）
+   （覆盖率、漏斗或交易时间分布），且其结论写入 reviews.md。
+Q8 费率与保证金：一律按 costs.toml [broker] 规则（设计 §7.2：手续费成交额 0.01% 且不低于交易所标准、平今 3 倍、保证金交易所 + 1%）。
+   [broker] 的数值来自使用者确认，AI 不得修改；实盘成交后的差异只写 state/costs_actual.toml。

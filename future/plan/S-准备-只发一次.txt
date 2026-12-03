@@ -1,9 +1,13 @@
 你是本仓库策略工程 future/ 的执行者。本指令只做一次性准备：建立环境、留档并清理旧文件、搭建工程骨架、
-建立进度系统与自检脚本、实测 TqSdk 免费版边界、拉取第一份原始数据快照、划定留出集。不研究策略、不跑回测、不下单。
-全程不提问、不等确认。先完整读 future/plan/T-TqSdk口径与通用规则.txt（下称"规则页"）并遵守（尤其第六节防挂起、第七节后台作业）。
+建立进度系统与自检脚本、实测 TqSdk 免费版边界与全市场品种、拉取原始数据快照、划定留出集。不研究策略、不跑回测、不下单。
+（本指令原名"00-准备"；00 现在是独立的排查指令。）
+全程不提问、不等确认。先完整读 future/plan/T-TqSdk口径与通用规则.txt（下称"规则页"）并遵守（尤其第六节防挂起、第七节后台作业、第八节量化口径）。
 进度写入 future/progress/ledger.json 的 setup_steps（第 5 步之前写在 future/progress/setup_progress.md），
 每完成一步提交一次（`future: 准备 第N步 <摘要>`）。中断后重发本指令，从第一个未完成的步骤继续，已完成的步骤不重做。
 setup_steps 取值：pending | in_progress | done | blocked（缺使用者事项）| deferred（运维时段或 B-NET，下次会话自动重试）。
+已有第一代 ledger（无 schema_version 或 < 2）的工程不执行本指令的第 1~5 步，由 0-总控 先执行 M-升级到第二代.txt；
+M 会把第 6、7 步重置为 pending，由 0-总控 调用本指令只补做第 6、7 步（第 8 步已完成时不重做，留出集永不修改；M 第 4 步重置了留出集的情形，第 8 步按其第 4 条重新划定）。
+ledger 已存在而 .venv 缺失时，0-总控 只调用本指令第 1 步，不得执行其他步骤。
 
 ====================================================================
 第 1 步 环境
@@ -34,8 +38,7 @@ setup_steps 取值：pending | in_progress | done | blocked（缺使用者事项
 第 3 步 提取旧实测结论并删除旧文件
 ====================================================================
 1. 先读旧文件 future/docs/research/SETUP_DONE.md、future/docs/research/progress_setup.md（存在才读），
-   只摘录其中关于 TqSdk 行为的实测事实（例如：日线 datetime 为交易日 00:00、get_kline_serial 实际上限、
-   query_quotes(expired=True) 列表被截断、早期合约取数超时等），写入 future/progress/decisions.md：
+   只摘录其中关于 TqSdk 行为的实测事实，写入 future/progress/decisions.md：
    标题 `# 决策与设计变更记录（只追加）`，第一节 `## 历史实测（待第 6 步复测确认）`，每条注明"来源：旧实测，未复测"。
    不摘录任何旧策略、旧研究结论与旧参数。
 2. 删除下列对象（存在才删；已入库文件用 `git -C <ROOT>\future rm -r`）：
@@ -57,12 +60,13 @@ setup_steps 取值：pending | in_progress | done | blocked（缺使用者事项
 2. future/conftest.py：把 future/ 加入 sys.path。future/pytest.ini：`[pytest]`、`testpaths = tests`、`timeout = 120`。
    tests/test_skeleton.py：导入全部模块不报错。
 3. config/settings.toml、universe.toml、strategies.toml、costs.toml：
-   - 结构与键名逐字按设计 00-overview.md §2.5（settings、universe、strategies）与 05-backtest-rollout.md §7.2（costs），不得增删键。
-   - universe.toml 的 [products.*] 为设计 §4.1 全部 17 个品种（exchange、sector、cluster 取自 §4.1 表格），limit_pct = nan（第 6 步实测写入）。
-   - strategies.toml 写 A、B、C、D 的全部三档参数与 [E] enabled = false、[term]；products 取设计 §5.9 默认品种。
-   - costs.toml 写 [default]、三个 [scenario.*]，以及 17 个品种各一节，fee_type = "per_lot"，费率与保证金率为 nan
-     （注释"待使用者按期货公司费率填写"）。
-   - settings.toml 的 roll.broker_extra_days = 0 并注释"使用者按期货公司要求填写"。
+   - 结构与键名逐字按设计 00-overview.md §2.5 与 05-backtest-rollout.md §7.2，不得增删键。
+   - universe.toml：[pool]、[rules]、[correlation] 按 §2.5；[products.*] 先只写 [pool].benchmark 的 10 个品种（exchange、sector、cluster 取自设计 §4.1 表），
+     limit_pct = nan；全市场品种在第 6 步实测后由任务 1（c9）生成。
+   - strategies.toml 写 A、B、C、D、E、G、I、K 的全部键与三档参数、[term]；不写 products 键。
+   - costs.toml：[broker] 按设计 §7.2 原样写入（徽商期货；fee_ratio = 0.0001；fee_floor = "exchange"；close_today_mult = 3.0；margin_add = 0.01；
+     confirmed 为来源说明），[default]、三个 [scenario.*] 按 §7.2；不写品种覆盖节。
+   - settings.toml 的 roll.broker_extra_days = 0。
    - 设计中没有给出的数值不得自行编造；若发现 §2.5 结构仍缺键，按规则页第五节第 4 条先改设计再写配置。
 4. future/.env.example：只含变量名（MODE 与规则页 K13 的全部名称），不含任何值。
 5. `<PY> -m pytest tests -q` 全绿后提交：`future: 准备 第4步 工程骨架`。
@@ -72,14 +76,15 @@ setup_steps 取值：pending | in_progress | done | blocked（缺使用者事项
 ====================================================================
 1. 建立 future/progress/：
    - ledger.json（结构见本步第 2 条）
-   - STATUS.md（给人看的摘要）、log.md（会话日志，只追加）、reviews.md（`# 复核与缺陷记录（只追加）`）、
+   - STATUS.md（给人看的摘要，本步创建时第一行写 `stage: setup`）、log.md（会话日志，只追加）、reviews.md（`# 复核与缺陷记录（只追加）`）、
      decisions.md（第 3 步已建）
-   - approvals/ 目录，只放一个 .gitkeep（批准文件由使用者本人创建）
-   - probe/（实测输出）、data_manifest/（数据快照清单）、rounds/（研究轮次预登记与结果）
+   - approvals/ 目录，只放一个 .gitkeep（批准文件由使用者本人创建；.gitkeep 是 V7 与规则页第五节第 9 条唯一的豁免）
+   - probe/（实测输出）、data_manifest/（数据快照清单）、rounds/（研究轮次预登记与结果）、audits/（00-排查 报告）
    把 setup_progress.md 的内容并入 ledger.setup_steps 与 log.md 后删除 setup_progress.md。
-2. ledger.json 初始结构（字段名固定，值按实际填写）：
+2. ledger.json 初始结构（第二代，字段名固定，值按实际填写）：
 {
   "project": "cta-futures",
+  "schema_version": 2,
   "updated": "<今天 YYYY-MM-DD>",
   "setup_done": false,
   "stage": "setup",
@@ -87,31 +92,42 @@ setup_steps 取值：pending | in_progress | done | blocked（缺使用者事项
   "capital_cny": 30000,
   "last_green_commit": "",
   "env": {"python": "", "python_version": "", "tqsdk_version": "", "module_path": "", "git_root": "", "remote": ""},
+  "date_format": "所有交易日字段（data.*、runs[].data_end、holdout.*）一律为整数 YYYYMMDD",
   "setup_steps": {"1": "done", "2": "done", "3": "done", "4": "done", "5": "in_progress", "6": "pending", "7": "pending", "8": "pending", "9": "pending"},
-  "probe": {"file": "", "date": "", "items": {}},
-  "data": {"snapshot_dir": "", "snapshot_end": "", "products": [], "research_end": "",
-           "holdout": {"start": "", "end": "", "used": false}},
+  "probe": {"file": "", "date": "", "items": {}, "products_file": ""},
+  "data": {"snapshot_dirs": [], "snapshot_end": 0, "products": [], "research_start": 0, "research_end": 0, "holdout_min_start": 0, "holdout_retry_after": 0,
+           "holdout": {"start": 0, "end": 0, "used": false}},
+  "migration": {"from_schema": 0, "commit": "", "date": "", "done": true, "pending_checks": []},
+  "audit": {"date": "", "head": "", "verdict": "none", "file": "", "open_defects": []},
   "tasks": {
     "1": {"name": "基础与数据层", "status": "pending", "checks": {}},
     "2": {"name": "风控与组合", "status": "pending", "checks": {}},
     "3": {"name": "回测引擎", "status": "pending", "checks": {}},
+    "4": {"name": "策略实现", "status": "pending", "checks": {}},
     "5": {"name": "实盘工程与本地模拟", "status": "pending", "checks": {}}
   },
   "research": {
-    "trial_budget": 40,
+    "generation": 2,
+    "trial_budget": 100,
     "trials_used": 0,
+    "archive": [],
     "rounds": [
       {"id": "R-A", "strategy": "A", "batch": 1, "status": "pending", "trials": 0, "prereg_commit": "", "selected_scale": "", "runs": []},
       {"id": "R-B", "strategy": "B", "batch": 1, "status": "pending", "trials": 0, "prereg_commit": "", "selected_scale": "", "runs": []},
+      {"id": "R-G", "strategy": "G", "batch": 1, "status": "pending", "trials": 0, "prereg_commit": "", "selected_scale": "", "runs": []},
       {"id": "R-C", "strategy": "C", "batch": 2, "status": "pending", "trials": 0, "prereg_commit": "", "selected_scale": "", "runs": []},
+      {"id": "R-I", "strategy": "I", "batch": 2, "status": "pending", "trials": 0, "prereg_commit": "", "selected_scale": "", "runs": []},
+      {"id": "R-E", "strategy": "E", "batch": 2, "status": "pending", "trials": 0, "prereg_commit": "", "selected_scale": "", "runs": []},
       {"id": "R-D", "strategy": "D", "batch": 3, "status": "pending", "trials": 0, "prereg_commit": "", "selected_scale": "", "runs": []},
+      {"id": "R-K", "strategy": "K", "batch": 3, "status": "pending", "trials": 0, "prereg_commit": "", "selected_scale": "", "runs": []},
       {"id": "R-P", "strategy": "portfolio", "batch": 4, "status": "pending", "trials": 0, "prereg_commit": "", "selected_scale": "", "runs": []},
       {"id": "R-H", "strategy": "holdout", "batch": 5, "status": "pending", "trials": 0, "prereg_commit": "", "selected_scale": "", "runs": []}
     ]
   },
   "candidate": {"id": "", "status": "none", "conditional": false, "files_sha256": {}},
   "paper": {"status": "not_started", "start": "", "trading_days": 0, "pid_file": "", "signal_match": null, "drills": {}},
-  "shadow": {"status": "not_started", "target": "", "start": "", "trading_days": 0, "trades": 0,
+  "shadow": {"status": "not_started", "target": "", "start": "", "trading_days": 0, "trades": 0, "egress_ip": "", "image_built": "", "commit": "",
+             "max_recover_s": null, "max_stop_delay_s": null,
              "signal_match": null, "avg_slippage_excess_ticks": null, "disconnects_per_day": null},
   "live": {"phase": "none", "small_start": "", "small_trading_days": 0, "full_start": "", "nav": null, "peak_nav": null, "dd": null},
   "blockers": []
@@ -121,33 +137,44 @@ setup_steps 取值：pending | in_progress | done | blocked（缺使用者事项
    - setup_steps 值：pending | in_progress | done | blocked | deferred。
    - tasks.*.status：pending | in_progress | done | blocked；checks 的值：pending | pass | fail | blocked。
    - rounds[].status：pending | in_progress | passed | conditional | failed | exhausted；rounds[].id 允许变体 "R-X-V1"。
-   - candidate.status：none | frozen_pending_holdout | frozen | rejected。
+   - research.archive[]：上一代研究的归档，每项 {"generation", "rounds", "candidate", "holdout", "conclusion_file", "void_reason"}，由 M-升级 写入，只读。
+   - migration.done：新环境由本指令直接写 true；第一代升级时由 M 在最后一步写 true。
+   - candidate.status：none | frozen_pending_holdout | frozen | frozen_no_holdout | rejected（frozen_no_holdout 见 4-策略研究 第七节）。
    - paper.status / shadow.status：not_started | running | passed | failed；live.phase：none | live_small | live_full。
-   - runs[] 每项：{"dir", "scale", "kind": "wf|holdout|diagnostic", "cost": "base|stress|extreme", "data_end", "trials",
-     "metrics": {"cagr","max_dd","calmar","sharpe","pf","win_rate","payoff","trades","cost_ratio"}, "pass", "void"（可选）}。
+   - audit.verdict：none | PASS | FAIL | INCOMPLETE。
+   - runs[] 每项：{"dir", "scale", "kind": "wf|holdout|diagnostic", "cost": "base|stress|extreme", "data_end", "trials", "gen": 2,
+     "sanity": "PASS|WARN|FAIL",（第二代运行目录一律为 runs/gen2/<轮次>/<尺度>-<kind>-<时间戳>/） "metrics": {"cagr","max_dd","calmar","sharpe","pf","win_rate","payoff","trades","cost_ratio","exp_r"}, "pass", "void"（可选）}。
      trials 取自该运行 meta.json 的 trials（--scale auto 的 wf 为 3，固定尺度的 wf 与 holdout 为 1，diagnostic 为 0）；作废（void）的 run 仍计入。
    - blockers[] 每项：{"id", "text", "status": "open|closed", "owner": "ai|user"}。
 3. future/scripts/verify_progress.py：逐项打印 `PASS/FAIL/SKIP 编号 说明`，任一 FAIL 退出码非 0：
-   V1 ledger.json 可解析，含上述全部顶层字段，stage 与各 status 取值合法（按第 2 条约定逐项检查）；
-   V2 research.trials_used == Σ rounds[].trials == Σ runs[].trials，每个 runs[].trials 与其 meta.json 一致，且 trials_used ≤ trial_budget；
-   V3 每个 runs[].dir 下存在 metrics.json，其 summary 数值与 ledger 中的 metrics 相差 < 1e-6；
+   V1 ledger.json 可解析，含上述全部顶层字段，schema_version == 2（M-升级 执行期间 migration.done == false 时允许 schema_version 缺失），stage 与各 status 取值合法（按第 2 条约定逐项检查）；
+   V2 research.trials_used == Σ rounds[].trials + Σ archive[].rounds[].trials == Σ 全部 runs[].trials（含归档），每个 runs[].trials 与其 meta.json 一致，
+      且 trials_used ≤ trial_budget；
+   V3 当前 rounds[] 的每个 runs[].dir 下存在 metrics.json，其 summary 数值与 ledger 中的 metrics 相差 < 1e-6；archive 中 gen = 1 的运行只校验目录存在；
    V4 data.holdout.used == false，除非 R-H 的 status 不是 pending；除 R-H 外所有 run 的 data_end ≤ data.research_end；
-   V5 有 runs 的轮次必须有 prereg_commit，且该提交是所有新增该轮 run 目录的提交的祖先（git merge-base --is-ancestor）；
+   V5 有 runs 的轮次必须有 prereg_commit，且该提交是新增该轮次 rounds[].runs[].dir 所列目录的提交的祖先（git merge-base --is-ancestor；只枚举 ledger 中列出的目录，不扫描 runs/ 下的其他目录）；
+      migration.commit 非空时，当前 rounds[] 的 prereg_commit 必须是 migration.commit 的后代；
    V6 candidate.files_sha256 中每个文件的 SHA256 与磁盘一致；
-   V7 所有以 `future: ` 开头的提交均未触及 progress/approvals/（git log --name-only 检查）；
+   V7 所有以 `future: ` 开头的提交均未触及 progress/approvals/ 下除 .gitkeep 以外的文件（git log --name-only 检查）；
    V8 tasks 中 status=done 的任务，其 checks 全部为 "pass"；
    V9 setup_done==true 时 env 字段非空，且 setup_steps 1、2、3、4、5、9 为 done；
    V10 STATUS.md 的 stage 与 ledger 一致（STATUS 第一行格式固定为 `stage: <值>`）；
    V11 cta.config 可导入且实现了加载函数时：加载 config/（以及 candidate.id 非空时的 frozen/<id>/）并通过不可变约束校验；否则 SKIP（不算 PASS）；
    V12 stage ∈ {live_small, live_full} ⇒ 对应批准文件存在、字段齐全（格式见 7-实盘 第二节）、候选编号 == candidate.id；
-   V13 所有 `future: ` 提交均未改变 ledger.json 的 capital_cny（git log -p 检查该字段）；
-   V14 kind=holdout 的 run 总数 ≤ 1 且只在 R-H；holdout.used == true ⇔ R-H 有 run 或 status ∉ {pending}；
+   V13 所有 `future: ` 提交前后 ledger.json 的 capital_cny 取值相同（逐提交解析 JSON 比较取值，不按 diff 文本判断；首次创建 ledger 的提交除外）；
+   V14 kind=holdout 的 run 总数（当前 rounds）≤ 1 且只在 R-H；holdout.used == true ⇔ R-H 有 run 或 status ∉ {pending}；
    V15 candidate.status ∈ {frozen_pending_holdout, frozen} 时：frozen/<id>/SHA256SUMS 与 candidate.files_sha256 一致，
        且覆盖 cta.config.FROZEN_FILES 的全部文件与 CANDIDATE.json；
-   V16 每个 run 的 meta.json：git_commit 是 HEAD 的祖先；data_end、kind、trials 与 ledger 一致；kind=wf 的 cost == "base"；
+   V16 当前 rounds[] 每个 run 的 meta.json：git_commit 是 HEAD 的祖先；data_end、kind、trials 与 ledger 一致；kind=wf 的 cost == "base"；archive 中 gen = 1 的运行只校验 trials 与 meta.json 一致；
    V17 status=done 的任务在 reviews.md 中有 `## 任务<N> 对照表` 小节；
-   V18 阶段一致：stage ∈ {research 及之后} ⇒ tasks 1/2/3 为 done；stage ∈ {paper 及之后（halted、closed 除外）} ⇒ candidate.status == frozen；
-       stage ∈ {shadow 及之后} ⇒ tasks."5" 为 done 且 paper.status == passed。
+   V18 阶段一致：stage ∈ {research 及之后} ⇒ tasks 1/2/3/4 为 done；stage ∈ {paper 及之后（halted、closed 除外）} ⇒ candidate.status ∈ {frozen, frozen_no_holdout}；
+       stage ∈ {shadow 及之后} ⇒ tasks."5" 为 done 且 paper.status == passed；
+   V19 当前 rounds[] 中未作废的 run 均有 gen == 2；
+   V20 当前 rounds[] 中 pass 不为 null 的 run，其目录下存在 sanity.json 且 verdict ≠ FAIL，ledger 中的 sanity 与之一致；
+   V21 costs.toml [broker] 的 fee_ratio、margin_add、close_today_mult 与设计 §7.2 一致（防止被改动）；
+   V22 audit.verdict == PASS 时 audit.head 是 HEAD 的祖先，audit.file 存在；
+   V23 migration.pending_checks 非空时 stage == build，且每项的 owner_check 不是 pass（否则该项必须已移除）。
+   migration.pending_checks 中列出的 V/R 项输出 `PENDING`（不影响退出码），`pytest::<nodeid>` 项允许以 xfail 出现，规则见 M-升级 第 6 步。
 4. future/scripts/check_rules.py：扫描 cta/、backtest/、scripts/ 下的 .py（排除 check_rules.py 自身），按 AST 与文本检查，任一违规退出码非 0：
    R1 出现 get_kline_data_series、get_tick_data_series、DataDownloader、add_risk_rule、TqKqStock；
    R2 出现 get_trading_status（仅 scripts/probe_tqsdk.py 中带行尾注释 `# rules:allow-probe` 的行豁免）；
@@ -158,98 +185,108 @@ setup_steps 取值：pending | in_progress | done | blocked（缺使用者事项
    R7 cta/ 中出现字符串 "plan/" 或 "progress/"（运行时代码不得依赖进度文件；backtest/run.py 可读取 ledger 做留出集保护）；
    R8 wait_update( 调用没有 deadline= 关键字参数（仅 backtest/verify_tq.py 中带 `# rules:allow-nodeadline` 的行豁免）；
    R9 get_kline_serial / get_quote / get_position / get_order / get_account 的调用位于 while 循环体内（含其中嵌套的 for；
-      启动时在 for 循环中逐个订阅不算违规；scripts/snapshot_raw.py、scripts/probe_tqsdk.py 中带 `# rules:allow-loop-subscribe` 的行豁免）；
+      启动时在 for 循环中逐个订阅不算违规；scripts/snapshot_raw.py、scripts/probe_tqsdk.py、scripts/discover_products.py 中带 `# rules:allow-loop-subscribe` 的行豁免）；
    R10 cta/strategies/、cta/indicators.py、cta/regime.py 中出现 iloc[-1]、.shift(-、center=True、bfill、method="bfill"；
    R11 cta/ 中出现 "FINISHED" 的函数内没有 volume_left；
    R12 TqSim(、TqKq(、TqAccount(、TqBacktest( 只允许出现在 cta/broker/tq.py、backtest/verify_tq.py、scripts/probe_tqsdk.py、
-       scripts/snapshot_raw.py、scripts/sync_data.py、scripts/net_preflight.py；insert_order(、cancel_order( 只允许出现在 cta/broker/tq.py；
+       scripts/snapshot_raw.py、scripts/sync_data.py、scripts/net_preflight.py、scripts/discover_products.py；insert_order(、cancel_order( 只允许出现在 cta/broker/tq.py；
    R13 insert_order 的 symbol 参数为以 "KQ." 开头的字面量，或 volume 参数为 ≠ 1 的字面量；
    R14 出现 Stop-Process、"taskkill /IM"、pkill、killall（scripts/guard_run.py 中按 PID 的 taskkill /PID 豁免）；
    R15 get_kline_serial 的 duration 字面量不属于 {3600, 86400}（probe 豁免）；cta/ 中出现 get_tick_serial；
+   R17 cta/strategies/ 中出现品种代码字符串字面量列表（疑似品种白名单，规则页 C3a）；
+   R18 backtest/ 与 cta/ 中按 trade_start / oos_start 过滤信号序列或指标输入的 DataFrame（文本匹配 `trading_day"] >=` 与 `start` 同行；
+       带 `# rules:allow-trade-window` 且确属净值/成交统计的行豁免）（规则页 Q2）；
    另输出 WARN（不影响退出码）：R16 导入 tqsdk 或位于 cta/data/ 的文件中 pd.to_datetime( 没有 unit="ns"；cta/data/ 与 scripts/ 中出现 `expired=False`。
 5. 实现 scripts/guard_run.py 与 scripts/job.py（行为见规则页第六节第 2 条、第七节），以及 scripts/net_preflight.py
    （只在第 6 步需要凭据时运行；本步只实现，并对"凭据缺失时 30 秒内以退出码 2 结束、不打印凭据"写测试）。
 6. 测试：tests/test_verify_progress.py、tests/test_check_rules.py、tests/test_guard_run.py、tests/test_job.py：
-   用临时目录造最小样例，覆盖全过的情况，以及 V2、V3、V4、V5、V7、V11、V12、V13、V14、V15、V18 与 R1、R3、R4、R6、R8、R9、R10、R11、R12、R13、R14、R15
-   各自能报 FAIL；guard_run 超时返回 124 且子进程树已结束（用 `<PY> -c "import time; time.sleep(30)"  # rules:allow-sleep` 做被测子进程，timeout=2）；
-   job.py 的 start/status 与超时标记。
+   用临时目录造最小样例，覆盖全过的情况，以及 V2、V3、V4、V5、V7、V11、V12、V13、V14、V15、V18、V19、V20、V21、V22、V23（含 PENDING 规则）与
+   R1、R3、R4、R6、R8、R9、R10、R11、R12、R13、R14、R15、R17、R18 各自能报 FAIL；guard_run 超时返回 124 且子进程树已结束
+   （用 `<PY> -c "import time; time.sleep(30)"  # rules:allow-sleep` 做被测子进程，timeout=2）；job.py 的 start/status 与超时标记。
 7. 全绿、两个脚本均通过后提交：`future: 准备 第5步 进度系统与自检`。
 
 ====================================================================
-第 6 步 TqSdk 免费版实测（需凭据）
+第 6 步 TqSdk 免费版实测与全市场品种发现（需凭据）
 ====================================================================
 按规则页 K13 注入 TQ_AUTH_USER / TQ_AUTH_PASSWORD；取不到 → ledger.blockers 追加
 {"id": "B-CRED", "text": "缺少快期账户环境变量 TQ_AUTH_USER / TQ_AUTH_PASSWORD", "status": "open", "owner": "user"}，
-第 6、7、8 步标 blocked，直接跳到第 9 步。取到后先跑 net_preflight；失败或处于运维时段 → 第 6、7、8 步标 deferred，跳到第 9 步。
+第 6、7、8 步中非 done 的步骤标 blocked（已 done 的不改），直接跳到第 9 步。取到后先跑 net_preflight；失败或处于运维时段 → 第 6、7、8 步中非 done 的步骤标 deferred，跳到第 9 步。
 凭据可用且第 6 步完成时，关闭 B-CRED（status=closed）。
 先读技能包 SKILL.md、market-data.md、object-fields.md、wait-update-and-update-loop.md、simulation-and-backtest.md、scenario-and-margin.md、error-faq.md。
 编写 future/scripts/probe_tqsdk.py（只读：账户一律 TqSim()，不下单；`--item P1` 只运行一项；每项独立 try/except 与 deadline；输出不含凭据）。
-主控逐项经 guard_run 调用（每项 120 秒，P5 与 P10 各 600 秒），结果写 future/progress/probe/probe_<YYYYMMDD>.json，每项 {status: ok|fail|permission_denied|timeout, detail}：
-  P1 核心池 10 个品种（设计 §4.1 前 10 个）的 KQ.m@ 1H，data_length=8000：返回行数、首末 K 线时间、
+主控逐项经 guard_run 调用（每项 120 秒，P5、P10、P11 各 600 秒），结果写 future/progress/probe/probe_<YYYYMMDD>.json，每项 {status: ok|fail|permission_denied|timeout, detail}：
+  P1 基准 10 个品种（universe.toml [pool].benchmark）的 KQ.m@ 1H，data_length=8000：返回行数、首末 K 线时间、
      去除填充行后的行数、K 线起点"时:分"分布及各槽位实际持续时长（用于设计 §3.6 的槽位与 §3.8 的收盘判定）；
   P2 同上品种 1D，data_length=8000：首末日期；核对 datetime 是否为交易日 00:00；
   P3 quote 字段：underlying_symbol、volume_multiple、price_tick、margin、commission、trading_time（day/night 原样记录）、
      open_min_limit_order_volume、open_min_market_order_volume、upper_limit、lower_limit、pre_settlement、expire_datetime、datetime 的类型与样例；
-     由此计算各品种 limit_pct = round(upper_limit / pre_settlement − 1, 3)；
   P4 query_his_cont_quotes：n 依次尝试 2000、1500、1000、500、250，记录可用的最大 n 与最早日期；
-  P5 历史合约 1H 可得性：每个核心品种从 P4 的换月表中取最近 4 个已下市主力合约，get_kline_serial(…, 3600, 8000)，记录行数与首末时间；
+  P5 历史合约 1H 可得性：每个基准品种从 P4 的换月表中取最近 4 个已下市主力合约，get_kline_serial(…, 3600, 8000)，记录行数与首末时间；
      并对这些合约调用 query_symbol_info，记录能否取到 expire_datetime、price_tick、volume_multiple；
   P6 get_trading_calendar：覆盖 P1 最早日期至今天后 30 天，记录行数与字段；
   P7 get_trading_status：预期权限不足，记录原样报错（该行代码带 `# rules:allow-probe`）；
   P8 TqBacktest 权限：TqSim + TqBacktest 回测最近 3 个交易日、单一合约 1H，捕获 BacktestFinished / TqBacktestPermissionError；
-  P9 TqScenario(api) 无账户试算：每个核心品种当前主力 1 手开仓的保证金增量，并与 quote.margin 对比；
-  P10 两个 TqApi 会话同时在线：先建会话 A 并订阅一个 quote，再建会话 B，记录 B 能否连接、A 是否仍在更新（各 60 秒），结束后两者都关闭。
+  P9 TqScenario(api) 无账户试算：每个基准品种当前主力 1 手开仓的保证金增量，并与 quote.margin 对比；
+  P10 两个 TqApi 会话同时在线：先建会话 A 并订阅一个 quote，再建会话 B，记录 B 能否连接、A 是否仍在更新（各 60 秒），结束后两者都关闭；
+  P11 全市场品种发现（scripts/discover_products.py，设计 §3.10 第 1~2 条）：对 permitted_exchanges 逐个交易所 query_quotes(ins_class="CONT", exchange_id=…)，
+      解析品种代码，排除 excluded_products 与非商品期货；对每个品种的当前主力取 §3.10 第 2 条的 quote 字段；
+      输出 future/progress/probe/products_<YYYYMMDD>.json（品种代码、交易所、主力合约、字段值、limit_pct），并按设计 §7.2 计算
+      每个品种的单手保证金估算（交易所口径 + margin_add）与 3 万元时是否 ≤ 5,000，只作数据统计。
 处理结果：
 - 与 decisions.md"历史实测"一致的条目改标"已复测确认"；不一致的以本次为准并注明。
-- P3 得到的 limit_pct 写入 config/universe.toml 各品种（全部 17 个；扩展品种同样用 quote 实测），并在 decisions.md 记录实测日期
-  （若实测日交易所临时调整过涨跌停幅度，写明并以 pre_settlement 计算的值为准）。
-- 与设计文档不一致的（例如 1H 槽位、换月表可用长度、保证金口径、双会话能力、历史合约元数据可得性），按规则页第五节第 4 条做设计变更。
-- 把各项状态写入 ledger.probe.items，提交：`future: 准备 第6步 TqSdk 实测`。
+- P3 与 P11 得到的 limit_pct 写入 config/universe.toml 中已有的 [products.*]（全市场品种由任务 1 c9 生成时一并写入）。
+- 与设计文档不一致的，按规则页第五节第 4 条做设计变更。
+- 把各项状态写入 ledger.probe.items，ledger.probe.products_file = P11 输出文件；提交：`future: 准备 第6步 TqSdk 实测与品种发现`。
 
 ====================================================================
 第 7 步 原始数据快照（需凭据；后台作业）
 ====================================================================
-编写 future/scripts/snapshot_raw.py，拉取设计 §4.1 全部 17 个品种：
+编写（或按第二代要求更新）future/scripts/snapshot_raw.py，品种范围 = ledger.probe.products_file 中的全部品种：
   - KQ.m@ 主连 1H、1D（data_length=8000）；KQ.i@ 指数 1D（8000）；
   - 换月表（P4 实测可用的最大 n）；
   - 换月表中出现过的每个具体合约的 1H、1D（8000）；
+  - 次主力：按"品种 + 年月"规则生成换月表覆盖区间内的全部合约代码，逐个取 1D（8000），取不到的记入清单失败列表（设计 §3.10 第 4 条，K7）；
   - 每个具体合约的元数据（query_symbol_info / quote：price_tick、volume_multiple、expire_datetime、trading_time；
     快照日可得的 upper_limit、lower_limit、pre_settlement、margin、commission），写 contracts.json；
   - 交易日历（覆盖全部数据区间至今天后 30 天）。
 要求：
   - 遵守规则页 K16：每个品种一个 TqApi 会话（TqSim），串行，每个请求设 deadline，失败重试 ≤ 3 次，完成后关闭会话。
-  - 用 `<PY> scripts/job.py start snapshot --timeout 21600 -- <PY> scripts/snapshot_raw.py --date <YYYYMMDD>` 作为后台作业运行；
-    脚本内部每个品种在独立子进程中运行（单品种上限 900 秒），一个品种超时不影响其他品种。
+  - 用 `<PY> scripts/job.py start snapshot --timeout 43200 -- <PY> scripts/snapshot_raw.py --date <YYYYMMDD>` 作为后台作业运行；
+    脚本内部每个品种在独立子进程中运行（单品种上限 1200 秒），一个品种超时不影响其他品种。
   - 只保存已结算 K 线（去填充行、去 iloc[-1]），原样保存字段 datetime、open、high、low、close、volume、open_oi、close_oi。
   - 目录：future/data/raw/<YYYYMMDD>/{kline/1h, kline/1d, rolls, contracts.json, calendar.csv}；文件写临时文件后 os.replace。
+    已有的旧快照目录永不修改；新快照写新日期目录。
   - 清单：future/progress/data_manifest/raw_<YYYYMMDD>.json，每个文件 {symbol, period, rows, first, last, sha256}，
     以及失败列表 {symbol, period, error}。可续跑：清单中已成功的文件跳过。作业只写清单与数据，不写 ledger。
-  - 原始快照写完后永不修改；后续数据层只读取它。
-  - 取不到的品种或合约如实记 blocker，不得替代。
-作业 done 后：核对清单（核心 10 个品种的 KQ.m 1H/1D 与其换月表合约必须全部成功），提交清单（data/ 不入库）：`future: 准备 第7步 原始数据快照`。
-作业启动后不等待：第 7 步标 in_progress，第 8 步保持 pending，直接执行第 9 步（setup_done 只要求第 1~5 步与第 9 步），
-之后由 0-总控 推进 build 阶段的离线工作；作业完成后，0-总控 第三节第 0 条会让本指令补做第 7 步的核对提交与第 8 步。报告中提醒使用者把 future/data/raw/ 另行备份
-（免费接口只能取最近 8000 根，过期部分无法重新获取）。
+  - 取不到的品种或合约如实记录，不得替代。
+作业 done 后：核对清单（基准 10 个品种的 KQ.m 1H/1D 与其换月表合约必须全部成功；其他品种失败的，在数据报告中标为不可用，
+不阻塞），ledger.data.snapshot_dirs 追加该目录，提交清单（data/ 不入库）：`future: 准备 第7步 原始数据快照`。
+作业启动后不等待：第 7 步标 in_progress，直接执行第 9 步（或补做会话直接结束），之后由 0-总控 推进离线工作；
+作业完成后，0-总控 第三节第 0 条会让本指令补做第 7 步的核对提交与第 8 步。报告中提醒使用者把 future/data/raw/ 另行备份。
 
 ====================================================================
-第 8 步 划定留出集（需第 7 步成功）
+第 8 步 划定留出集（需第 7 步成功；已写入则跳过，永不修改）
 ====================================================================
-1. snapshot_end = 核心 10 个品种 1H 数据最后一根已结算 K 线所属交易日中的最小值。
+1. snapshot_end = 基准 10 个品种 1H 数据最后一根已结算 K 线所属交易日中的最小值。
 2. holdout.start = 交易日历中第一个 ≥ (snapshot_end − 6 个自然月) 的交易日；holdout.end = snapshot_end；
-   research_end = holdout.start 的前一个交易日。
-3. 写入 ledger.data（snapshot_dir、snapshot_end、products、research_end、holdout），holdout.used=false。
-   留出集一经写入永不修改。提交：`future: 准备 第8步 划定留出集`。
+   research_end = holdout.start 的前一个交易日。research_start 由任务 1 c10 计算写入（本步不写）。
+3. 写入 ledger.data（snapshot_end、products、research_end、holdout），holdout.used=false。
+4. M-升级 第 4 步重置了留出集（data.holdout.start == 0 且 data.holdout_min_start > 0）时，改为重新划定：holdout.start = holdout_min_start，holdout.end = 最新快照的 snapshot_end，
+   research_end 保持 M 写入的值。区间内交易日 < 120 → 不写 holdout，第 8 步保持 pending、第 7 步改回 pending（需要更新的快照），
+   data.holdout_retry_after = holdout_min_start 之后第 120 个交易日（按交易日历；超出日历范围时取 holdout_min_start + 6 个自然月），在报告中写明；
+   满 120 个交易日后写入 holdout，holdout_retry_after = 0，关闭 B-HOLDOUT。
+   留出集一经写入永不修改（M-升级 第 4 步规定的情形除外）。提交：`future: 准备 第8步 划定留出集`。
 
 ====================================================================
 第 9 步 收尾
 ====================================================================
 1. `<PY> -m pytest tests -q`（经 guard_run）、`<PY> scripts/check_rules.py`、`<PY> scripts/verify_progress.py` 全部通过；ledger.last_green_commit = HEAD。
-2. ledger：setup_steps 第 9 步标 done；第 1~5 步为 done 时 setup_done=true，stage=build；
-   第 6~8 步若为 blocked、deferred、in_progress 或 pending，保持原值（0 号指令在条件满足后会让本指令补做第 6~8 步）。
-3. 重写 STATUS.md：第一行 `stage: <值>`，其后写：环境、删除清单与留档提交哈希、实测摘要（P1~P10 各一行）、
-   数据快照摘要（品种数、合约数、1H 起止、失败项）、留出集、仍为 nan 的配置项、blockers、下一步、使用者本人要做的事。
+2. ledger：setup_steps 第 9 步标 done；第 1~5 步为 done 时 setup_done=true，stage=build（新环境的 migration.done 已为 true，schema_version = 2）；
+   第 6~8 步若为 blocked、deferred、in_progress 或 pending，保持原值（0-总控 在条件满足后会让本指令补做第 6~8 步）。
+3. 重写 STATUS.md：第一行 `stage: <值>`，其后写：环境、删除清单与留档提交哈希、实测摘要（P1~P11 各一行）、
+   数据快照摘要（品种数、合约数、1H 起止、失败项）、留出集、blockers、下一步、使用者本人要做的事。
 4. log.md 追加本次会话记录；提交：`future: 准备完成`；有 remote 则 push。
-补做第 6~8 步的会话：完成后只更新 setup_steps、STATUS.md、log.md 并提交 `future: 准备 补做第6~8步`，不改 stage。
+补做第 6~8 步的会话：完成后只更新 setup_steps、probe、data、STATUS.md、log.md 并提交 `future: 准备 补做第6~8步`，不改 stage。
 
 ====================================================================
 底线
@@ -262,6 +299,5 @@ setup_steps 取值：pending | in_progress | done | blocked（缺使用者事项
 ====================================================================
 报告（中文，≤ 20 行）
 ====================================================================
-各步结论；环境与 module_path；删除清单与留档提交哈希；实测摘要；数据快照摘要（或后台作业进度）；留出集；设计变更（DC 编号）；
-blockers；下一步（交回 0-总控）；使用者本人要做的事（例如设置 TQ_AUTH_USER/TQ_AUTH_PASSWORD 用户环境变量、
-填写 costs.toml 中的期货公司费率、备份 data/raw/、决定"其他文件"的去留）。
+各步结论；环境与 module_path；删除清单与留档提交哈希；实测摘要；全市场品种数与 3 万元时可负担的品种数；数据快照摘要（或后台作业进度）；
+留出集；设计变更（DC 编号）；blockers；下一步（交回 0-总控）；使用者本人要做的事。

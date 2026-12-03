@@ -1,0 +1,105 @@
+你是本仓库策略工程 future/ 的执行者。本指令把第一代工程升级到第二代设计：全市场动态交易池、比例安全线与风险上限、
+风险标尺 risk_period、预热与样本边界修复、新增策略 E/G/I/K、徽商期货费率规则、东京服务器 Docker 部署。
+本指令只做账本、文档、自检脚本的升级与归档；不实现业务代码（由 build 阶段的任务 1~4 完成，任务 5 的离线部分作为填充工作）、不跑回测、不下单。
+先完整读规则页 future/plan/T-TqSdk口径与通用规则.txt。全程不提问。
+由 0-总控 在 ledger.schema_version 缺失或 < 2、或 migration.done 不为 true 时调用；可重复执行：每一步先检查是否已完成（以 ledger、migration_gen2.md 中的步骤记录与 git 为准），已完成的跳过。
+不得依赖聊天记忆或 STATUS.md 判断第一代的状态，一律以 ledger.json、git 历史与磁盘文件为准。
+
+====================================================================
+一、必读
+====================================================================
+- 设计：future/design/ 全部文件（第二代）；重点 00-overview.md §1.2、§1.4、§2.5、§2.6；02-risk.md §4.1~§4.7；03-strategy.md §5.1、§5.7~§5.14；
+  05-backtest-rollout.md §7.1~§7.5、§7.10。
+- plan/：0-总控、S-准备（第 5 步的 ledger 结构与 V/R 检查）、1、2、3、4。
+
+====================================================================
+二、步骤（每步完成后提交 `future: 升级 第N步 <摘要>`）
+====================================================================
+第 1 步 前置与快照
+  1. 读 ledger.json。stage ∈ {setup, build, research, closed} 允许升级（closed 与 research 是第一代研究结束或进行中的正常情形）。stage ∈ {paper, shadow, live_ready, live_small, live_full}，或 state/app.pid / state/supervise.pid 指向仍在运行的本项目进程
+     → 不升级：ledger.blockers 追加 {"id": "B-MIGRATE", "text": "执行器运行中或已进入模拟/影子/实盘阶段，升级需使用者决定是否停止当前运行", "status": "open", "owner": "user"}，
+     报告并停止。
+  2. 把当前工作区全部内容提交一次：`future: 升级前快照（第一代）`，记录哈希 H0。
+
+第 2 步 识别第一代状态
+  写 future/progress/migration_gen2.md（只追加）：H0；第一代 stage、setup_steps、tasks 各项 status 与 checks；
+  每个研究轮次的 id、status、trials、prereg_commit、selected_scale、runs 数量与各 run 的 kind/pass/void；trials_used、trial_budget；
+  candidate（id、status、conditional）；data（snapshot_dir、snapshot_end、research_end、holdout 与 used）；是否存在 progress/CONCLUSION.md；
+  open blockers。逐项注明来源（ledger 字段名或文件路径）。
+
+第 3 步 归档第一代研究
+  1. 新建 research.archive（若不存在），追加一项：
+     {"generation": 1, "rounds": <第一代 rounds 原样复制>, "candidate": <第一代 candidate 原样复制>, "holdout": <第一代 data.holdout 原样复制>,
+      "conclusion_file": "progress/gen1/CONCLUSION.md"（不存在则为 ""）, "void_reason": "GEN1：预热缺陷（每折前约 3 个月指标无效）与第二代设计变更，结果不可比"}。
+     archive 中每个未作废的 run 加 "void": "GEN1"、"gen": 1；trials 原样保留（V2 要求作废运行仍计入）。
+  2. 文件归档（git mv，保留历史）：progress/rounds/*.md → progress/rounds/gen1/；progress/CONCLUSION.md → progress/gen1/CONCLUSION.md（存在才移）。
+     runs/ 下第一代运行目录不移动、不删除（V3、V16 仍按 archive 中的 dir 校验）。frozen/ 下第一代候选目录不删除。
+  3. research.rounds 重置为 S-准备 第 5 步第 2 条中的第二代 10 个轮次（全部 pending、trials 0、prereg_commit ""、runs []）。
+  4. research.trials_used 保持第一代的值不变；research.trial_budget = max(100, 原值)；research.generation = 2。
+  5. candidate 重置为 {"id": "", "status": "none", "conditional": false, "files_sha256": {}}。
+  6. 在 reviews.md 追加 D-GEN1（CLOSED，由第二代设计修复）：现象"每折六个月的前三个月不交易"，根因"设计未区分 history_start 与 trade_start，
+     回测按折起点截断指标输入；EMA60 日线 + 5 日斜率需约 65 个交易日预热"，修复"设计 §7.1 预热与样本边界、规则页 Q2、check_rules R18、
+     任务 3 c7"，影响"第一代全部研究运行作废（GEN1）"。
+
+第 4 步 留出集处理
+  1. 第一代 data.holdout.used == false → 留出集不变，research_end 不变。
+  2. 第一代 data.holdout.used == true（第一代 R-H 已运行）→ 第一代留出集已被消耗（按 R-A~R-D 全部不通过的情形，R-H 不会运行过，本分支通常不触发）：
+     - archive 中已保存原留出集；第一代留出集区间转为研究数据：data.research_end = 原 holdout.end；
+     - data.holdout = {"start": 0, "end": 0, "used": false}；data.holdout_min_start = 原 holdout.end 之后第一个交易日；setup_steps."8" = pending；
+     - 新留出集由 S-准备 第 8 步第 4 条在新快照完成后划定；不足 120 个交易日时它会写 data.holdout_retry_after 并等待。ledger.blockers 追加
+       {"id": "B-HOLDOUT", "text": "新留出集需在 holdout_min_start 之后积累 120 个交易日，R-H 等待（研究轮次照常）", "status": "open", "owner": "ai"}；
+       R-H 的处理见 4-策略研究 第六节第 1 条。
+     - 在 decisions.md 写 DC 记录（问题、依据、改法），这是规则页"留出集永不修改"的唯一例外。
+  3. data 结构升级：snapshot_dir → snapshot_dirs（列表，含原目录）；新增 research_start = 0（任务 1 c10 写入）、holdout_min_start、holdout_retry_after；
+     ledger 中所有交易日字段（data.*、holdout.*、runs[].data_end、archive 中的同名字段）统一转换为整数 YYYYMMDD（S-准备 第 5 步 date_format）。
+
+第 5 步 ledger 结构升级
+  1. 按 S-准备 第 5 步第 2 条补齐缺失的顶层字段与子字段（schema_version 与 migration.done 除外，它们在第 7 步最后写入）：date_format、migration、audit、probe.products_file、tasks."4"、shadow 新增字段。
+  2. 任务重开（已存在的 pass 检查项保留；新增检查项置 pending；有新增项的任务 status 改为 in_progress）：
+     - tasks."1" 新增 c8、c9、c10、c11（定义见 1-基础与数据层 第六节）；
+     - tasks."2" 新增 c5、c6、c7、c8、c9（见 2-风控与组合 第六节）；
+     - tasks."3" 新增 c7、c8、c9、c10、c11（见 3-回测引擎 第六节）；
+     - tasks."4"（新任务，策略实现）：c1~c6 全部 pending（见 4-策略研究 第二节）；
+     - tasks."5"：已有任何 pass 的检查项 → 新增 c5（见 5-实盘工程与本地模拟 第二节），status 改为 in_progress；不存在或没有任何进展 → 按 S-准备 结构重建，c1~c5 全部 pending。
+  3. setup_steps："6"、"7" 改为 pending（需要全市场品种发现与新快照）；"8" 保持原值；setup_done 保持 true。
+  4. stage = build；halt_reason = ""。
+  5. 逐字段写入 migration.from_schema = 1、migration.date = <今天>、migration.done = false（保留 pending_checks 等已有字段，不整体覆盖）；audit.verdict = "none"。
+     提交后把该提交哈希写入 migration.commit 并再次提交。schema_version 此时不写（第 7 步最后写入）。
+  6. 关闭已不适用的第一代 blockers（例如 B-FEE：费率已由 [broker] 规则确定），写明关闭原因；其余 blockers 原样保留。
+
+第 6 步 自检脚本升级
+  1. 按 S-准备 第 5 步第 3、4、6 条的第二代定义更新 scripts/verify_progress.py、scripts/check_rules.py 与对应测试：
+     新增 V19~V23、R17、R18；按新定义修改 V1、V2、V3、V4、V5、V7、V9、V12、V13、V14、V16、V18，以及 R9、R12 的豁免清单（新增 scripts/discover_products.py）。
+  2. 此时 config/ 与 cta/ 仍是第一代实现，V11、V21、R17、R18 可能不通过。把不通过的项写入 ledger.migration.pending_checks
+     （每项 {"check": "V11", "owner_task": "1", "owner_check": "c8"}；R17 归任务 4 的 c2，R18 归任务 3 的 c7，V11、V21 归任务 1 的 c8），
+     同时写入 migration_gen2.md 的"待任务修复"清单。
+     verify_progress 与 check_rules 对 pending_checks 中的项输出 `PENDING` 而不是 FAIL（不影响退出码），条件是：stage == build 且对应的 owner_check 仍不是 pass；
+     owner_check 变为 pass 后该项按正常规则判定，任务负责把它从 pending_checks 中移除。其余检查必须通过。
+  3. 第一代测试的处理（本步不改任何第一代测试）：此时第一代代码与测试保持一致，pytest 应当仍然全绿。
+     之后任务 1~4 在实现第二代时，某次改动若使第一代测试失败（例如删除 per_lot_margin_cap 使旧断言失败、改配置结构使第一代模块读不到键）：
+     - 能在本任务内改写为第二代断言的，当场改写（这属于"按新设计改写测试"，不是"改断言迁就代码"）；
+     - 属于后续任务模块的测试（例如任务 1 改配置后，任务 2 的 test_risk 读不到旧键），标记为
+       `@pytest.mark.xfail(strict=False, reason="GEN2: 任务<N> <cX> 改写")`，并在 pending_checks 登记 {"check": "pytest::<nodeid>", "owner_task": "<N>", "owner_check": "<cX>"}；
+     - owner_check 标 pass 之前，必须把这些测试改写为第二代断言、去掉 xfail 并从 pending_checks 移除（V23 校验）。
+     这是规则页第五节第 2 条"不改断言、不跳过"的唯一例外，只在 stage == build 且 migration.from_schema == 1 时适用。
+  4. pytest、check_rules（PENDING 不算失败）、verify_progress（PENDING 不算失败）通过后提交。
+
+第 7 步 交回
+  1. 在 migration_gen2.md 写测算：第一代 trials_used、trial_budget 100 下单策略与变体可用的试验数（trial_budget − 7 − trials_used）、
+     8 个单策略轮次各 3 次所需的 24 次是否够用；不够时写明哪些批次可能被判 exhausted。
+  2. 最后写入 schema_version = 2、migration.done = true；STATUS.md 重写（第一行 `stage: build`），log.md 追加升级记录，提交 `future: 升级到第二代完成`。
+  3. 报告后交回 0-总控。0-总控 会先让任务 1 完成 c8（第二代配置），再补做 S-准备 第 6、7 步，然后推进 build 阶段的任务 1~4。
+
+====================================================================
+三、底线
+====================================================================
+1. 不删除任何第一代运行目录、轮次文档、冻结目录与原始快照；只移动文档并在 ledger 中标作废。
+2. 第一代的 trials 永远计入 trials_used。
+3. 不得修改 progress/approvals/；不得修改 capital_cny。
+4. 不得借升级放松任何验收门槛（设计 §7.5 不变）。
+
+====================================================================
+四、报告（中文，≤ 15 行）
+====================================================================
+第一代状态摘要（来自 migration_gen2.md）；归档的轮次与作废运行数；trials_used / trial_budget；留出集处理结论；重开的任务与检查项；
+待任务修复清单的条数；xfail 测试数；下一步（交回 0-总控）。

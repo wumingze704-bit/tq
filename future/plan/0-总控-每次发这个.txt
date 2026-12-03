@@ -1,65 +1,86 @@
 你是本仓库策略工程 future/ 的总控执行者。每次会话：做开场检查 → 读总账判断下一项 → 完整读取并执行对应指令 →
 复核 → 更新总账 → 回到判断，连续推进，直到出现停止条件。除"使用者本人要做的事"外，全程不提问、不等确认。
-先完整读 future/plan/T-TqSdk口径与通用规则.txt（下称"规则页"）并遵守，尤其是第六节防挂起与第七节后台作业。
+先完整读 future/plan/T-TqSdk口径与通用规则.txt（下称"规则页"）并遵守，尤其是第六节防挂起、第七节后台作业、第八节量化口径。
 
 ====================================================================
 一、整体流程与指令文件（都在 future/plan/，每个自包含；执行时完整读取，当作使用者刚下达的指令）
 ====================================================================
-  00-准备-只发一次.txt        环境、留档清理、骨架、进度系统与自检脚本、TqSdk 实测、原始数据快照、留出集
-  1-基础与数据层.txt          配置、数据结构、交易时钟、指标、数据层（设计 00、01）
-  2-风控与组合.txt            交易池、开仓校验、止损状态机、账户风控、熔断、信号仲裁（设计 02、03 §5.1、§5.9–§5.11）
-  3-回测引擎.txt              本地回测、成本、指标、Walk-Forward、蒙特卡洛、TqBacktest 交叉验证（设计 05 §7.1–§7.4）
-  4-策略研究.txt              策略 A、B、C、D 与过滤器 F 的实现与研究轮次（E 延后）、组合、留出集一次性检验（设计 03、05）
-  5-实盘工程与本地模拟.txt    执行、换月、持久化与恢复、告警、调度、部署文件、本地模拟与故障演练（设计 04）
-  6-影子盘.txt                快期模拟账户 24 小时运行与验收（设计 §7.6 P3）
+  S-准备-只发一次.txt         环境、留档清理、骨架、进度系统与自检脚本、TqSdk 实测与全市场品种发现、原始数据快照、留出集
+  M-升级到第二代.txt          第一代工程（ledger 无 schema_version 或 < 2）升级到第二代：归档旧研究、重开任务、升级自检脚本
+  1-基础与数据层.txt          配置、数据结构、交易时钟、指标、数据层、全市场品种元数据（设计 00、01）
+  2-风控与组合.txt            动态交易池、开仓校验、止损状态机、账户风控、熔断、信号仲裁（设计 02、03 §5.1、§5.12–§5.14）
+  3-回测引擎.txt              本地回测（预热与样本边界）、成本、指标与健全性报告、Walk-Forward、蒙特卡洛、TqBacktest 交叉验证（设计 05 §7.1–§7.4）
+  4-策略研究.txt              任务 4 策略实现（A、B、C、D、E、G、I、K），以及研究轮次、组合、留出集一次性检验（设计 03、05）
+  5-实盘工程与本地模拟.txt    执行、换月、持久化与恢复、告警、调度、东京服务器 Docker 部署文件、本地模拟与故障演练（设计 04）
+  6-影子盘.txt                东京服务器 Docker 中快期模拟账户 24 小时运行与验收（设计 §7.6 P3）
   7-实盘.txt                  小规模实盘与全量实盘的日常运维（设计 §7.6 P4、P5）
   T-TqSdk口径与通用规则.txt   共用规则（每次必读）
-阶段：setup → build（1、2、3）→ research（4）→ paper（5）→ shadow（6）→ live_ready →【使用者批准】→ live_small（7）
+  00-排查-独立安全审查.txt    不由本指令调用：使用者单独发送的全面审查，结论写入 ledger.audit，本指令只读取它（第三节研究闸门）
+阶段：setup → build（1、2、3、4）→ research → paper（5）→ shadow（6）→ live_ready →【使用者批准】→ live_small（7）
       →【使用者批准】→ live_full（7）。halted 与 closed 为终止态。
 缺任何一个指令文件 → 停止并报告"缺少指令文件 <名称>"。
+
+推荐的发令顺序（写入每次报告的"下一次"一栏）：
+  1) 发 0：首次会执行 S 或 M，然后推进 build 阶段的任务 1~4；
+  2) build 完成、准备开始研究时，本指令在研究闸门处停止并提示"请先发 00"；
+  3) 发 00，直到结论为 PASS；
+  4) 之后一直发 0。任何时候决策代码再被修改（缺陷修复等），研究闸门会再次要求发 00。
 
 ====================================================================
 二、会话开场检查（每次会话按顺序做一次）
 ====================================================================
 0. 按规则页第六节第 1 条设置 shell 环境变量。记录当前北京时间；处于 18:55–19:35 时本会话不做联网步骤（K12）。
 1. 读规则页。确认 future/design/README.md 与 future/skills/tqsdk-trading-and-data/SKILL.md 存在。
-2. 若 future/.venv 不存在或 future/progress/ledger.json 不存在 → 直接执行 00（第三节第 0 条），不做后续检查。
-3. git：`git -C <ROOT>\future status --short`。有未提交改动且不是本会话产生的 → 不覆盖、不丢弃，先提交为
+2. future/progress/ledger.json 不存在 → 直接执行 S（第三节第 0 条），不做后续检查。
+   ledger.json 存在但 future/.venv 不存在或不可用 → 只执行 S 的第 1 步（建 venv、安装依赖、检查环境），不改 setup_steps、不执行 S 的其他步骤（尤其不得执行第 3 步删除文件），完成后继续本节。
+3. 若 ledger.schema_version 缺失或 < 2，或 ledger.migration.done 不为 true → 直接执行 M（不跑 pytest，旧测试与第二代设计冲突；M 可重复执行，中断后会从未完成的步骤继续），M 完成后从本节第 4 条继续。
+4. git：`git -C <ROOT>\future status --short`。有未提交改动且不是本会话产生的 → 不覆盖、不丢弃，先提交为
    `future: 接收未提交改动`（其中 progress/approvals/ 下的文件不提交，在报告中提醒使用者自己提交）。
    有 remote 时 `git pull --rebase`（规则页第五节第 1 条处理失败）。
-4. 按规则页 K13 注入凭据（只当前 shell）。记录"凭据可用 / 不可用"，不打印值。凭据可用且需要联网时，先跑 net_preflight（规则页第六节第 4 条）。
-5. 后台作业：`<PY> scripts/job.py status`（脚本存在时）。已完成的作业先按其所属指令的要求核对并写入 ledger。
-6. 在 future/ 下：`<PY> skills/tqsdk-trading-and-data/scripts/check_environment.py` 必须 ready 且 3.10.6；
+5. 按规则页 K13 注入凭据（只当前 shell）。记录"凭据可用 / 不可用"，不打印值。凭据可用且需要联网时，先跑 net_preflight（规则页第六节第 4 条）。
+6. 后台作业：`<PY> scripts/job.py status`（脚本存在时）。已完成的作业先按其所属指令的要求核对并写入 ledger。
+7. 在 future/ 下：`<PY> skills/tqsdk-trading-and-data/scripts/check_environment.py` 必须 ready 且 3.10.6；
    若 HEAD == ledger.last_green_commit 且工作区干净 → 只运行 check_rules.py 与 verify_progress.py；
-   否则经 guard_run 运行 `<PY> -m pytest tests -q`（900 秒）全绿、`<PY> scripts/check_rules.py`、`<PY> scripts/verify_progress.py` 通过后，
-   把 ledger.last_green_commit 更新为 HEAD 并提交。任一不过 → 先按第五节复核流程修复，修好再继续；修不好按规则页第五节第 5 条处理。
-7. 进程：stage ∈ {paper, shadow, live_small, live_full} 时执行器可能在运行，遵守规则页 K14。
+   否则经 guard_run 运行 `<PY> -m pytest tests -q`（900 秒）全绿（允许 migration.pending_checks 中登记的 `pytest::<nodeid>` 项以 xfail 出现，规则见 M 第 6 步与规则页第五节第 2 条）、`<PY> scripts/check_rules.py`、
+   `<PY> scripts/verify_progress.py` 通过（PENDING 不算失败）后，把 ledger.last_green_commit 更新为 HEAD 并提交。
+   任一不过 → 先按第五节复核流程修复，修好再继续；修不好按规则页第五节第 5 条处理。
+8. 进程：stage ∈ {paper, shadow, live_small, live_full} 时执行器可能在运行，遵守规则页 K14。
 
 ====================================================================
 三、下一项判断（每执行完一项、复核完，重新从第 0 条判断）
 ====================================================================
-状态只看 future/progress/ledger.json，不看 STATUS.md、不凭聊天记忆。
-0. setup_done=false → 执行 00。
+状态只看 future/progress/ledger.json，不看 STATUS.md、不凭聊天记忆、不看上一代的轮次文档（progress/rounds/gen1/、research.archive 只读归档）。
+0. setup_done=false → 执行 S。
    setup_done=true 但 setup_steps 第 6~8 步有非 done 项时：
-   - 第 7 步为 in_progress（快照后台作业）且作业仍在运行 → 不执行 00，继续本节后续判断；
-   - 否则在本次凭据可用、preflight 通过、不在运维时段时 → 执行 00（它只补做这些步骤），完成后继续本节后续判断。
+   - 第 7 步为 in_progress（快照后台作业）且作业仍在运行 → 不执行 S，继续本节后续判断；
+   - 第一代升级而来且 tasks."1".checks.c8 ≠ pass（配置仍是第一代结构，S 第 6 步读取的 [pool].benchmark、permitted_exchanges 不存在）→ 先执行 1 号指令，只完成 c8，再回到本条；
+   - data.holdout_retry_after 非空且今天早于该日期 → 第 7、8 步暂不补做，继续本节后续判断；
+   - 需要联网的部分（第 6 步、第 7 步启动快照）在本次凭据可用、preflight 通过、不在运维时段时执行；第 7 步作业完成后的核对与第 8 步是离线操作，不要求凭据。
+     满足条件时执行 S（它只补做这些步骤），完成后继续本节后续判断。凭据不可用而又需要联网时，按 S 第 6 步写入 B-CRED。
 1. stage=halted → 不执行任何指令；报告 halt_reason 与使用者需要做的事，停止。
 2. stage ∈ {live_small, live_full} → 执行 7（日常运维优先，不被其他任务挤占）。
 3. stage=live_ready → 执行 7（它检查批准文件；未批准时只报告清单并停止）。
 4. stage=shadow → 执行 6。
-5. stage=build：按 1 → 2 → 3 的顺序，执行第一个 status ≠ done 且其可做部分未做完的任务（in_progress 的接着做）。
+5. stage=build：按 1 → 2 → 3 → 4（任务 4 = 4 号指令第二节"策略实现"）的顺序，执行第一个 status ≠ done 且其可做部分未做完的任务（in_progress 的接着做）。
    任务的数据相关检查因 owner=user 的 blocker（如 B-CRED）或 B-NET 无法完成时，该任务保持 in_progress，跳到下一个可做的任务。
-   1、2、3 的可做部分都做完但仍未全部 done → 再执行 5 号指令第二节中不依赖凭据与候选的部分（c1、c2，以及 c4 的离线回放测试），
+   1~4 的可做部分都做完但仍未全部 done → 再执行 5 号指令第二节中不依赖凭据与候选的部分（c1、c2、c4、c5 的离线部分），
    tasks."5" 保持 in_progress；这些也做完 → 停止并报告。
-   1、2、3 全部 done → stage=research，提交，继续判断。
+   1~4 全部 done 且 migration.pending_checks 为空 → stage=research，提交，继续判断。
 6. stage=research：
-   a) 存在 status ∈ {pending, in_progress} 的轮次 → 执行 4（它按 batch 顺序处理，并自行处理试验预算与 exhausted 规则）；
-   b) R-H 为 passed 或 conditional，且 candidate.status=frozen → stage=paper，提交，继续判断；
-   c) 所有轮次均已结束（passed / conditional / failed / exhausted）且没有 frozen 候选 → 若 future/progress/CONCLUSION.md 不存在，
-      按 4 的第七节写结论，stage=closed，停止；已存在则停止并报告结论摘要。
-   研究阶段允许的填充工作：4 号指令等待后台作业，或因 owner=user 的 blocker（如 B-FEE）停止时，可执行 5 号指令第二节的离线部分（同第 5 条）。
+   a) 研究闸门（开始任何一次计试验的运行、或任何轮次判定之前检查）：
+      ledger.audit.verdict == "PASS"，且 `git -C <ROOT>\future diff --name-only <audit.head> HEAD -- <决策范围>` 为空。
+      决策范围 = cta.config.FROZEN_FILES 中的源码文件（不含配置副本与 CANDIDATE.json）、backtest/、config/settings.toml、config/universe.toml、
+      config/strategies.toml、config/costs.toml、scripts/audit.py；执行、持久化、告警等工程代码（cta/execution.py、cta/state.py、cta/app.py、cta/alert.py 等）不在决策范围内，
+      做 5 号指令的填充工作不会使闸门失效。
+      不满足 → 不执行研究；报告"决策代码自上次审查后有变化（或从未审查），请先发 00"，列出变化的文件；
+      可做本条末尾"研究阶段允许的填充工作"后停止。
+   b) 存在 status ∈ {pending, in_progress} 的轮次 → 执行 4（它按 batch 顺序处理，并自行处理试验预算与 exhausted 规则）；
+   c) （R-H 为 passed 或 conditional，且 candidate.status=frozen）或 candidate.status=frozen_no_holdout（4 号指令第七节）→ stage=paper，提交，继续判断；
+   d) 所有轮次均已结束（passed / conditional / failed / exhausted）且没有 frozen 候选 → 若 future/progress/CONCLUSION.md 不存在，
+      按 4 的第八节写结论，stage=closed，停止；已存在则停止并报告结论摘要。
+   研究阶段允许的填充工作：4 号指令等待后台作业、研究闸门未通过、或因 owner=user 的 blocker 停止时，可执行 5 号指令第二节的离线部分（同第 5 条）。
 7. stage=paper → 执行 5（任务 5 未 done 先完成工程；done 后进行本地模拟与演练；满足条件后它会把 stage 改为 shadow）。
-8. stage=closed → 报告结论摘要，停止。
+8. stage=closed → 报告结论摘要，停止。（第二节第 3 条的 schema 升级会自动执行 M 并把 stage 改回 build，这是唯一的自动重开；此外本指令不自行重开。）
 9. 以上都不满足 → 停止，说明卡在哪个 blocker 或哪个条件。
 
 ====================================================================
@@ -75,6 +96,7 @@
 6. 检查点：每完成一个检查项、一个 run、一个演练项，立即更新 ledger 并 `git commit`。不得在一个检查项中途停止。
 7. 上下文预算：开始每个新检查项前自评；已用上下文 > 70%，或本会话工具调用已超过 250 次 → 完成当前检查项并提交后，按第七节报告并停止。
 8. 长任务按规则页第七节放入后台作业；等待期间做其他可做项，不空等、不 sleep 轮询（每完成一个其他检查项后查一次 job.py status）。
+9. 每次回测运行后先看 sanity.json：FAIL → 按第五节第 6 条 a) 当作缺陷处理，不得用于判定；S8 < 0.6 → 先按规则页 Q4 排查。
 
 ====================================================================
 五、复核（每个指令执行完立即做；结论追加到 future/progress/reviews.md）
@@ -83,10 +105,10 @@
    不得手写"符合"代替运行结果。全绿后更新 ledger.last_green_commit。
 2. 设计一致性：对照该指令"验收"清单逐条核对，并抽查代码与设计章节（接口名、字段名、配置键名、阈值、状态机迁移）是否一致；
    配置中的数值与设计一致，且没有越过规则页第四节的不可变约束。
-3. TqSdk 口径：对本次改动涉及 TqSdk 的代码，逐条对照规则页 K1~K16 检查，并核对技能包对应 references 的用法
-   （例如：是否只用已结算 K 线、是否只订阅一次、是否以 volume_left 与 trade_records 判定成交、wait_update 是否带 deadline）。
-4. 数字核对：报告与 ledger 中的数字必须能在 runs/ 或 progress/probe/ 的原始输出中找到；不一致以原始输出为准修正。
-5. 发现问题：
+3. TqSdk 口径：对本次改动涉及 TqSdk 的代码，逐条对照规则页 K1~K16 检查，并核对技能包对应 references 的用法。
+4. 量化口径：对本次改动涉及回测、数据、指标、策略、风控的代码，对照设计 §7.10 中相关的 P 条目自查，写明涉及的编号与结论（规则页 Q1）。
+5. 数字核对：报告与 ledger 中的数字必须能在 runs/ 或 progress/probe/ 的原始输出中找到；不一致以原始输出为准修正。
+6. 发现问题：
    a) 代码不符合设计或规则 → 记 D-xx（OPEN）→ 先写能复现的测试 → 修复 → CLOSED + 提交哈希；
    b) 设计本身有误 → 按规则页第五节第 4 条做设计变更；
    c) 缺陷影响已作出的研究判定 → 该轮次改回 pending，runs 中相关项保留但标 "void": "D-xx"（作废的 run 仍计入 trials_used），重跑；
@@ -95,22 +117,23 @@
       修复并通过测试后按 5/6/7 的恢复规定恢复；
    e) 无法核实 → 记"无法核实"及原因，不得当作通过；
    f) 同一缺陷 3 次修不好 → BLOCKED；处于 paper/shadow/live 阶段时 stage=halted 并写 halt_reason，停止。
-6. 复核结束：ledger.updated 更新为今天，STATUS.md 重写（第一行 `stage: <值>`），log.md 追加本项记录，提交，有 remote 则 push。
+   修复改动了 cta/、backtest/、config/ 时，研究闸门会要求重新发 00（报告中写明）。
+7. 复核结束：ledger.updated 更新为今天，STATUS.md 重写（第一行 `stage: <值>`），log.md 追加本项记录，提交，有 remote 则 push。
 
 ====================================================================
 六、停止条件
 ====================================================================
-1. 第三节判断出需要停止；2. 需要使用者本人操作才能继续，且没有其他可做项；3. 第四节第 7 条的上下文预算触发；
+1. 第三节判断出需要停止（含研究闸门未通过）；2. 需要使用者本人操作才能继续，且没有其他可做项；3. 第四节第 7 条的上下文预算触发；
 4. 某项 BLOCKED 且没有其他可做项；5. 第四节第 5 条判定无进展且没有其他可做项。
 
 ====================================================================
 七、停止时的报告（中文，≤ 20 行）
 ====================================================================
 1. 本次执行了哪几项，各自结论与提交哈希。
-2. 复核：三个脚本的结果、新发现与已关闭的缺陷编号、设计变更编号、是否作废过研究判定。
-3. 现状：stage、任务 1/2/3/5 状态、各研究轮次状态、trials_used / trial_budget、blockers、数据快照与留出集、运行中的后台作业。
+2. 复核：三个脚本的结果、新发现与已关闭的缺陷编号、设计变更编号、是否作废过研究判定、sanity 结果。
+3. 现状：stage、任务 1~5 状态（任务 5 在 build/research 阶段只做离线填充）、各研究轮次状态、trials_used / trial_budget、audit 结论与是否过期、blockers、数据快照与留出集、运行中的后台作业。
 4. 若处于 paper/shadow/live：执行器是否在线、持仓、权益、净值回撤、风控状态、对账是否一致。
-5. 下一次值得再发本指令的时间或条件（后台作业未完成时写明；进入 paper 之后：每个交易日收盘后发一次）。
+5. 下一次应发的指令：0 或 00（按第一节"推荐的发令顺序"），以及时间或条件（后台作业未完成时写明；进入 paper 之后：每个交易日收盘后发一次）。
 6. **使用者本人要做的事**：从第八节挑出当前需要的，逐条写清楚；没有就写"无"。
 7. **后续阶段将需要的使用者事项**：第八节中尚未完成、但之后阶段一定会用到的项（便于一次准备完）。
 
@@ -118,12 +141,14 @@
 八、只有使用者本人能做的事（AI 不得代办，只在报告中提醒）
 ====================================================================
 1. 设置用户级环境变量：TQ_AUTH_USER、TQ_AUTH_PASSWORD；实盘阶段 TQ_BROKER_ID、TQ_ACCOUNT_ID、TQ_ACCOUNT_PASSWORD；可选 ALERT_WEBHOOKS、HEARTBEAT_URL。
-2. 按期货公司实际费率与保证金率填写 config/costs.toml 中值为 nan 的字段（R-P 冻结候选前必须完成，blocker B-FEE），以及 settings.toml 的 roll.broker_extra_days。
+2. 费率：已确定为徽商期货"手续费成交额 0.01%、保证金交易所标准 + 1%"，写在 costs.toml [broker]（设计 §7.2），AI 不得修改。
+   费率有变化时由使用者告知并修改 [broker]（修改冻结后的 costs.toml 视为新候选）；实盘首笔成交后程序自动核对，偏差超阈值时报告。
 3. 备份 future/data/raw/（免费接口只能取最近 8000 根，过期数据无法重新获取）。
-4. 影子盘与实盘的服务器：准备东京服务器或国内云主机，在 future/progress/approvals/ 创建 SHADOW_TARGET.json（内容见 6-影子盘）；
-   在服务器上自行创建 .env 并填写凭据；本地 SSH 密钥登录已配置（ssh -o BatchMode=yes 可直接登录）。
-5. 开立期货账户、确认期货公司支持 TqSdk 接入、完成程序化交易报备、确认境外 IP 是否允许登录、入金。
+4. 东京云服务器（影子盘与实盘，Docker）：绑定固定公网 IP（弹性 IP）；安装 Docker Engine 与 Compose 插件、chrony；配置本地 SSH 密钥登录
+   （ssh -o BatchMode=yes 可直接登录）；在服务器上自行创建 .env 并填写凭据；在 future/progress/approvals/ 创建 SHADOW_TARGET.json（target = "server"，内容见 6-影子盘）。
+5. 程序化交易报备：向徽商期货报备，运行位置填"云服务器（东京）"，登记上面的固定 IP；IP 或服务器变更前先更新报备。入金。
 6. 创建批准文件：APPROVE_LIVE_SMALL.txt、APPROVE_LIVE_FULL.txt（内容见 7-实盘）；自己提交时提交信息不要用 `future: ` 开头。
 7. 本金基准变化（例如一次性追加大额资金）时修改 ledger.capital_cny；每月 1,000 元定投由程序按净值单位自动记账，无需修改。
 8. 解除 halted：查明原因后把 ledger.stage 改回原阶段，并删除 halt_reason（提交信息不要用 `future: ` 开头）。
-9. 本地模拟阶段（paper，target=local 的影子盘同样）保持电脑在交易时段开机、不休眠。
+9. 本地模拟阶段（paper）保持电脑在交易时段开机、不休眠。
+10. 审查：在本指令报告"请先发 00"时，发送 00-排查-独立安全审查.txt。

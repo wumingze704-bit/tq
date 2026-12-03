@@ -50,6 +50,7 @@ MODULES = [
     "backtest.verify_tq",
     "backtest.run",
     "scripts.probe_tqsdk",
+    "scripts.discover_products",
     "scripts.snapshot_raw",
     "scripts.sync_data",
     "scripts.export_journal",

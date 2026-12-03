@@ -28,7 +28,7 @@ MANIFEST_DIR = ROOT / "progress" / "data_manifest"
 KLINE_COLUMNS = ["datetime", "open", "high", "low", "close", "volume", "open_oi", "close_oi"]
 NS_PER_DAY = 86_400_000_000_000
 CONTRACT_WINDOW_DAYS = 900      # CZCE 代码十年歧义的安全回溯上限
-PRODUCT_TIMEOUT_S = 900         # 单品种上限（设计：一个品种超时不影响其他品种）
+PRODUCT_TIMEOUT_S = 1200        # 单品种上限（S-准备 第7步：一个品种超时不影响其他品种）
 DATA_LENGTH = 8000
 DEFAULT_MAX_N = 2000
 WAIT_SECONDS = 25
@@ -49,12 +49,28 @@ def _auth():
     return TqAuth(user, password)
 
 
-def _universe() -> dict:
+def _universe(extra: dict[str, str] | None = None) -> dict:
+    """品种 → 交易所：config/universe.toml 的 [products.*]，可叠加全市场发现结果（§3.10）。"""
     from cta.config import load_config
 
     cfg = load_config(ROOT / "config")
-    return {name: {"exchange": product.exchange}
-            for name, product in cfg.universe.products.items()}
+    mapping = {name: {"exchange": product.exchange}
+               for name, product in cfg.universe.products.items()}
+    for name, exchange in (extra or {}).items():
+        mapping.setdefault(name, {"exchange": exchange})
+    return mapping
+
+
+def _load_products_file(path: str) -> dict[str, str]:
+    """读取 discover_products.py 的输出：品种 → 交易所（S-准备 第7步的品种范围）。"""
+    if not path:
+        return {}
+    target = Path(path)
+    if not target.is_absolute():
+        target = ROOT / target
+    payload = json.loads(target.read_text(encoding="utf-8"))
+    return {name: item["exchange"] for name, item in payload.get("products", {}).items()
+            if item.get("exchange") and not item.get("excluded")}
 
 
 def _atomic_write_bytes(path: Path, payload: bytes) -> None:
@@ -220,16 +236,17 @@ def _symbol_meta(api, contracts: list[str]) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# 单品种作业（独立子进程，单品种上限 900 秒）
+# 单品种作业（独立子进程，单品种上限 1200 秒）
 # ---------------------------------------------------------------------------
-def run_worker(product: str, date_tag: str, max_n: int) -> int:
+def run_worker(product: str, date_tag: str, max_n: int, exchange: str = "") -> int:
     from tqsdk import TqApi, TqSim
 
-    universe = _universe()
-    if product not in universe:
-        print(f"snapshot: 未知品种 {product}", file=sys.stderr)
-        return 2
-    exchange = universe[product]["exchange"]
+    if not exchange:
+        universe = _universe()
+        if product not in universe:
+            print(f"snapshot: 未知品种 {product}", file=sys.stderr)
+            return 2
+        exchange = universe[product]["exchange"]
     main_symbol = f"KQ.m@{exchange}.{product}"
     index_symbol = f"KQ.i@{exchange}.{product}"
     raw_dir = RAW_ROOT / date_tag
@@ -377,7 +394,8 @@ def _product_done(manifest: dict, product: str) -> bool:
     return status == "ok"
 
 
-def run_all(date_tag: str, products: list[str], max_n: int) -> int:
+def run_all(date_tag: str, products: list[str], max_n: int,
+            exchanges: dict[str, str] | None = None) -> int:
     raw_dir = RAW_ROOT / date_tag
     raw_dir.mkdir(parents=True, exist_ok=True)
     manifest = load_manifest(date_tag)
@@ -387,12 +405,15 @@ def run_all(date_tag: str, products: list[str], max_n: int) -> int:
 
     script = str(Path(__file__).resolve())
     total = len(products)
+    exchanges = exchanges or {}
     for index, product in enumerate(products, start=1):
         if _product_done(load_manifest(date_tag), product):
             print(f"[{index}/{total}] skip {product}（清单已完成）", flush=True)
             continue
         cmd = [sys.executable, script, "--worker", "--product", product,
                "--date", date_tag, "--max-n", str(max_n)]
+        if exchanges.get(product):
+            cmd += ["--exchange", exchanges[product]]
         started = time.time()
         print(f"[{index}/{total}] start {product}", flush=True)
         try:
@@ -426,27 +447,33 @@ def run_all(date_tag: str, products: list[str], max_n: int) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="原始数据快照（只读、可续跑）")
     parser.add_argument("--date", default=datetime.now().strftime("%Y%m%d"))
-    parser.add_argument("--products", default="", help="逗号分隔；默认全部 17 个品种")
+    parser.add_argument("--products", default="", help="逗号分隔；默认全部已配置品种")
+    parser.add_argument("--products-file", default="",
+                        help="discover_products.py 的输出（相对 future/），用于全市场品种范围")
     parser.add_argument("--max-n", type=int, default=DEFAULT_MAX_N)
     parser.add_argument("--worker", action="store_true", help="内部使用：只跑一个品种")
     parser.add_argument("--product", default="")
+    parser.add_argument("--exchange", default="", help="内部使用：该品种的交易所")
     args = parser.parse_args(argv)
 
     if args.worker:
         if not args.product:
             print("snapshot: --worker 需要 --product", file=sys.stderr)
             return 2
-        return run_worker(args.product, args.date, args.max_n)
+        return run_worker(args.product, args.date, args.max_n, args.exchange)
 
+    discovered = _load_products_file(args.products_file)
+    exchanges = {name: item["exchange"] for name, item in discovered.items()}
     names = [item.strip() for item in args.products.split(",") if item.strip()]
-    universe = _universe()
+    universe = _universe(exchanges)
     if not names:
-        names = list(universe)
+        names = list(discovered) if discovered else list(universe)
     unknown = [name for name in names if name not in universe]
     if unknown:
         print(f"snapshot: 未知品种 {unknown}", file=sys.stderr)
         return 2
-    return run_all(args.date, names, args.max_n)
+    return run_all(args.date, names, args.max_n,
+                   {name: universe[name]["exchange"] for name in names})
 
 
 if __name__ == "__main__":

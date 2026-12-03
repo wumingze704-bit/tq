@@ -33,7 +33,7 @@ P1_WAIT_SECONDS = 25
 P5_WAIT_SECONDS = 15
 P9_WAIT_SECONDS = 15
 
-ITEM_NAMES = ("P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8", "P9", "P10")
+ITEM_NAMES = ("P1", "P2", "P3", "P4", "P5", "P6", "P7", "P8", "P9", "P10", "P11")
 
 
 # ---------------------------------------------------------------------------
@@ -52,7 +52,7 @@ def _auth():
 
 
 def _universe() -> dict:
-    """品种池与交易所：取自 config/universe.toml（设计 §4.1）。"""
+    """品种池与交易所：取自 config/universe.toml（设计 §4.1、§3.10）。"""
     from cta.config import load_config
 
     cfg = load_config(ROOT / "config")
@@ -61,8 +61,8 @@ def _universe() -> dict:
                "cluster": product.cluster}
         for name, product in cfg.universe.products.items()
     }
-    return {"core": list(cfg.universe.pool.core),
-            "extended": list(cfg.universe.pool.extended),
+    return {"pool": {"benchmark": list(cfg.universe.pool.benchmark),
+                     "permitted_exchanges": list(cfg.universe.pool.permitted_exchanges)},
             "products": products}
 
 
@@ -574,11 +574,38 @@ def item_p10(date_tag: str) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# P11：全市场品种发现（复用 scripts/discover_products.py，设计 §3.10 第 1~2 条）
+# ---------------------------------------------------------------------------
+def item_p11(date_tag: str) -> dict:
+    scripts_dir = str(ROOT / "scripts")
+    if scripts_dir not in sys.path:
+        sys.path.insert(0, scripts_dir)
+    import discover_products  # noqa: PLC0415 - 延迟导入，避免主控加载时的副作用
+
+    payload = discover_products.discover(date_tag)
+    path = discover_products.write_result(date_tag, payload)
+    stats = payload["stats"]
+    detail = {
+        "products_file": str(path.relative_to(ROOT)),
+        "products": stats["products"],
+        "usable": stats["usable"],
+        "excluded": stats["excluded"],
+        "affordable_30k": stats["affordable_30k"],
+        "missing_underlying": stats["missing_underlying"],
+        "unknown_sector": stats["unknown_sector"],
+        "margin_budget_cny": payload["margin_budget_cny"],
+    }
+    ok = stats["usable"] > 0 and not stats["missing_underlying"]
+    return {"status": "ok" if ok else "fail", "detail": detail}
+
+
+# ---------------------------------------------------------------------------
 # 入口：单项运行并把结果合并进 probe_<YYYYMMDD>.json
 # ---------------------------------------------------------------------------
 ITEMS = {
     "P1": item_p1, "P2": item_p2, "P3": item_p3, "P4": item_p4, "P5": item_p5,
     "P6": item_p6, "P7": item_p7, "P8": item_p8, "P9": item_p9, "P10": item_p10,
+    "P11": item_p11,
 }
 
 

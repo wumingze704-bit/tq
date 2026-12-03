@@ -56,4 +56,14 @@
 
 ## 第 3 步 归档第一代研究
 
-（执行记录见下方"执行明细"。）
+1. `ledger.research.archive` 追加一项（generation=1）：第一代 rounds 原样复制（6 个轮次、9 个 run），
+   `candidate` 原样复制，`holdout` 原样复制，`conclusion_file = "progress/gen1/CONCLUSION.md"`，
+   `void_reason = "GEN1：预热缺陷（每折前约 3 个月指标无效）与第二代设计变更，结果不可比"`。
+   归档中未作废的 run 补 `void = "GEN1"`；已有 `void = "D-16"/"D-22"` 的保持原值；全部 run 补 `gen = 1`；`trials` 原样保留。
+2. 文件归档（`git mv`，保留历史）：`progress/rounds/R-A.md`、`R-B.md`、`R-C.md`、`R-D.md` → `progress/rounds/gen1/`；
+   `progress/CONCLUSION.md` → `progress/gen1/CONCLUSION.md`。`runs/` 下第一代运行目录未移动、未删除；`frozen/` 下无第一代候选。
+   `progress/rounds/R-*_freq.json`（信号频次统计）保留在原处，作为只读参考。
+3. `research.rounds` 重置为第二代 10 个轮次（R-A、R-B、R-G 批 1；R-C、R-I、R-E 批 2；R-D、R-K 批 3；R-P 批 4；R-H 批 5），全部 `pending`、`trials 0`、`prereg_commit ""`、`runs []`。
+4. `research.trials_used = 27` 保持不变；`research.trial_budget = max(100, 40) = 100`；`research.generation = 2`。
+5. `candidate` 重置为 `{"id": "", "status": "none", "conditional": false, "files_sha256": {}}`。
+6. `reviews.md` 追加 D-GEN1（CLOSED，由第二代设计修复）。

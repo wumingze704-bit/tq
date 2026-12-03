@@ -566,3 +566,12 @@ scope = kline_and_signal；成交级偏差需任务 5 的 `cta/broker/tq.py`，�
 - 机械复核：`pytest tests -q` 358 passed；`scripts/check_rules.py` 违规 0、警告 0；
   `scripts/verify_progress.py` V1–V18 全 PASS（ledger/STATUS/CONCLUSION 更新后执行）。
 
+
+## D-GEN1 第一代预热缺陷（CLOSED，由第二代设计修复）
+
+- 状态：CLOSED（由 M-升级 第 3 步归档时登记；修复落在第二代设计 §7.1 预热与样本边界、规则页 Q2、check_rules R18、任务 3 c7，实现尚未开始）。
+- 现象：Walk-Forward 每折六个月中前约三个月不交易（`runs/R-A/auto-wf-20261202-073343` 的折内覆盖率为证）。
+- 根因：设计未区分 `history_start` 与 `trade_start`，回测按折起点截断指标输入；EMA60 日线 + 5 日斜率需约 65 个交易日预热。
+- 修复：设计 05 §7.1"预热与样本边界"、02-risk §4.2 规则 10（预热）、check_rules R18、任务 3 c7（test_warmup_boundary）。
+- 影响：第一代全部研究运行作废（`void = "GEN1"`，见 `research.archive[0]`），试验次数保留（`trials_used = 27`）。
+

@@ -111,3 +111,51 @@
    `audit.verdict = "none"`、其余 `audit` 字段为空。本步提交哈希写入 `migration.commit`（见下一条提交）。
 6. blockers：B-FEE 关闭（第二代以 `costs.toml [broker]` 规则固定费率，设计 §7.2）；B-SNAP 保持 closed；无新增 blocker。
 
+
+## 第 6 步 自检脚本升级
+
+1. `scripts/verify_progress.py`：
+   - V1 扩展为第二代字段集（`date_format`、`migration`、`audit`、`data.snapshot_dirs/research_start/holdout_min_start/holdout_retry_after`、
+     `probe.products_file`、`shadow` 新增 5 个字段、`tasks` 必须含 1~5）；`schema_version` 在 `migration.done == false` 期间允许缺失，`done == true` 时必须为 2。
+   - V2 计入 `research.archive`（试验总数 = 当前轮次 + 归档轮次 = 全部 runs）；V3 对归档只校验运行目录存在；
+     V5 增加"当前轮次 prereg_commit 必须是 migration.commit 的后代"；
+     V16 对归档只校验 `trials` 与 `meta.json`；V18 的 research 及之后阶段要求任务 4 为 done。
+   - 新增 V19（当前轮次未作废 run 的 gen == 2）、V20（有判定的 run 必须有 sanity.json 且 verdict ≠ FAIL，并核对 ledger.sanity）、
+     V21（costs.toml [broker] 的 fee_ratio / margin_add / close_today_mult 与设计 §7.2 一致）、
+     V22（audit.verdict == PASS 时 audit.head 是 HEAD 祖先且 audit.file 存在）、
+     V23（pending_checks 非空 ⇒ stage == build 且 owner_check 未 pass）。
+   - PENDING 规则：`migration.pending_checks` 中的 V/R 项在 stage == build 且 owner_check 未 pass 时输出 `PENDING`，不计入失败数。
+2. `scripts/check_rules.py`：R9 与 R12 的豁免清单新增 `scripts/discover_products.py`；
+   新增 R17（`cta/strategies/` 中 ≥3 个品种代码字符串字面量的列表/元组/集合 = 疑似白名单）与
+   R18（`backtest/`、`cta/` 中 `trading_day"] >=` 与 `start` 同行的行 = 按 trade_start 截断；带 `# rules:allow-trade-window` 的行豁免）；
+   R 项同样按 pending_checks 输出 PENDING 且不影响退出码。
+3. 测试同步改写：`tests/test_verify_progress.py` 的样例账本升级为第二代结构（含 schema_version、migration、audit、新 data 字段、任务 4），
+   run 样例补 `gen = 2` 与 `sanity.json`；新增 V19（含作废 run 可为 gen 1）、V20（缺失/FAIL）、V21（费率被改）、V21 PENDING、
+   V22、V23 用例。`tests/test_check_rules.py` 新增 R17、R18 与 PENDING 两个用例（owner_check 未 pass 时 PENDING，已 pass 时 FAIL）。
+4. 迁移待修清单（写入 `migration.pending_checks`）：
+   - `{"check": "V21", "owner_task": "1", "owner_check": "c8"}`：当前 `config/costs.toml` 仍是第一代结构（无 `[broker]`，品种覆盖节为占位值），
+     由任务 1 c8 按设计 §7.2 重写配置后转为正常判定。
+   - `{"check": "R18", "owner_task": "3", "owner_check": "c7"}`：现存 3 处按 `trade_start` 截断输入的代码
+     （`backtest/engine.py:459`、`backtest/verify_tq.py:239`、`cta/data/roll.py:185`），由任务 3 c7 修复。
+   - V11 当前通过（第一代 config 与其配置一致），未登记 pending。
+5. 验证结果（本会话实跑）：
+   - `pytest tests -q`（经 guard_run，900 秒）：**370 passed**。
+   - `scripts/check_rules.py`：违规 0、PENDING 3（R18 三处）、警告 0，退出码 0。
+   - `scripts/verify_progress.py`：V1~V23 中 V21 输出 PENDING，FAILURES 0，退出码 0。
+   - xfail 测试数：0（第一代测试与第一代代码仍一致）。
+
+## 第 7 步 交回
+
+### 试验预算测算
+
+- 第一代 `trials_used = 27`，`trial_budget = max(100, 40) = 100`。
+- 8 个单策略轮次（R-A、R-B、R-G、R-C、R-I、R-E、R-D、R-K）各 1 次 `--scale auto` wf × 3 次试验 = **24 次**；
+  可用额度 = `100 − 7 − 27 = 66` 次 → **够用**，剩余 42 次可用于变体轮次（每策略最多 1 次，每次 3 次）与重跑。
+- 预留 7 次只给 R-P（≤ 6）与 R-H（1）。若全部 8 轮加变体用尽（最多 24 + 8×3 = 48），仍不触发 exhausted；
+  只有出现大量作废重跑时才可能触及上限，届时按 4-策略研究 第三节第 4 条处理。
+
+### 收尾
+
+- `schema_version = 2`、`migration.done = true`；`STATUS.md` 重写（第一行 `stage: build`）；`log.md` 追加升级记录。
+- 交回 0-总控：下一步只做任务 1 c8（第二代配置），再补做 S-准备 第 6、7 步。
+

@@ -1,12 +1,15 @@
-"""禁用接口、口径违例与硬编码凭据扫描（R1~R16），任一违规以非 0 退出码结束。
+"""禁用接口、口径违例与硬编码凭据扫描（R1~R18），任一违规以非 0 退出码结束。
 
-规则页第三节 TqSdk 口径 K1~K16。
+规则页第三节 TqSdk 口径 K1~K16、第八节量化口径 Q2。
+migration.pending_checks 中的 R 项输出 PENDING 且不影响退出码（M-升级 第 6 步）。
 """
 
 from __future__ import annotations
 
 import argparse
 import ast
+import json
+import re
 import sys
 from pathlib import Path
 
@@ -207,7 +210,8 @@ def check_wait_update(rep: Report, rel: str, text: str, tree) -> None:
 
 
 SUBSCRIBE_CALLS = {"get_kline_serial", "get_quote", "get_position", "get_order", "get_account"}
-LOOP_EXEMPT_FILES = {"scripts/snapshot_raw.py", "scripts/probe_tqsdk.py"}
+LOOP_EXEMPT_FILES = {"scripts/snapshot_raw.py", "scripts/probe_tqsdk.py",
+                     "scripts/discover_products.py"}
 
 
 class LoopVisitor(ast.NodeVisitor):
@@ -270,6 +274,7 @@ ORDER_TOKENS = ["insert_order(", "cancel_order("]
 ALLOW_ACCOUNT_FILES = {
     "cta/broker/tq.py", "backtest/verify_tq.py", "scripts/probe_tqsdk.py",
     "scripts/snapshot_raw.py", "scripts/sync_data.py", "scripts/net_preflight.py",
+    "scripts/discover_products.py",
 }
 ALLOW_ORDER_FILES = {"cta/broker/tq.py"}
 
@@ -326,6 +331,41 @@ def check_kline_scope(rep: Report, rel: str, text: str, tree) -> None:
         rep.add("R15", rel, 1, "cta/ 中出现 get_tick_serial")
 
 
+PRODUCT_CODE = re.compile(r"^[A-Za-z]{1,2}$")
+
+
+def check_product_whitelist(rep: Report, rel: str, tree) -> None:
+    """R17：cta/strategies/ 中出现品种代码字符串字面量列表（疑似品种白名单，规则页 C3a）。"""
+    if tree is None or not rel.startswith("cta/strategies/"):
+        return
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+            continue
+        if len(node.elts) < 3:
+            continue
+        values = [const_value(elt) for elt in node.elts]
+        if not all(isinstance(v, str) and PRODUCT_CODE.match(v) for v in values):
+            continue
+        if len({str(v).lower() for v in values}) < 3:
+            continue
+        rep.add("R17", rel, node.lineno, f"疑似品种白名单 {values}")
+
+
+TRADE_WINDOW_TOKEN = 'trading_day"] >='
+
+
+def check_trade_window_filter(rep: Report, rel: str, text: str) -> None:
+    """R18：按 trade_start / oos_start 过滤信号或指标输入（预热与样本边界，规则页 Q2）。"""
+    if not (rel.startswith("backtest/") or rel.startswith("cta/")):
+        return
+    for number, line in enumerate(text.splitlines(), start=1):
+        if TRADE_WINDOW_TOKEN not in line or "start" not in line:
+            continue
+        if line.rstrip().endswith("# rules:allow-trade-window"):
+            continue
+        rep.add("R18", rel, number, "按 trade_start 过滤信号/指标输入（规则页 Q2）")
+
+
 def check_warns(rep: Report, rel: str, text: str, tree) -> None:
     if imports_tqsdk(tree) or rel.startswith("cta/data/"):
         for number, line in enumerate(text.splitlines(), start=1):
@@ -356,22 +396,54 @@ def scan(root: Path) -> Report:
         check_insert_order(rep, rel, tree)
         check_kill(rep, rel, text)
         check_kline_scope(rep, rel, text, tree)
+        check_product_whitelist(rep, rel, tree)
+        check_trade_window_filter(rep, rel, text)
         check_warns(rep, rel, text, tree)
     return rep
 
 
+def pending_rule_codes(root: Path) -> set[str]:
+    """migration.pending_checks 中仍待修的 R 项（stage == build 且 owner_check 未 pass）。"""
+    path = root / "progress" / "ledger.json"
+    if not path.exists():
+        return set()
+    try:
+        ledger = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return set()
+    if ledger.get("stage") != "build":
+        return set()
+    codes: set[str] = set()
+    for item in (ledger.get("migration") or {}).get("pending_checks") or []:
+        code = str(item.get("check") or "")
+        if not code.startswith("R"):
+            continue
+        task = (ledger.get("tasks") or {}).get(str(item.get("owner_task"))) or {}
+        if (task.get("checks") or {}).get(str(item.get("owner_check"))) != "pass":
+            codes.add(code)
+    return codes
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="TqSdk 口径与凭据扫描 R1~R16")
+    parser = argparse.ArgumentParser(description="TqSdk 口径与凭据扫描 R1~R18")
     parser.add_argument("--root", default=str(DEFAULT_ROOT), help="工程根目录（默认 future/）")
     args = parser.parse_args(argv)
     root = Path(args.root).resolve()
     rep = scan(root)
+    pending = pending_rule_codes(root)
+    active: list[str] = []
+    deferred: list[str] = []
     for line in rep.violations:
+        code = line.split()[1] if line.startswith("FAIL ") else ""
+        (deferred if code in pending else active).append(line)
+    for line in active:
         print(line)
+    for line in deferred:
+        print("PENDING " + line[len("FAIL "):])
     for line in rep.warnings:
         print(line)
-    print(f"check_rules: 违规 {len(rep.violations)} 条，警告 {len(rep.warnings)} 条")
-    return 0 if not rep.violations else 1
+    print(f"check_rules: 违规 {len(active)} 条，PENDING {len(deferred)} 条，警告 {len(rep.warnings)} 条")
+    return 0 if not active else 1
 
 
 if __name__ == "__main__":

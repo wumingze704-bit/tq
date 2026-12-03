@@ -1,6 +1,7 @@
-"""研发进度自检（V1~V18），逐项打印 PASS/FAIL/SKIP，任一 FAIL 以非 0 退出码结束。
+"""研发进度自检（V1~V23），逐项打印 PASS/FAIL/SKIP/PENDING，任一 FAIL 以非 0 退出码结束。
 
 规则页第一节第 5 条（ledger.json 是进度唯一来源）。
+第二代：V19~V23 与 migration.pending_checks 的 PENDING 规则（M-升级 第 6 步）。
 """
 
 from __future__ import annotations
@@ -20,8 +21,9 @@ LEDGER_REL = Path("progress") / "ledger.json"
 
 TOP_FIELDS = [
     "project", "updated", "setup_done", "stage", "halt_reason", "capital_cny",
-    "last_green_commit", "env", "setup_steps", "probe", "data", "tasks", "research",
-    "candidate", "paper", "shadow", "live", "blockers",
+    "last_green_commit", "env", "date_format", "setup_steps", "probe", "data",
+    "migration", "audit", "tasks", "research", "candidate", "paper", "shadow", "live",
+    "blockers",
 ]
 STAGES = {"setup", "build", "research", "paper", "shadow", "live_ready",
           "live_small", "live_full", "halted", "closed"}
@@ -29,7 +31,7 @@ SETUP_VALUES = {"pending", "in_progress", "done", "blocked", "deferred"}
 TASK_STATUS = {"pending", "in_progress", "done", "blocked"}
 CHECK_VALUES = {"pending", "pass", "fail", "blocked"}
 ROUND_STATUS = {"pending", "in_progress", "passed", "conditional", "failed", "exhausted"}
-CANDIDATE_STATUS = {"none", "frozen_pending_holdout", "frozen", "rejected"}
+CANDIDATE_STATUS = {"none", "frozen_pending_holdout", "frozen", "frozen_no_holdout", "rejected"}
 PAPER_STATUS = {"not_started", "running", "passed", "failed"}
 SHADOW_STATUS = PAPER_STATUS
 LIVE_PHASE = {"none", "live_small", "live_full"}
@@ -37,10 +39,19 @@ BLOCKER_STATUS = {"open", "closed"}
 BLOCKER_OWNER = {"ai", "user"}
 RUN_KIND = {"wf", "holdout", "diagnostic"}
 RUN_COST = {"base", "stress", "extreme"}
+AUDIT_VERDICT = {"none", "PASS", "FAIL", "INCOMPLETE"}
 ENV_FIELDS = ["python", "python_version", "tqsdk_version", "module_path", "git_root", "remote"]
 METRIC_KEYS = ["cagr", "max_dd", "calmar", "sharpe", "pf", "win_rate", "payoff",
-               "trades", "cost_ratio"]
+               "trades", "cost_ratio", "exp_r"]
+DATA_FIELDS = ["snapshot_dirs", "snapshot_end", "products", "research_start", "research_end",
+               "holdout_min_start", "holdout_retry_after", "holdout"]
+SHADOW_FIELDS = ["egress_ip", "image_built", "commit", "max_recover_s", "max_stop_delay_s"]
+MIGRATION_FIELDS = ["from_schema", "commit", "date", "done", "pending_checks"]
+AUDIT_FIELDS = ["date", "head", "verdict", "file", "open_defects"]
+# 设计 §7.2：徽商期货 [broker] 的固定数值（V21 防止被改动；规则页 Q8）
+BROKER_EXPECTED = {"fee_ratio": 0.0001, "margin_add": 0.01, "close_today_mult": 3.0}
 TOL = 1e-6
+
 
 
 class Checker:
@@ -59,6 +70,9 @@ class Checker:
     def skip(self, code: str, msg: str) -> None:
         if self.verbose:
             print(f"SKIP {code} {msg}")
+
+    def pending(self, code: str, msg: str) -> None:
+        print(f"PENDING {code} {msg}")
 
 
 def load_json(path: Path):
@@ -82,6 +96,31 @@ def iter_runs(ledger: dict):
     for round_ in (ledger.get("research") or {}).get("rounds") or []:
         for run in round_.get("runs") or []:
             yield round_, run
+
+
+def iter_archive_runs(ledger: dict):
+    """归档运行（research.archive[]，只读；gen = 1 的只校验目录与 trials）。"""
+    for entry in (ledger.get("research") or {}).get("archive") or []:
+        for round_ in entry.get("rounds") or []:
+            for run in round_.get("runs") or []:
+                yield entry, round_, run
+
+
+def owner_checks(ledger: dict) -> dict[str, dict]:
+    """migration.pending_checks → {check_code: item}（V23 与 PENDING 输出共用）。"""
+    items = (ledger.get("migration") or {}).get("pending_checks") or []
+    return {str(item.get("check")): item for item in items if item.get("check")}
+
+
+def is_pending(ledger: dict, code: str) -> bool:
+    """PENDING 规则：stage == build 且该项的 owner_check 仍不是 pass（M 第 6 步第 2 条）。"""
+    if ledger.get("stage") != "build":
+        return False
+    item = owner_checks(ledger).get(code)
+    if not item:
+        return False
+    task = (ledger.get("tasks") or {}).get(str(item.get("owner_task"))) or {}
+    return (task.get("checks") or {}).get(str(item.get("owner_check"))) != "pass"
 
 
 def run_dir(root: Path, run: dict) -> Path:
@@ -125,6 +164,43 @@ def v1_ledger_shape(ck: Checker, ledger: dict) -> None:
             for key in METRIC_KEYS:
                 if key not in (run.get("metrics") or {}):
                     errors.append(f"run {run.get('dir')}.metrics 缺少 {key}")
+    # schema_version：M 升级期间（migration.done == false）允许暂缺
+    migration = ledger.get("migration") or {}
+    if "schema_version" in ledger and ledger.get("schema_version") != 2:
+        errors.append(f"schema_version={ledger.get('schema_version')!r} 不是 2")
+    if migration.get("done") and "schema_version" not in ledger:
+        errors.append("migration.done=true 但缺少 schema_version")
+    for key in MIGRATION_FIELDS:
+        if key not in migration:
+            errors.append(f"migration 缺少 {key}")
+    if not isinstance(migration.get("pending_checks"), list):
+        errors.append("migration.pending_checks 不是列表")
+    for item in migration.get("pending_checks") or []:
+        for key in ("check", "owner_task", "owner_check"):
+            if key not in item:
+                errors.append(f"migration.pending_checks 项缺少 {key}")
+    audit = ledger.get("audit") or {}
+    for key in AUDIT_FIELDS:
+        if key not in audit:
+            errors.append(f"audit 缺少 {key}")
+    _enum(errors, "audit.verdict", audit.get("verdict"), AUDIT_VERDICT)
+    data = ledger.get("data") or {}
+    for key in DATA_FIELDS:
+        if key not in data:
+            errors.append(f"data 缺少 {key}")
+    if "snapshot_dirs" in data and not isinstance(data.get("snapshot_dirs"), list):
+        errors.append("data.snapshot_dirs 不是列表")
+    for key in ("start", "end", "used"):
+        if key not in (data.get("holdout") or {}):
+            errors.append(f"data.holdout 缺少 {key}")
+    for key in SHADOW_FIELDS:
+        if key not in (ledger.get("shadow") or {}):
+            errors.append(f"shadow 缺少 {key}")
+    if "products_file" not in (ledger.get("probe") or {}):
+        errors.append("probe 缺少 products_file")
+    for key in ("1", "2", "3", "4", "5"):
+        if key not in (ledger.get("tasks") or {}):
+            errors.append(f"tasks 缺少 {key}")
     _enum(errors, "candidate.status", (ledger.get("candidate") or {}).get("status"),
           CANDIDATE_STATUS)
     _enum(errors, "paper.status", (ledger.get("paper") or {}).get("status"), PAPER_STATUS)
@@ -156,10 +232,25 @@ def v2_trials(ck: Checker, ledger: dict, root: Path) -> None:
         meta = load_json(meta_path)
         if int(meta.get("trials", -1)) != trials:
             errors.append(f"{run.get('dir')} meta.trials={meta.get('trials')} 与 ledger {trials} 不一致")
+    archive_round_sum = 0
+    archive_run_sum = 0
+    for entry in (research.get("archive") or []):
+        for round_ in entry.get("rounds") or []:
+            archive_round_sum += int(round_.get("trials", 0))
+            for run in round_.get("runs") or []:
+                trials = int(run.get("trials", 0))
+                archive_run_sum += trials
+                meta_path = run_dir(root, run) / "meta.json"
+                if meta_path.exists():
+                    meta = load_json(meta_path)
+                    if int(meta.get("trials", -1)) != trials:
+                        errors.append(
+                            f"归档 {run.get('dir')} meta.trials={meta.get('trials')} 与 ledger {trials} 不一致")
     used = int(research.get("trials_used", 0))
     budget = int(research.get("trial_budget", 0))
-    if not (used == round_sum == run_sum):
-        errors.append(f"trials_used={used} rounds_sum={round_sum} runs_sum={run_sum} 不相等")
+    if not (used == round_sum + archive_round_sum == run_sum + archive_run_sum):
+        errors.append(f"trials_used={used} rounds_sum={round_sum}+{archive_round_sum} "
+                      f"runs_sum={run_sum}+{archive_run_sum} 不相等")
     if used > budget:
         errors.append(f"trials_used={used} 超过 trial_budget={budget}")
     if errors:
@@ -187,6 +278,10 @@ def _compare_metrics(ledger_metrics: dict, summary: dict) -> list[str]:
 
 def v3_metrics(ck: Checker, ledger: dict, root: Path) -> None:
     errors: list[str] = []
+    # 归档（gen = 1）只校验运行目录存在（V3 第二代口径）
+    for _, _, run in iter_archive_runs(ledger):
+        if not run_dir(root, run).is_dir():
+            errors.append(f"归档运行目录不存在 {run.get('dir')}")
     for _, run in iter_runs(ledger):
         path = run_dir(root, run) / "metrics.json"
         if not path.exists():
@@ -312,6 +407,17 @@ def v5_prereg(ck: Checker, ledger: dict, root: Path) -> None:
             for sha in commits_adding(git_root, rel):
                 if not is_ancestor(git_root, prereg, sha):
                     errors.append(f"{run.get('dir')} 的提交 {sha[:8]} 不以预登记 {prereg[:8]} 为祖先")
+    migration_commit = str((ledger.get("migration") or {}).get("commit") or "").strip()
+    if migration_commit:
+        proc = _git(git_root, ["rev-parse", "--verify", f"{migration_commit}^{{commit}}"])
+        if proc is None or proc.returncode != 0:
+            errors.append(f"migration.commit={migration_commit} 不存在")
+        else:
+            for round_ in (ledger.get("research") or {}).get("rounds") or []:
+                prereg = round_.get("prereg_commit") or ""
+                if prereg and not is_ancestor(git_root, migration_commit, prereg):
+                    errors.append(f"{round_.get('id')} 的 prereg_commit={prereg[:8]} "
+                                  "不是 migration.commit 的后代")
     if errors:
         ck.fail("V5", "；".join(errors[:6]))
     else:
@@ -622,6 +728,14 @@ def v15_frozen(ck: Checker, ledger: dict, root: Path) -> None:
 def v16_meta(ck: Checker, ledger: dict, root: Path) -> None:
     git_root = git_root_of(root)
     errors: list[str] = []
+    # 归档（gen = 1）：只校验 trials 与 meta.json 一致（V16 第二代口径）
+    for _, _, run in iter_archive_runs(ledger):
+        meta_path = run_dir(root, run) / "meta.json"
+        if not meta_path.exists():
+            continue
+        meta = load_json(meta_path)
+        if int(meta.get("trials", -1)) != int(run.get("trials", 0)):
+            errors.append(f"归档 {run.get('dir')} meta.trials 与 ledger 不一致")
     for _, run in iter_runs(ledger):
         meta_path = run_dir(root, run) / "meta.json"
         if not meta_path.exists():
@@ -672,7 +786,7 @@ def v18_stage_consistency(ck: Checker, ledger: dict) -> None:
     tasks = ledger.get("tasks") or {}
     errors: list[str] = []
     if stage in LATE_STAGES:
-        for key in ("1", "2", "3"):
+        for key in ("1", "2", "3", "4"):
             if (tasks.get(key) or {}).get("status") != "done":
                 errors.append(f"stage={stage} 但任务{key} 不是 done")
     if stage in FORCE_FROZEN_STAGES:
@@ -687,6 +801,112 @@ def v18_stage_consistency(ck: Checker, ledger: dict) -> None:
         ck.fail("V18", "；".join(errors[:6]))
     else:
         ck.ok("V18", "阶段与任务、候选、模拟盘状态一致")
+
+
+def v19_generation(ck: Checker, ledger: dict) -> None:
+    """V19：当前轮次中未作废的运行必须是第二代（gen == 2）。"""
+    errors = [f"{run.get('dir')} 的 gen={run.get('gen')!r} 不是 2"
+              for _, run in iter_runs(ledger)
+              if not run.get("void") and run.get("gen") != 2]
+    if errors:
+        ck.fail("V19", "；".join(errors[:6]))
+    else:
+        ck.ok("V19", "当前轮次的未作废运行均为 gen=2")
+
+
+def v20_sanity(ck: Checker, ledger: dict, root: Path) -> None:
+    """V20：有判定（pass 不为 null）的运行必须有 sanity.json 且 verdict ≠ FAIL（设计 §7.3）。"""
+    errors: list[str] = []
+    for _, run in iter_runs(ledger):
+        if run.get("pass") is None:
+            continue
+        path = run_dir(root, run) / "sanity.json"
+        if not path.exists():
+            errors.append(f"{run.get('dir')} 缺少 sanity.json")
+            continue
+        data = load_json(path)
+        verdict = data.get("verdict")
+        if verdict == "FAIL":
+            errors.append(f"{run.get('dir')} sanity verdict=FAIL")
+        if run.get("sanity") != verdict:
+            errors.append(f"{run.get('dir')} ledger sanity={run.get('sanity')!r} "
+                          f"与 sanity.json={verdict!r} 不一致")
+    if errors:
+        ck.fail("V20", "；".join(errors[:6]))
+    else:
+        ck.ok("V20", "已判定运行的 sanity.json 存在且与 ledger 一致")
+
+
+def v21_broker(ck: Checker, ledger: dict, root: Path) -> None:
+    """V21：costs.toml [broker] 的费率规则与设计 §7.2 一致（规则页 Q8）。"""
+    path = root / "config" / "costs.toml"
+    if not path.exists():
+        ck.skip("V21", "config/costs.toml 不存在，无法核对 [broker]")
+        return
+    try:
+        import tomllib
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except Exception as exc:  # noqa: BLE001 - 解析失败即校验不通过
+        ck.fail("V21", f"costs.toml 解析失败：{type(exc).__name__}: {exc}")
+        return
+    broker = data.get("broker") or {}
+    errors: list[str] = []
+    if not broker:
+        errors.append("缺少 [broker] 节（设计 §7.2）")
+    for key, expected in BROKER_EXPECTED.items():
+        value = broker.get(key)
+        if not isinstance(value, (int, float)) or abs(float(value) - expected) > TOL:
+            errors.append(f"[broker].{key}={value!r} 与设计 §7.2 的 {expected} 不一致")
+    if errors:
+        ck.fail("V21", "；".join(errors[:6]))
+    else:
+        ck.ok("V21", "costs.toml [broker] 与设计 §7.2 一致")
+
+
+def v22_audit(ck: Checker, ledger: dict, root: Path) -> None:
+    """V22：audit.verdict == PASS 时，审查基线必须是 HEAD 的祖先且报告文件存在。"""
+    audit = ledger.get("audit") or {}
+    if audit.get("verdict") != "PASS":
+        ck.ok("V22", "audit 未给出 PASS，无需核对审查基线")
+        return
+    errors: list[str] = []
+    head = str(audit.get("head") or "")
+    git_root = git_root_of(root)
+    if not head:
+        errors.append("audit.head 为空")
+    elif git_root is not None and not is_ancestor(git_root, head, "HEAD"):
+        errors.append(f"audit.head={head[:8]} 不是 HEAD 的祖先")
+    name = str(audit.get("file") or "")
+    if not name:
+        errors.append("audit.file 为空")
+    else:
+        path = Path(name) if Path(name).is_absolute() else root / name
+        if not path.exists():
+            errors.append(f"audit.file={name} 不存在")
+    if errors:
+        ck.fail("V22", "；".join(errors[:6]))
+    else:
+        ck.ok("V22", "audit 基线与报告文件可核实")
+
+
+def v23_pending_checks(ck: Checker, ledger: dict) -> None:
+    """V23：pending_checks 非空时必须处于 build，且 owner_check 不是 pass（否则必须移除）。"""
+    items = (ledger.get("migration") or {}).get("pending_checks") or []
+    if not items:
+        ck.ok("V23", "migration.pending_checks 为空")
+        return
+    errors: list[str] = []
+    if ledger.get("stage") != "build":
+        errors.append(f"pending_checks 非空但 stage={ledger.get('stage')}")
+    for item in items:
+        code = str(item.get("check"))
+        task = (ledger.get("tasks") or {}).get(str(item.get("owner_task"))) or {}
+        if (task.get("checks") or {}).get(str(item.get("owner_check"))) == "pass":
+            errors.append(f"{code} 的 owner_check 已 pass，必须从 pending_checks 移除")
+    if errors:
+        ck.fail("V23", "；".join(errors[:6]))
+    else:
+        ck.ok("V23", f"pending_checks 合规（{len(items)} 项）")
 
 
 CHECKS = [
@@ -708,11 +928,16 @@ CHECKS = [
     ("V16", v16_meta),
     ("V17", v17_reviews),
     ("V18", v18_stage_consistency),
+    ("V19", v19_generation),
+    ("V20", v20_sanity),
+    ("V21", v21_broker),
+    ("V22", v22_audit),
+    ("V23", v23_pending_checks),
 ]
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="研发进度自检 V1~V18")
+    parser = argparse.ArgumentParser(description="研发进度自检 V1~V23")
     parser.add_argument("--root", default=str(DEFAULT_ROOT), help="工程根目录（默认 future/）")
     parser.add_argument("--quiet", action="store_true", help="只打印 FAIL")
     args = parser.parse_args(argv)
@@ -726,6 +951,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"FAILURES {ck.failures}")
         return 1
     for code, func in CHECKS:
+        if is_pending(ledger, code):
+            ck.pending(code, "迁移待修：owner_check 尚未 pass（M 第 6 步第 2 条）")
+            continue
         try:
             if len(inspect.signature(func).parameters) >= 3:
                 func(ck, ledger, root)

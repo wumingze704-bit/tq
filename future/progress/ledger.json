@@ -82,7 +82,18 @@
     "commit": "76c8c0c",
     "date": "2026-12-03",
     "done": false,
-    "pending_checks": []
+    "pending_checks": [
+      {
+        "check": "V21",
+        "owner_task": "1",
+        "owner_check": "c8"
+      },
+      {
+        "check": "R18",
+        "owner_task": "3",
+        "owner_check": "c7"
+      }
+    ]
   },
   "audit": {
     "date": "",

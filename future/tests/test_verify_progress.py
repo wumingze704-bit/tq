@@ -11,13 +11,25 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts" / "verify_progress.py"
 
 METRICS = {"cagr": 0.31, "max_dd": 0.18, "calmar": 1.72, "sharpe": 1.1, "pf": 1.4,
-           "win_rate": 0.36, "payoff": 2.1, "trades": 120, "cost_ratio": 0.2}
+           "win_rate": 0.36, "payoff": 2.1, "trades": 120, "cost_ratio": 0.2, "exp_r": 0.5}
+
+COSTS_BROKER = """[broker]
+name = "徽商期货"
+fee_ratio = 0.0001
+fee_floor = "exchange"
+close_today_mult = 3.0
+margin_add = 0.01
+
+[default]
+slip_entry_ticks = 1
+"""
 
 
 def base_ledger(stage: str = "build") -> dict:
     return {
         "project": "cta-futures",
-        "updated": "2026-12-01",
+        "schema_version": 2,
+        "updated": "2026-12-03",
         "setup_done": False,
         "stage": stage,
         "halt_reason": "",
@@ -25,21 +37,29 @@ def base_ledger(stage: str = "build") -> dict:
         "last_green_commit": "",
         "env": {"python": "p", "python_version": "3.11.9", "tqsdk_version": "3.10.6",
                 "module_path": "m", "git_root": "g", "remote": "r"},
+        "date_format": "整数 YYYYMMDD",
         "setup_steps": {"1": "done", "2": "done", "3": "done", "4": "done", "5": "done",
                         "6": "pending", "7": "pending", "8": "pending", "9": "pending"},
-        "probe": {"file": "", "date": "", "items": {}},
-        "data": {"snapshot_dir": "", "snapshot_end": "", "products": [],
-                 "research_end": "2024-06-28",
-                 "holdout": {"start": "", "end": "", "used": False}},
+        "probe": {"file": "", "date": "", "items": {}, "products_file": ""},
+        "data": {"snapshot_dirs": [], "snapshot_end": 0, "products": [],
+                 "research_start": 0, "research_end": 20240628,
+                 "holdout_min_start": 0, "holdout_retry_after": 0,
+                 "holdout": {"start": 0, "end": 0, "used": False}},
+        "migration": {"from_schema": 0, "commit": "", "date": "", "done": True,
+                      "pending_checks": []},
+        "audit": {"date": "", "head": "", "verdict": "none", "file": "", "open_defects": []},
         "tasks": {
             "1": {"name": "基础与数据层", "status": "pending", "checks": {}},
             "2": {"name": "风控与组合", "status": "pending", "checks": {}},
             "3": {"name": "回测引擎", "status": "pending", "checks": {}},
+            "4": {"name": "策略实现", "status": "pending", "checks": {}},
             "5": {"name": "实盘工程与本地模拟", "status": "pending", "checks": {}},
         },
         "research": {
-            "trial_budget": 40,
+            "generation": 2,
+            "trial_budget": 100,
             "trials_used": 0,
+            "archive": [],
             "rounds": [
                 {"id": "R-A", "strategy": "A", "batch": 1, "status": "pending", "trials": 0,
                  "prereg_commit": "", "selected_scale": "", "runs": []},
@@ -51,7 +71,9 @@ def base_ledger(stage: str = "build") -> dict:
         "paper": {"status": "not_started", "start": "", "trading_days": 0, "pid_file": "",
                   "signal_match": None, "drills": {}},
         "shadow": {"status": "not_started", "target": "", "start": "", "trading_days": 0,
-                   "trades": 0, "signal_match": None, "avg_slippage_excess_ticks": None,
+                   "trades": 0, "egress_ip": "", "image_built": "", "commit": "",
+                   "max_recover_s": None, "max_stop_delay_s": None,
+                   "signal_match": None, "avg_slippage_excess_ticks": None,
                    "disconnects_per_day": None},
         "live": {"phase": "none", "small_start": "", "small_trading_days": 0, "full_start": "",
                  "nav": None, "peak_nav": None, "dd": None},
@@ -90,7 +112,7 @@ def commit_all(root: Path, message: str) -> str:
 
 
 def write_run(root: Path, rel: str, data_end: str = "2024-06-28", commit: str = "",
-              trials: int = 3) -> None:
+              trials: int = 3, sanity: str = "PASS") -> None:
     path = root / rel
     path.mkdir(parents=True, exist_ok=True)
     (path / "metrics.json").write_text(json.dumps(
@@ -98,6 +120,8 @@ def write_run(root: Path, rel: str, data_end: str = "2024-06-28", commit: str = 
     (path / "meta.json").write_text(json.dumps(
         {"git_commit": commit, "data_end": data_end, "kind": "wf", "trials": trials,
          "cost": "base"}, ensure_ascii=False), encoding="utf-8")
+    (path / "sanity.json").write_text(json.dumps(
+        {"verdict": sanity, "items": {}}, ensure_ascii=False), encoding="utf-8")
 
 
 def run_verify(root: Path) -> subprocess.CompletedProcess:
@@ -112,12 +136,13 @@ def fail_codes(proc: subprocess.CompletedProcess) -> set[str]:
 def make_run_fixture(tmp_path: Path) -> Path:
     """建一个带 1 个合法 run 的工程：先预登记提交，再运行提交。"""
     ledger = base_ledger()
-    write_project(tmp_path, ledger)
+    write_project(tmp_path, ledger, {"config/costs.toml": COSTS_BROKER})
     init_repo(tmp_path)
     prereg = commit_all(tmp_path, "future: 预登记 R-A")
     write_run(tmp_path, "runs/R-A/normal-wf-1", commit=prereg)
     run = {"dir": "runs/R-A/normal-wf-1", "scale": "normal", "kind": "wf", "cost": "base",
-           "data_end": "2024-06-28", "trials": 3, "metrics": dict(METRICS), "pass": True}
+           "data_end": "2024-06-28", "trials": 3, "gen": 2, "sanity": "PASS",
+           "metrics": dict(METRICS), "pass": True}
     ledger["research"]["trials_used"] = 3
     ledger["research"]["rounds"][0].update({
         "status": "in_progress", "trials": 3, "prereg_commit": prereg, "runs": [run]})
@@ -241,3 +266,78 @@ def test_v18_stage_requires_tasks(tmp_path):
     write_project(tmp_path, base_ledger(stage="research"))
     proc = run_verify(tmp_path)
     assert "V18" in fail_codes(proc), proc.stdout
+
+
+def test_v19_current_run_requires_gen2(tmp_path):
+    root = make_run_fixture(tmp_path)
+    _edit_ledger(root, lambda d: d["research"]["rounds"][0]["runs"][0].__setitem__("gen", 1))
+    proc = run_verify(root)
+    assert "V19" in fail_codes(proc), proc.stdout
+
+
+def test_v19_void_run_may_be_gen1(tmp_path):
+    root = make_run_fixture(tmp_path)
+    def mutate(d):
+        run = d["research"]["rounds"][0]["runs"][0]
+        run["gen"] = 1
+        run["void"] = "D-99"
+    _edit_ledger(root, mutate)
+    proc = run_verify(root)
+    assert "V19" not in fail_codes(proc), proc.stdout
+
+
+def test_v20_missing_sanity(tmp_path):
+    root = make_run_fixture(tmp_path)
+    (root / "runs" / "R-A" / "normal-wf-1" / "sanity.json").unlink()
+    proc = run_verify(root)
+    assert "V20" in fail_codes(proc), proc.stdout
+
+
+def test_v20_sanity_fail_verdict(tmp_path):
+    root = make_run_fixture(tmp_path)
+    path = root / "runs" / "R-A" / "normal-wf-1" / "sanity.json"
+    path.write_text(json.dumps({"verdict": "FAIL", "items": {}}), encoding="utf-8")
+    _edit_ledger(root, lambda d: d["research"]["rounds"][0]["runs"][0].__setitem__("sanity", "FAIL"))
+    proc = run_verify(root)
+    assert "V20" in fail_codes(proc), proc.stdout
+
+
+def test_v21_broker_changed(tmp_path):
+    root = make_run_fixture(tmp_path)
+    path = root / "config" / "costs.toml"
+    path.write_text(COSTS_BROKER.replace("margin_add = 0.01", "margin_add = 0.02"),
+                    encoding="utf-8")
+    proc = run_verify(root)
+    assert "V21" in fail_codes(proc), proc.stdout
+
+
+def test_v21_pending_outputs_pending(tmp_path):
+    """pending_checks 中的 V21 输出 PENDING 且不影响退出码（M 第 6 步第 2 条）。"""
+    root = make_run_fixture(tmp_path)
+    path = root / "config" / "costs.toml"
+    path.write_text(COSTS_BROKER.replace("margin_add = 0.01", "margin_add = 0.02"),
+                    encoding="utf-8")
+    _edit_ledger(root, lambda d: d["migration"].__setitem__(
+        "pending_checks", [{"check": "V21", "owner_task": "1", "owner_check": "c8"}]))
+    proc = run_verify(root)
+    assert proc.returncode == 0, proc.stdout + proc.stderr
+    assert "PENDING V21" in proc.stdout, proc.stdout
+
+
+def test_v22_audit_pass_requires_ancestor(tmp_path):
+    root = make_run_fixture(tmp_path)
+    _edit_ledger(root, lambda d: d["audit"].update(
+        {"verdict": "PASS", "head": "0" * 40, "file": "progress/audits/none.md"}))
+    proc = run_verify(root)
+    assert "V22" in fail_codes(proc), proc.stdout
+
+
+def test_v23_owner_check_passed_must_be_removed(tmp_path):
+    root = make_run_fixture(tmp_path)
+    def mutate(d):
+        d["tasks"]["1"]["checks"]["c8"] = "pass"
+        d["migration"]["pending_checks"] = [
+            {"check": "V21", "owner_task": "1", "owner_check": "c8"}]
+    _edit_ledger(root, mutate)
+    proc = run_verify(root)
+    assert "V23" in fail_codes(proc), proc.stdout

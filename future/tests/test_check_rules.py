@@ -28,6 +28,9 @@ CASES = [
      "def f(api):\n    return api.insert_order('KQ.m@SHFE.rb', 'BUY', 'OPEN', 1)\n"),
     ("R14", "scripts/x.py", "import os\nos.system('pkill python')\n"),
     ("R15", "cta/x.py", "def f(api):\n    return api.get_kline_serial('KQ.m@SHFE.rb', 1800, 8000)\n"),
+    ("R17", "cta/strategies/x.py", "PRODUCTS = ['rb', 'cu', 'al']\n"),
+    ("R18", "backtest/engine.py",
+     "def f(frame, start):\n    return frame[frame[\"trading_day\"] >= start]\n"),
 ]
 
 
@@ -83,3 +86,35 @@ def test_scenario_insert_order_is_not_r12(tmp_path):
     proc = run_check(tmp_path)
     assert proc.returncode == 0, proc.stdout
     assert "FAIL R12" not in proc.stdout
+
+
+def _write_ledger(root: Path, stage: str, pending: list[dict], checks: dict) -> None:
+    import json
+    path = root / "progress"
+    path.mkdir(parents=True, exist_ok=True)
+    ledger = {"stage": stage,
+              "migration": {"pending_checks": pending},
+              "tasks": {"3": {"checks": checks}}}
+    (path / "ledger.json").write_text(json.dumps(ledger, ensure_ascii=False), encoding="utf-8")
+
+
+def test_pending_rule_outputs_pending_not_fail(tmp_path):
+    """migration.pending_checks 中的 R 项输出 PENDING 且不影响退出码（M 第 6 步第 2 条）。"""
+    write(tmp_path, "backtest/engine.py",
+          "def f(frame, start):\n    return frame[frame[\"trading_day\"] >= start]\n")
+    _write_ledger(tmp_path, "build",
+                  [{"check": "R18", "owner_task": "3", "owner_check": "c7"}], {})
+    proc = run_check(tmp_path)
+    assert proc.returncode == 0, proc.stdout
+    assert "PENDING R18" in proc.stdout, proc.stdout
+
+
+def test_pending_rule_fails_after_owner_passed(tmp_path):
+    """owner_check 已 pass 后，pending 不再豁免（必须从 pending_checks 移除）。"""
+    write(tmp_path, "backtest/engine.py",
+          "def f(frame, start):\n    return frame[frame[\"trading_day\"] >= start]\n")
+    _write_ledger(tmp_path, "build",
+                  [{"check": "R18", "owner_task": "3", "owner_check": "c7"}], {"c7": "pass"})
+    proc = run_check(tmp_path)
+    assert proc.returncode == 1, proc.stdout
+    assert "FAIL R18" in proc.stdout, proc.stdout

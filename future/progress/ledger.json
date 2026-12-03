@@ -23,7 +23,7 @@
     "4": "done",
     "5": "done",
     "6": "done",
-    "7": "pending",
+    "7": "in_progress",
     "8": "done",
     "9": "done"
   },
@@ -407,7 +407,7 @@
         "c6": "pass",
         "c7": "pass",
         "c8": "pass",
-        "c9": "pending",
+        "c9": "pass",
         "c10": "pending",
         "c11": "pending"
       }

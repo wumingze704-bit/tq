@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 from pathlib import Path
 
@@ -87,7 +88,7 @@ def test_valid_config_loads() -> None:
     assert not hasattr(cfg.settings.runtime, "mode")
     assert cfg.universe.pool.mode == "dynamic"
     assert set(cfg.universe.pool.permitted_exchanges) <= set(cfgmod.PERMITTED_EXCHANGES)
-    assert len(cfg.universe.products) == 17
+    assert len(cfg.universe.products) >= 17
     assert set(cfg.strategies.strategies) == set(cfgmod.STRATEGY_NAMES)
     assert cfg.strategies.strategies["E"].enabled is True
     assert cfg.strategies.strategies["E"].risk_period == "h4"
@@ -100,6 +101,22 @@ def test_benchmark_is_subset_of_products() -> None:
     cfg = load_research(ROOT / "config")
     assert set(cfg.universe.pool.benchmark) <= set(cfg.universe.products)
     assert len(cfg.universe.pool.benchmark) == 10
+
+
+def test_all_discovered_products_present() -> None:
+    """任务 1 c9：`universe.toml` 含品种发现输出中的全部品种（设计 §3.10 第 3 条）。"""
+    payload = json.loads(
+        (ROOT / "progress" / "probe" / "products_20261203.json").read_text(encoding="utf-8"))
+    discovered = payload["products"]
+    expected = {name for name, item in discovered.items() if not item.get("excluded")}
+    cfg = load_research(ROOT / "config")
+    assert set(cfg.universe.products) == expected
+    for name in expected:
+        item = cfg.universe.products[name]
+        assert item.exchange == discovered[name]["exchange"], name
+        assert item.sector, name                     # 表外品种也必须已归类（§4.1）
+        assert item.cluster, name
+        assert item.limit_pct == discovered[name]["limit_pct"], name
 
 
 def test_frozen_files_cover_design_list() -> None:

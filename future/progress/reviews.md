@@ -633,3 +633,37 @@ scope = kline_and_signal；成交级偏差需任务 5 的 `cta/broker/tq.py`，�
 - 缺陷/设计变更：无新增缺陷、无 DC 记录；未作废任何研究判定（本阶段无研究运行）。
 - 结论：c8 通过。任务 1 剩余 c9~c11 依赖 S 第 6、7 步（products_file 与新快照），在本会话 K12 时段内无法补做。
 
+## 2026-12-03 S-准备 第6步（TqSdk 实测与全市场品种发现）复核
+
+- 机械复核：`pytest tests -q` 302 passed / 59 xfailed / 23 xpassed（guard_run 900s，退出码 0）；
+  `check_rules.py` 违规 0、PENDING 3（R18）；`verify_progress.py` FAILURES 0。
+- 实测：`progress/probe/probe_20261203.json` P1~P11 全部 ok（逐项耗时见 decisions.md 第 6 步补测表）。
+  P1 1H 8000 根 2022-03-07 09:00 ~ 2026-12-03 14:00；P2 1D 2016-01-05 ~ 2026-12-03 且 `all_beijing_midnight = true`；
+  P4 `n=2000` 完整；P6 1172 个交易日；P8 TqBacktest 可用；P11 全市场 77 个品种可用、33 个满足 3 万元单手保证金 ≤ 5,000。
+- 设计一致性：`limit_pct = round(upper_limit / pre_settlement − 1, 3)`（§3.10 第 3 条）；17 个已配置品种中仅 SA 由 0.071 修正为 0.07。
+  表外 13 个品种按 §4.1"归入最近板块、cluster 取品种代码"处理并记入 decisions.md。
+- TqSdk 口径：K1（未使用付费接口；P7 仅探针，带 `rules:allow-probe`）、K2（8000 根）、K3（单会话、订阅一次、deadline）、
+  K5（纳秒时间戳转北京时间）、K6（保证金/手续费取 `underlying_symbol` 具体合约）、K9（探针用 TqSim）、K13（凭据只读环境变量）、
+  K16（串行、单取数会话）。反向核对技能包 market-data.md / object-fields.md：`query_quotes(ins_class="CONT")` 返回
+  **SymbolList（字符串列表）**，不是 DataFrame——已按实测修正（原实现的 `iterrows()` 即由此报错）。
+- 量化口径：本次仅为取数与配置生成，不涉及回测/指标/策略/风控计算（Q1 无适用条目）；无回测运行，无 sanity（Q3）。
+- 缺陷：
+  - D-23 CLOSED：`scripts/probe_tqsdk._universe()` 仍返回第一代 `core/extended`，第二代探针直接 KeyError。
+    修复：改读 `[pool].benchmark` 与 `permitted_exchanges`；提交 748c47b。
+  - D-24 CLOSED：P3 逐品种串行等待导致 120 秒超时（`TIMEOUT 120`，退出码 124）。
+    修复：改为批量订阅后统一等待；重跑 21.6 秒通过；同一提交 de69554。
+  - D-25 CLOSED：`snapshot_raw.py --products-file` 把已解析的 `{品种: 交易所}` 再取 `item["exchange"]`，
+    作业启动即 `TypeError: string indices must be integers`（exit_code 1）。
+    修复：`exchanges = dict(discovered)`；修复后作业重启运行中。
+- 未作废任何研究判定（本阶段无研究运行）。无新增 DC（P7 的口径结论沿用 DC-03）。
+- 结论：S 第 6 步通过；第 7 步（全市场快照）作业运行中；任务 1 c9 通过。
+
+## 任务1 c9 对照（universe.toml 全市场品种）
+
+| 设计条目 | 实现/证据 |
+| --- | --- |
+| §3.10 第 1 条：按 permitted_exchanges 查询主连并解析品种 | `scripts/discover_products._list_cont`（query_quotes ins_class=CONT） |
+| §3.10 第 2 条：取当前主力 quote 字段与保证金估算 | `discover()`；输出 `progress/probe/products_20261203.json` |
+| §3.10 第 3 条：exchange/sector/cluster/limit_pct 写入 [products.*] | `config/universe.toml` 77 个品种；`tests/test_config.py::test_all_discovered_products_present` |
+| §4.1 表外品种归类 | decisions.md「表外品种归类」13 个品种 |
+

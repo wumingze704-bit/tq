@@ -1,7 +1,7 @@
 # 交易池与品种元数据（设计 00-overview.md §2.5、02-risk.md §4.1–§4.3）。
 # 候选品种 = permitted_exchanges 内全部商品期货，排除 excluded_products；
-# [products.*] 由 scripts/discover_products.py 生成（01-data.md §3.10），此处为基准 10 个品种
-# 与第一代已入池品种，任务 1 c9 补齐全市场。
+# [products.*] 由 scripts/discover_products.py 的输出生成（01-data.md §3.10、任务 1 c9），
+# 全市场 77 个品种（2026-12-03 实测）；表外品种的板块归类见 progress/decisions.md。
 
 [pool]
 mode = "dynamic"                           # 只允许 dynamic（02 §4.1、§4.2）
@@ -34,53 +34,29 @@ max_per_cluster = 1
 max_per_sector = 2
 max_per_sector_direction = 2
 
-[products.c]
-exchange = "DCE"
-sector = "农产品"
-cluster = "玉米"
-limit_pct = 0.06
-
-[products.m]
-exchange = "DCE"
-sector = "农产品"
-cluster = "蛋白粕"
-limit_pct = 0.06
-
-[products.RM]
+[products.AP]
 exchange = "CZCE"
 sector = "农产品"
-cluster = "蛋白粕"
-limit_pct = 0.06
-
-[products.MA]
-exchange = "CZCE"
-sector = "能源化工"
-cluster = "煤化工"
+cluster = "果品"
 limit_pct = 0.08
 
-[products.TA]
+[products.CF]
 exchange = "CZCE"
-sector = "能源化工"
-cluster = "聚酯"
-limit_pct = 0.08
-
-[products.v]
-exchange = "DCE"
-sector = "能源化工"
-cluster = "氯碱"
+sector = "软商品"
+cluster = "棉花"
 limit_pct = 0.06
 
-[products.bu]
-exchange = "SHFE"
-sector = "能源化工"
-cluster = "油品"
-limit_pct = 0.14
+[products.CJ]
+exchange = "CZCE"
+sector = "农产品"
+cluster = "果品"
+limit_pct = 0.071
 
-[products.rb]
-exchange = "SHFE"
-sector = "黑色建材"
-cluster = "成材"
-limit_pct = 0.05
+[products.CY]
+exchange = "CZCE"
+sector = "软商品"
+cluster = "棉花"
+limit_pct = 0.04
 
 [products.FG]
 exchange = "CZCE"
@@ -88,41 +64,113 @@ sector = "黑色建材"
 cluster = "玻璃纯碱"
 limit_pct = 0.081
 
+[products.JR]
+exchange = "CZCE"
+sector = "农产品"
+cluster = "稻麦"
+limit_pct = 0.14
+
+[products.LR]
+exchange = "CZCE"
+sector = "农产品"
+cluster = "稻麦"
+limit_pct = 0.14
+
+[products.MA]
+exchange = "CZCE"
+sector = "能源化工"
+cluster = "煤化工"
+limit_pct = 0.08
+
+[products.OI]
+exchange = "CZCE"
+sector = "农产品"
+cluster = "油脂"
+limit_pct = 0.06
+
+[products.PF]
+exchange = "CZCE"
+sector = "能源化工"
+cluster = "聚酯"
+limit_pct = 0.06
+
+[products.PK]
+exchange = "CZCE"
+sector = "农产品"
+cluster = "花生"
+limit_pct = 0.06
+
+[products.PL]
+exchange = "CZCE"
+sector = "能源化工"
+cluster = "PL"
+limit_pct = 0.06
+
+[products.PM]
+exchange = "CZCE"
+sector = "农产品"
+cluster = "稻麦"
+limit_pct = 0.14
+
+[products.PR]
+exchange = "CZCE"
+sector = "能源化工"
+cluster = "PR"
+limit_pct = 0.06
+
+[products.PX]
+exchange = "CZCE"
+sector = "能源化工"
+cluster = "聚酯"
+limit_pct = 0.08
+
+[products.RI]
+exchange = "CZCE"
+sector = "农产品"
+cluster = "稻麦"
+limit_pct = 0.14
+
+[products.RM]
+exchange = "CZCE"
+sector = "农产品"
+cluster = "蛋白粕"
+limit_pct = 0.06
+
+[products.RS]
+exchange = "CZCE"
+sector = "农产品"
+cluster = "菜籽"
+limit_pct = 0.07
+
 [products.SA]
 exchange = "CZCE"
 sector = "黑色建材"
 cluster = "玻璃纯碱"
 limit_pct = 0.07
 
-[products.hc]
-exchange = "SHFE"
+[products.SF]
+exchange = "CZCE"
 sector = "黑色建材"
-cluster = "成材"
-limit_pct = 0.05
-
-[products.eg]
-exchange = "DCE"
-sector = "能源化工"
-cluster = "聚酯"
+cluster = "铁合金"
 limit_pct = 0.06
 
-[products.pp]
-exchange = "DCE"
+[products.SH]
+exchange = "CZCE"
 sector = "能源化工"
-cluster = "烯烃"
+cluster = "氯碱"
+limit_pct = 0.07
+
+[products.SM]
+exchange = "CZCE"
+sector = "黑色建材"
+cluster = "铁合金"
 limit_pct = 0.06
 
-[products.l]
-exchange = "DCE"
-sector = "能源化工"
-cluster = "烯烃"
-limit_pct = 0.06
-
-[products.fu]
-exchange = "SHFE"
-sector = "能源化工"
-cluster = "油品"
-limit_pct = 0.18
+[products.SO]
+exchange = "CZCE"
+sector = "农产品"
+cluster = "SO"
+limit_pct = 0.07
 
 [products.SR]
 exchange = "CZCE"
@@ -130,8 +178,321 @@ sector = "软商品"
 cluster = "白糖"
 limit_pct = 0.05
 
+[products.TA]
+exchange = "CZCE"
+sector = "能源化工"
+cluster = "聚酯"
+limit_pct = 0.08
+
+[products.UR]
+exchange = "CZCE"
+sector = "能源化工"
+cluster = "煤化工"
+limit_pct = 0.07
+
+[products.WH]
+exchange = "CZCE"
+sector = "农产品"
+cluster = "稻麦"
+limit_pct = 0.14
+
+[products.ZC]
+exchange = "CZCE"
+sector = "黑色建材"
+cluster = "ZC"
+limit_pct = 0.2
+
+[products.a]
+exchange = "DCE"
+sector = "农产品"
+cluster = "大豆"
+limit_pct = 0.06
+
+[products.ad]
+exchange = "SHFE"
+sector = "有色金属"
+cluster = "ad"
+limit_pct = 0.08
+
+[products.ag]
+exchange = "SHFE"
+sector = "贵金属"
+cluster = "贵金属"
+limit_pct = 0.2
+
+[products.al]
+exchange = "SHFE"
+sector = "有色金属"
+cluster = "铝"
+limit_pct = 0.09
+
+[products.ao]
+exchange = "SHFE"
+sector = "有色金属"
+cluster = "铝"
+limit_pct = 0.09
+
+[products.au]
+exchange = "SHFE"
+sector = "贵金属"
+cluster = "贵金属"
+limit_pct = 0.14
+
+[products.b]
+exchange = "DCE"
+sector = "农产品"
+cluster = "大豆"
+limit_pct = 0.06
+
+[products.bb]
+exchange = "DCE"
+sector = "黑色建材"
+cluster = "bb"
+limit_pct = 0.05
+
+[products.br]
+exchange = "SHFE"
+sector = "能源化工"
+cluster = "橡胶"
+limit_pct = 0.1
+
+[products.bu]
+exchange = "SHFE"
+sector = "能源化工"
+cluster = "油品"
+limit_pct = 0.14
+
+[products.bz]
+exchange = "DCE"
+sector = "能源化工"
+cluster = "bz"
+limit_pct = 0.06
+
+[products.c]
+exchange = "DCE"
+sector = "农产品"
+cluster = "玉米"
+limit_pct = 0.06
+
 [products.cs]
 exchange = "DCE"
 sector = "农产品"
 cluster = "玉米"
 limit_pct = 0.05
+
+[products.cu]
+exchange = "SHFE"
+sector = "有色金属"
+cluster = "铜"
+limit_pct = 0.09
+
+[products.eb]
+exchange = "DCE"
+sector = "能源化工"
+cluster = "苯乙烯"
+limit_pct = 0.07
+
+[products.eg]
+exchange = "DCE"
+sector = "能源化工"
+cluster = "聚酯"
+limit_pct = 0.06
+
+[products.fb]
+exchange = "DCE"
+sector = "黑色建材"
+cluster = "fb"
+limit_pct = 0.05
+
+[products.fu]
+exchange = "SHFE"
+sector = "能源化工"
+cluster = "油品"
+limit_pct = 0.18
+
+[products.hc]
+exchange = "SHFE"
+sector = "黑色建材"
+cluster = "成材"
+limit_pct = 0.05
+
+[products.i]
+exchange = "DCE"
+sector = "黑色建材"
+cluster = "铁矿"
+limit_pct = 0.06
+
+[products.j]
+exchange = "DCE"
+sector = "黑色建材"
+cluster = "煤焦"
+limit_pct = 0.08
+
+[products.jd]
+exchange = "DCE"
+sector = "农产品"
+cluster = "养殖"
+limit_pct = 0.06
+
+[products.jm]
+exchange = "DCE"
+sector = "黑色建材"
+cluster = "煤焦"
+limit_pct = 0.08
+
+[products.l]
+exchange = "DCE"
+sector = "能源化工"
+cluster = "烯烃"
+limit_pct = 0.06
+
+[products.lc]
+exchange = "GFEX"
+sector = "新能源材料"
+cluster = "新能源"
+limit_pct = 0.13
+
+[products.lg]
+exchange = "DCE"
+sector = "黑色建材"
+cluster = "lg"
+limit_pct = 0.05
+
+[products.lh]
+exchange = "DCE"
+sector = "农产品"
+cluster = "养殖"
+limit_pct = 0.06
+
+[products.li]
+exchange = "GFEX"
+sector = "新能源材料"
+cluster = "li"
+limit_pct = 0.09
+
+[products.m]
+exchange = "DCE"
+sector = "农产品"
+cluster = "蛋白粕"
+limit_pct = 0.06
+
+[products.ni]
+exchange = "SHFE"
+sector = "黑色建材"
+cluster = "不锈钢镍"
+limit_pct = 0.1
+
+[products.op]
+exchange = "SHFE"
+sector = "软商品"
+cluster = "op"
+limit_pct = 0.05
+
+[products.p]
+exchange = "DCE"
+sector = "农产品"
+cluster = "油脂"
+limit_pct = 0.07
+
+[products.pb]
+exchange = "SHFE"
+sector = "有色金属"
+cluster = "锌铅"
+limit_pct = 0.09
+
+[products.pd]
+exchange = "GFEX"
+sector = "贵金属"
+cluster = "pd"
+limit_pct = 0.12
+
+[products.pg]
+exchange = "DCE"
+sector = "能源化工"
+cluster = "油品"
+limit_pct = 0.09
+
+[products.pp]
+exchange = "DCE"
+sector = "能源化工"
+cluster = "烯烃"
+limit_pct = 0.06
+
+[products.ps]
+exchange = "GFEX"
+sector = "新能源材料"
+cluster = "新能源"
+limit_pct = 0.09
+
+[products.pt]
+exchange = "GFEX"
+sector = "贵金属"
+cluster = "pt"
+limit_pct = 0.12
+
+[products.rb]
+exchange = "SHFE"
+sector = "黑色建材"
+cluster = "成材"
+limit_pct = 0.05
+
+[products.rr]
+exchange = "DCE"
+sector = "农产品"
+cluster = "稻麦"
+limit_pct = 0.05
+
+[products.ru]
+exchange = "SHFE"
+sector = "能源化工"
+cluster = "橡胶"
+limit_pct = 0.07
+
+[products.si]
+exchange = "GFEX"
+sector = "新能源材料"
+cluster = "新能源"
+limit_pct = 0.08
+
+[products.sn]
+exchange = "SHFE"
+sector = "有色金属"
+cluster = "锡"
+limit_pct = 0.12
+
+[products.sp]
+exchange = "SHFE"
+sector = "软商品"
+cluster = "纸浆"
+limit_pct = 0.05
+
+[products.ss]
+exchange = "SHFE"
+sector = "黑色建材"
+cluster = "不锈钢镍"
+limit_pct = 0.05
+
+[products.v]
+exchange = "DCE"
+sector = "能源化工"
+cluster = "氯碱"
+limit_pct = 0.06
+
+[products.wr]
+exchange = "SHFE"
+sector = "黑色建材"
+cluster = "成材"
+limit_pct = 0.1
+
+[products.y]
+exchange = "DCE"
+sector = "农产品"
+cluster = "油脂"
+limit_pct = 0.06
+
+[products.zn]
+exchange = "SHFE"
+sector = "有色金属"
+cluster = "锌铅"
+limit_pct = 0.09
+

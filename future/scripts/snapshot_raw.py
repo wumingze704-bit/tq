@@ -463,7 +463,7 @@ def main(argv: list[str] | None = None) -> int:
         return run_worker(args.product, args.date, args.max_n, args.exchange)
 
     discovered = _load_products_file(args.products_file)
-    exchanges = {name: item["exchange"] for name, item in discovered.items()}
+    exchanges = dict(discovered)
     names = [item.strip() for item in args.products.split(",") if item.strip()]
     universe = _universe(exchanges)
     if not names:

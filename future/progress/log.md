@@ -308,3 +308,17 @@
   （V11、V21 转 PASS）。提交 cfa61d0（future: 任务1 c8 第二代配置与模型）。未 push（K12 运维时段）。
 - 下一步：联网补做 S-准备 第 6、7 步（全市场品种发现 + 新快照），随后任务 1 c9~c11，再进入任务 2/3/4。
 
+## 2026-12-03（第二会话）：S 第 6 步 + 任务 1 c9
+
+- 开场自检：pytest 301 passed / 59 xfailed / 23 xpassed；check_rules 违规 0、PENDING 3；verify_progress FAILURES 0。
+  `last_green_commit` 由 b159330 更新为 54ce6a7（提交 9d934cf）。`git pull --rebase`：up to date。
+- S 第 6 步：新增 `scripts/discover_products.py`（设计 §3.10）；修复 `probe_tqsdk` 第二代 pool 键（D-23）；
+  P3 改批量订阅（D-24）；P1~P11 全部 ok；全市场 77 个品种、33 个满足 3 万元单手保证金 ≤ 5,000；
+  SA 的 `limit_pct` 由 0.071 修正为 0.07。提交 748c47b、de69554。
+- 任务 1 c9：`config/universe.toml` 生成 77 个 `[products.*]`（exchange/sector/cluster/limit_pct），
+  表外 13 个品种的归类写入 decisions.md；`tests/test_config.py` 新增 `test_all_discovered_products_present`。
+- S 第 7 步：`job.py start snapshot`（`--date 20261203 --products-file progress/probe/products_20261203.json`，
+  timeout 43200）。首次启动因 `--products-file` 解析缺陷立即失败（D-25，已修复），20:07:46 重启后运行中（pid 48508）。
+- 复核：pytest 302 passed / 59 xfailed / 23 xpassed；check_rules 违规 0、PENDING 3（R18）；verify_progress FAILURES 0。
+
+

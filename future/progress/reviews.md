@@ -575,3 +575,20 @@ scope = kline_and_signal；成交级偏差需任务 5 的 `cta/broker/tq.py`，�
 - 修复：设计 05 §7.1"预热与样本边界"、02-risk §4.2 规则 10（预热）、check_rules R18、任务 3 c7（test_warmup_boundary）。
 - 影响：第一代全部研究运行作废（`void = "GEN1"`，见 `research.archive[0]`），试验次数保留（`trials_used = 27`）。
 
+
+## 2026-12-03 M-升级到第二代 复核
+
+- 机械复核（实跑）：`pytest tests -q` 经 guard_run 900 秒 → **370 passed**；`scripts/check_rules.py` → 违规 0、PENDING 3（R18）、警告 0，退出码 0；
+  `scripts/verify_progress.py` → V1~V23 中 V21 输出 PENDING，FAILURES 0，退出码 0。`ledger.last_green_commit = fb88263`。
+- 设计一致性：任务与检查项编号按 plan/1 六、plan/2 六、plan/3 六、plan/4 二、plan/5 二；ledger 结构与 plan/S 第 5 步第 2 条逐字段一致
+  （`date_format`、`migration`、`audit`、`data.snapshot_dirs/research_start/holdout_min_start/holdout_retry_after`、`shadow` 新增 5 字段）；
+  配置数值未改动（本次不改 config/ 与 cta/），第四节不可变约束未触及。
+- TqSdk 口径（K1~K16）：本次只改自检脚本、测试与进度文档，未改任何 TqSdk 调用代码；check_rules 全量扫描通过（R1~R18）。
+- 量化口径（Q1、Q2）：V19（gen=2）、V20（sanity 与 ledger 一致）、R18（不得按 trade_start 截断输入）已落地；P 条目中 P1/P2/P12（换代）、
+  P3/P4（留出集一次性）由 V14/R-H 前置条件保证；本次未运行回测，无 sanity.json 需核对。
+- 数字核对：`trials_used = 27` 来自 `research.archive[0]` 9 个 run 的 trials 之和（3×3+3×2+3×2+3×2），V2 实跑通过；
+  `trial_budget = 100` 为 `max(100, 40)`；可用试验数 `100 − 7 − 27 = 66` ≥ 8 轮 × 3 = 24。
+- 无新增缺陷；无设计变更；未作废任何第二代判定（第一代运行按设计作废为 GEN1，属迁移规定动作，不计入当前判定）。
+- 留出集处理说明：第一代 `holdout.used = true` 但 R-H 从未运行（0 次试验、无 runs/R-H、CONCLUSION 明确"从未读取"），
+  按分支 1 保留原区间并解除关闭锁；证据与判断写入 `progress/migration_gen2.md` 第 4 步。
+

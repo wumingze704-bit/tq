@@ -222,6 +222,11 @@ class SimBroker(Broker):
             direction=int(direction),
             ref_price=float(stop),
             stop_dist=0.0,
+            strategy="STOP",
+            scale="",
+            risk_period="1h",
+            risk_atr=0.0,
+            ladder_step=None,
             reason="STOP",
         )
         return self._close_at(intent, spec, bar, price, bar.datetime)
@@ -239,6 +244,11 @@ class SimBroker(Broker):
             direction=int(direction),
             ref_price=float(bar.close),
             stop_dist=0.0,
+            strategy=reason,
+            scale="",
+            risk_period="1h",
+            risk_atr=0.0,
+            ladder_step=None,
             reason=reason,
         )
         return self._close_at(intent, spec, bar, price, bar.datetime)

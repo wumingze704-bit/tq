@@ -47,7 +47,9 @@ def bar(clock: str, high: float, low: float, close: float, *, volume: int = 100)
 def position(manager: StopManager):
     intent = OrderIntent(
         intent_id="A:FG:1:1:ENTRY", product="FG", symbol="CZCE.FG509", action="OPEN",
-        direction=1, ref_price=1400.0, stop_dist=12.0, reason="breakout",
+        direction=1, ref_price=1400.0, stop_dist=12.0,
+        strategy="A", scale="normal", risk_period="1h", risk_atr=6.0, ladder_step=None,
+        reason="breakout",
     )
     fill = Fill(
         order_id="o1", intent_id=intent.intent_id, symbol="CZCE.FG509", direction=1,

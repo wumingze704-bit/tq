@@ -933,6 +933,11 @@ class BacktestEngine:
             direction=int(pos.direction),
             ref_price=float(bar.close),
             stop_dist=0.0,
+            strategy=pos.strategy,
+            scale=pos.scale,
+            risk_period=pos.risk_period,
+            risk_atr=float(pos.entry_atr),
+            ladder_step=None,
             reason=str(reason),
         )
         self._register(intent)
@@ -996,6 +1001,11 @@ class BacktestEngine:
                 direction=int(intent.direction),
                 ref_price=float(intent.ref_price) - float(adj),
                 stop_dist=float(intent.stop_dist),
+                strategy=intent.strategy,
+                scale=intent.scale,
+                risk_period=intent.risk_period,
+                risk_atr=float(intent.risk_atr),
+                ladder_step=intent.ladder_step,
                 reason=intent.reason,
             )
             self._register(real, atr=self.atr_value(intent.product, "1h"))
@@ -1093,6 +1103,11 @@ class BacktestEngine:
                             direction=int(pos.direction),
                             ref_price=float(pos.entry_price if bar is None else bar.close),
                             stop_dist=0.0,
+                            strategy=pos.strategy,
+                            scale=pos.scale,
+                            risk_period=pos.risk_period,
+                            risk_atr=float(pos.entry_atr),
+                            ladder_step=None,
                             reason=EXIT_GUARD,
                         )
                     )
@@ -1301,6 +1316,11 @@ class BacktestEngine:
                 direction=int(pos.direction),
                 ref_price=float(real_bar.close),
                 stop_dist=0.0,
+                strategy=pos.strategy,
+                scale=pos.scale,
+                risk_period=pos.risk_period,
+                risk_atr=float(pos.entry_atr),
+                ladder_step=None,
                 reason="ROLL",
             )
         )
@@ -1327,6 +1347,11 @@ class BacktestEngine:
                 direction=int(pos.direction),
                 ref_price=price,
                 stop_dist=float(pos.r_price),
+                strategy=pos.strategy,
+                scale=pos.scale,
+                risk_period=pos.risk_period,
+                risk_atr=float(pos.entry_atr),
+                ladder_step=pos.ladder_step,
                 reason="ROLL",
             )
         )

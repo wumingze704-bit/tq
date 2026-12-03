@@ -1,7 +1,11 @@
+# 策略配置（设计 00-overview.md §2.5，参数表对应 03-strategy.md §5.3–§5.11）。
+# 全部策略作用于当日 ACTIVE 品种，不设品种白名单（C3a）。
+
 [A]
 enabled = true
 scale = "normal"                           # conservative | normal | aggressive
-products = ["FG", "SA", "MA"]               # 默认品种见 03-strategy.md §5.9；扩展品种只能经预登记变体加入
+max_scale = "aggressive"                   # 基础值；只供 overlay 向保守收紧（设计 00 §1.6）
+risk_period = "1h"                         # 风险标尺周期 1h | h4（02 §4.6）
 max_slots = 2
 priority = 2
 allow_open = true
@@ -47,7 +51,8 @@ T = 36
 [B]
 enabled = true
 scale = "normal"
-products = ["c", "m", "rb"]
+max_scale = "aggressive"
+risk_period = "1h"
 max_slots = 2
 priority = 1
 allow_open = true
@@ -89,9 +94,10 @@ T = 36
 [C]
 enabled = true
 scale = "normal"
-products = ["MA", "TA", "v", "rb"]
+max_scale = "aggressive"
+risk_period = "1h"
 max_slots = 1
-priority = 3
+priority = 4
 allow_open = true
 term_filter = "off"
 tunable = ["q", "L"]
@@ -123,9 +129,10 @@ T = 36
 [D]
 enabled = true
 scale = "normal"
-products = ["c", "m", "RM", "v"]
+max_scale = "aggressive"
+risk_period = "1h"
 max_slots = 1
-priority = 5
+priority = 8
 allow_open = true
 term_filter = "off"
 tunable = ["sigma", "rsi_long", "adx_max"]  # rsi_short 恒 = 100 − rsi_long，随 rsi_long 联动
@@ -139,7 +146,7 @@ adx_exit_add = 5
 [D.params.conservative]
 sigma = 2.5
 rsi_long = 20
-rsi_short = 80
+rsi_short = 80                              # 各档必须 = 100 − rsi_long（加载时校验）
 adx_max = 18
 T = 12
 [D.params.normal]
@@ -156,8 +163,149 @@ adx_max = 22
 T = 24
 
 [E]
-enabled = false                            # 03-strategy.md §5.7 启用条件满足前不实现
+enabled = true
+scale = "normal"
+max_scale = "aggressive"
+risk_period = "h4"
+max_slots = 2
+priority = 6
+allow_open = true
+term_filter = "off"
+tunable = ["L", "mom_min"]
+min_active = 15                            # 排名日 ACTIVE 品种 < 15 时本周不产生新候选（03 §5.7）
+ema_d = 60
+ema_1h = 20
+[E.params.conservative]
+L = 60
+K = 1
+mom_min = 0.5
+T = 48
+[E.params.normal]
+L = 40
+K = 2
+mom_min = 0.3
+T = 60
+[E.params.aggressive]
+L = 20
+K = 2
+mom_min = 0.0
+T = 72
 
-[term]                                     # 03-strategy.md §5.8
+[G]
+enabled = true
+scale = "normal"
+max_scale = "aggressive"
+risk_period = "h4"
+max_slots = 2
+priority = 3
+allow_open = true
+term_filter = "off"
+tunable = ["f", "s", "m", "step"]
+ema_slope_lookback = 5
+stop_buffer_atr = 0.25
+[G.params.conservative]
+period = "h4"
+f = 10
+s = 30
+m = 1.0
+step = 1.5
+cross_window = 3
+regime = "same"
+theta = 0.6
+T = 48
+[G.params.normal]
+period = "1h"
+f = 20
+s = 60
+m = 0.8
+step = 1.2
+cross_window = 4
+regime = "not_against"
+theta = 0.4
+T = 60
+[G.params.aggressive]
+period = "1h"
+f = 12
+s = 36
+m = 0.5
+step = 1.0
+cross_window = 6
+regime = "off"
+theta = 0.25
+T = 72
+
+[I]
+enabled = true
+scale = "normal"
+max_scale = "aggressive"
+risk_period = "h4"
+max_slots = 1
+priority = 5
+allow_open = true
+term_filter = "off"                        # I 本身以期限结构为信号，F 对 I 恒不启用
+tunable = ["theta_c", "exit_ratio"]
+confirm_days = 2
+ema_1h = 20
+pullback_upper_atr = 0.3
+[I.params.conservative]
+theta_c = 0.15
+exit_ratio = 0.5
+entry_window = 3
+regime = "same"
+theta = 0.6
+T = 60
+[I.params.normal]
+theta_c = 0.10
+exit_ratio = 0.5
+entry_window = 5
+regime = "not_against"
+theta = 0.4
+T = 72
+[I.params.aggressive]
+theta_c = 0.06
+exit_ratio = 0.3
+entry_window = 5
+regime = "off"
+theta = 0.25
+T = 96
+
+[K]
+enabled = true
+scale = "normal"
+max_scale = "aggressive"
+risk_period = "1h"
+max_slots = 1
+priority = 7
+allow_open = true
+term_filter = "off"
+tunable = ["k", "N", "W", "adx_max"]
+kc_len = 20
+theta = 0.4                                # K 的 FLAT 判定使用的 θ
+stop_buffer_atr = 0.25
+tp_r = 1.2
+adx_exit_add = 5
+[K.params.conservative]
+k = 2.0
+N = 30
+W = 1
+adx_max = 18
+env = "flat"                               # flat | flat_or_with_trend
+T = 12
+[K.params.normal]
+k = 1.8
+N = 20
+W = 2
+adx_max = 20
+env = "flat"
+T = 18
+[K.params.aggressive]
+k = 1.5
+N = 12
+W = 3
+adx_max = 24
+env = "flat_or_with_trend"
+T = 24
+
+[term]                                     # 03-strategy.md §5.11
 theta_ry = 0.08
 min_next_volume_ratio = 0.10

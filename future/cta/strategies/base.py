@@ -93,7 +93,7 @@ class SignalMachine:
 
 
 class StrategyContext(Protocol):
-    """只读上下文（设计 §2.6）：复权 K 线、指标、日线方向、持仓与期限结构。"""
+    """只读上下文（设计 §2.6）：复权 K 线、指标、日线方向、持仓、交易池与期限结构。"""
 
     trading_day: int
 
@@ -105,7 +105,7 @@ class StrategyContext(Protocol):
 
     def adx_d(self, product: str) -> float: ...
 
-    def vol_ratio(self, product: str) -> float: ...
+    def vol_ratio(self, product: str, period: str) -> float: ...
 
     def contract_series(self, contract: str, period: str, n: int) -> pd.DataFrame: ...
 
@@ -114,6 +114,18 @@ class StrategyContext(Protocol):
     def position(self, strategy: str, product: str) -> PositionState | None: ...
 
     def term(self, product: str) -> float | None: ...
+
+    def active_products(self) -> list[str]:
+        """当日 ACTIVE 品种（交易池，前一交易日日终结果）。"""
+        ...
+
+    def risk_atr(self, product: str, period: str) -> float:
+        """风险标尺 ATR(period,20)，period ∈ {"1h","h4"}。"""
+        ...
+
+    def warmed(self, product: str) -> bool:
+        """该品种全部所需指标已有效（05 §7.1 预热与样本边界）。"""
+        ...
 
 
 class Strategy(ABC):
@@ -129,9 +141,8 @@ class Strategy(ABC):
         params = {} if block is None else dict(block.params.get(scale, {}))
         self.params = params
         self.machine = SignalMachine()
-        if block is not None:
-            # 默认品种跟随配置（设计 §5.9）：变体轮次通过配置副本改品种，策略内不硬编码。
-            self.PRODUCTS = tuple(block.products)
+        # 设计 §4.6：风险标尺周期在开仓时确定，持仓期间不变；策略作用于全部 ACTIVE 品种（C3a）。
+        self.risk_period = "1h" if block is None else block.risk_period
 
     @abstractmethod
     def warmup_bars(self) -> dict[str, int]:
@@ -170,10 +181,15 @@ def entry_signal(
     ref_price: float,
     atr: float,
     stop_price: float,
+    risk_period: str = "1h",
+    ladder_step: float | None = None,
     score: float = 0.0,
     reason: str = "",
 ) -> Signal:
-    """构造 ENTRY 信号，`signal_id` 按 §2.6 口径生成。"""
+    """构造 ENTRY 信号，`signal_id` 按 §2.6 口径生成。
+
+    `risk_period` 必须由策略传入其配置的风险标尺周期（设计 §4.6）；`ladder_step` 仅策略 G。
+    """
     stop_dist = abs(float(ref_price) - float(stop_price))
     return Signal(
         signal_id=f"{strategy}:{product}:{bar_datetime}:{direction}:{ENTRY}",
@@ -186,8 +202,10 @@ def entry_signal(
         bar_datetime=int(bar_datetime),
         ref_price=float(ref_price),
         atr=float(atr),
+        risk_period=risk_period,
         stop_price=float(stop_price),
         stop_dist=stop_dist,
+        ladder_step=ladder_step,
         score=float(score),
         reason=reason,
     )
@@ -203,6 +221,7 @@ def exit_signal(
     bar_datetime: int,
     ref_price: float,
     atr: float,
+    risk_period: str = "1h",
     score: float = 0.0,
     reason: str = "",
 ) -> Signal:
@@ -218,8 +237,10 @@ def exit_signal(
         bar_datetime=int(bar_datetime),
         ref_price=float(ref_price),
         atr=float(atr),
+        risk_period=risk_period,
         stop_price=None,
         stop_dist=None,
+        ladder_step=None,
         score=float(score),
         reason=reason,
     )

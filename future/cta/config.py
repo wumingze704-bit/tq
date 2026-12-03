@@ -1,7 +1,8 @@
-"""配置加载与校验：读取 config/*.toml（冻结副本 + overlay），校验键名、类型与不可变约束，生成不可变配置对象。
+"""配置加载与校验（第二代）：读取 config/*.toml（冻结副本 + overlay），校验键名、类型与不可变约束。
 
-设计 §2.5 配置结构、§1.6 运行时配置叠加与冻结清单、§4.4 资金档位、§7.2 成本结构。
-规则页第四节不可变约束 C2–C7 在加载时强制校验，越界即抛 ConfigError 并写明约束编号。
+设计 §2.5 配置结构、§1.6 运行时配置叠加与冻结清单、§4.4 参考权益与资金档位、
+§7.2 徽商期货成本结构（[broker] 规则）。规则页第四节不可变约束 C2–C7 在加载时强制校验，
+越界即抛 ConfigError 并写明约束编号。
 """
 
 from __future__ import annotations
@@ -30,6 +31,7 @@ FROZEN_FILES: tuple[str, ...] = (
     "cta/risk.py",
     "cta/stops.py",
     "cta/guard.py",
+    "cta/fuse.py",
     "cta/portfolio.py",
     "cta/strategies/base.py",
     "cta/strategies/a_breakout.py",
@@ -37,23 +39,37 @@ FROZEN_FILES: tuple[str, ...] = (
     "cta/strategies/c_squeeze.py",
     "cta/strategies/d_meanrev.py",
     "cta/strategies/e_xsmom.py",
+    "cta/strategies/g_ma_ladder.py",
+    "cta/strategies/i_carry.py",
+    "cta/strategies/k_keltner_fade.py",
     "cta/data/roll.py",
     "cta/data/bars.py",
     "cta/data/term.py",
 )
 
-#: 设计 §2.5 runtime.mode 取值范围。
-MODES: tuple[str, ...] = ("research", "backtest", "verify", "paper", "shadow", "live")
 #: 设计 §5.11 尺度，按保守程度排序（索引越小越保守）。
 SCALES: tuple[str, ...] = ("conservative", "normal", "aggressive")
-#: 策略 scale 到保守程度的映射（设计 §5.11）。
 SCALE_RANK: Mapping[str, int] = MappingProxyType({name: i for i, name in enumerate(SCALES)})
-STRATEGY_NAMES: tuple[str, ...] = ("A", "B", "C", "D", "E")
+#: 设计 §2.5：八个策略。
+STRATEGY_NAMES: tuple[str, ...] = ("A", "B", "C", "D", "E", "G", "I", "K")
 TERM_FILTERS: tuple[str, ...] = ("off", "veto", "damp")
 REGIME_MODES: tuple[str, ...] = ("same", "not_against", "off")
 PULLBACK_REFS: tuple[str, ...] = ("ema20", "ema20_or_boll")
-FEE_TYPES: tuple[str, ...] = ("per_lot", "ratio")
-SIGNAL_PERIODS: tuple[str, ...] = ("1h", "h4")  # C7：只允许 1H 与 H4 信号周期
+K_ENVS: tuple[str, ...] = ("flat", "flat_or_with_trend")
+#: 规则页 C7：只允许 1H 与 H4 信号周期。
+SIGNAL_PERIODS: tuple[str, ...] = ("1h", "h4")
+#: 规则页 C5：风险标尺周期只允许 1h 与 h4。
+RISK_PERIODS: tuple[str, ...] = ("1h", "h4")
+#: 规则页 C3a：交易池只能来自这四个交易所（不含 INE、CFFEX）。
+PERMITTED_EXCHANGES: tuple[str, ...] = ("SHFE", "DCE", "CZCE", "GFEX")
+#: 设计 §7.2：三种成本情景。
+SCENARIO_NAMES: tuple[str, ...] = ("base", "stress", "extreme")
+#: 设计 §7.2 + 规则页 Q8：徽商期货 [broker] 的固定数值（使用者确认，AI 不得修改）。
+BROKER_NAME = "徽商期货"
+BROKER_FEE_RATIO = 0.0001
+BROKER_CLOSE_TODAY_MULT = 3.0
+BROKER_MARGIN_ADD = 0.01
+BROKER_FEE_FLOOR = "exchange"
 
 SETTINGS_FILE = "settings.toml"
 UNIVERSE_FILE = "universe.toml"
@@ -120,7 +136,7 @@ def _int_pairs(path: str, value: Any) -> tuple[tuple[int, int], ...]:
     out: list[tuple[int, int]] = []
     for i, item in enumerate(value):
         if not isinstance(item, list) or len(item) != 2:
-            _fail(f"{path}[{i}]", "需要两个元素 [动态权益下限, 最大持仓品种数]")
+            _fail(f"{path}[{i}]", "需要两个元素 [E_ref 下限, 最大持仓品种数]")
         out.append((_int(f"{path}[{i}][0]", item[0]), _int(f"{path}[{i}][1]", item[1])))
     return tuple(out)
 
@@ -154,7 +170,8 @@ def _table(
 
 @dataclass(frozen=True)
 class RuntimeCfg:
-    mode: str
+    """设计 §2.5 [runtime]：运行模式只由命令行 --mode 决定，不写入配置。"""
+
     timezone: str
     restart_times: tuple[str, ...]
     maintenance_window: tuple[str, ...]
@@ -162,6 +179,8 @@ class RuntimeCfg:
 
 @dataclass(frozen=True)
 class AccountCfg:
+    """设计 §2.5 [account]：只保存环境变量名（规则页 K13）。"""
+
     tq_user_env: str
     tq_pass_env: str
     broker_id_env: str
@@ -171,28 +190,33 @@ class AccountCfg:
 
 @dataclass(frozen=True)
 class PositionCfg:
+    """设计 §2.5 [position]、§4.4 资金档位（C2、C3）。"""
+
     lots_per_product: int
     max_products_tiers: tuple[tuple[int, int], ...]
     caution_max_products: int
     conditional_max_products: int
-    max_products_cap: int | None = None  # 仅由 overlay 收紧（设计 §1.6）
+    max_products_cap: int
 
 
 @dataclass(frozen=True)
 class RiskCfg:
-    per_trade_cap: float
+    """设计 §2.5 [risk]、§4.4 E_ref 与比例限额（C3、C4）。"""
+
+    equity_ref_days: int
     per_trade_pct: float
-    caution_r_max: float
-    pool_feasible_risk: float
+    caution_r_pct: float
+    pool_feasible_ratio: float
+    per_lot_margin_pct: float
+    pool_margin_exit_mult: float
+    pool_exit_days: int
     heat_pct: float
     caution_heat_pct: float
     margin_target_pct: float
     margin_hard_pct: float
-    per_lot_margin_cap: float
     available_min_pct: float
     daily_loss_pct: float
     min_stop_ticks: int
-    min_stop_atr: float
     max_spread_ticks: int
     quote_fresh_seconds: int
     limit_distance_atr: float
@@ -205,6 +229,8 @@ class RiskCfg:
 
 @dataclass(frozen=True)
 class GuardCfg:
+    """设计 §2.5 [guard]、§4.7 账户风控状态机（C6）。"""
+
     caution_dd: float
     halt_dd: float
     flatten_dd: float
@@ -214,10 +240,13 @@ class GuardCfg:
     strategy_loss_demote: int
     strategy_loss_pause: int
     strategy_resume_shadow_r: float
+    bt_lock_days: int
 
 
 @dataclass(frozen=True)
 class StopsCfg:
+    """设计 §2.5 [stops]、§4.6 止损框架（C5）。"""
+
     atr_period: int
     initial_atr_mult: float
     min_initial_atr_mult: float
@@ -232,6 +261,8 @@ class StopsCfg:
 
 @dataclass(frozen=True)
 class FuseCfg:
+    """设计 §2.5 [fuse]、§4.8 异常熔断。"""
+
     disconnect_seconds: int
     disconnect_recover_seconds: int
     stale_seconds: int
@@ -243,6 +274,8 @@ class FuseCfg:
 
 @dataclass(frozen=True)
 class ExecutionCfg:
+    """设计 §2.5 [execution]：下单、撤单、追价与结算延时。"""
+
     settle_delay_s: int
     open_timeout_s: int
     open_max_reprice: int
@@ -256,6 +289,8 @@ class ExecutionCfg:
 
 @dataclass(frozen=True)
 class RollCfg:
+    """设计 §2.5 [roll]、§6.2 换月计划。"""
+
     oi_ratio: float
     confirm_days: int
     forced_offset_days: int
@@ -264,6 +299,8 @@ class RollCfg:
 
 @dataclass(frozen=True)
 class RegimeCfg:
+    """设计 §2.5 [regime]、§5.2 日线方向。"""
+
     ema_fast: int
     ema_slow: int
     slope_lookback: int
@@ -273,6 +310,8 @@ class RegimeCfg:
 
 @dataclass(frozen=True)
 class PortfolioCfg:
+    """设计 §2.5 [portfolio]、§5.12 信号仲裁。"""
+
     priority_base: float
     priority_weight: float
     score_weight: float
@@ -280,6 +319,8 @@ class PortfolioCfg:
 
 @dataclass(frozen=True)
 class ScheduleCfg:
+    """设计 §2.5 [schedule]：日终任务与开盘前任务时点。"""
+
     preopen_day: str
     eod: str
     daily_report: str
@@ -289,6 +330,8 @@ class ScheduleCfg:
 
 @dataclass(frozen=True)
 class AlertCfg:
+    """设计 §2.5 [alert]：告警通道环境变量名（K13）。"""
+
     webhooks_env: str
     heartbeat_url_env: str
     dedup_seconds: int
@@ -296,6 +339,8 @@ class AlertCfg:
 
 @dataclass(frozen=True)
 class SettingsConfig:
+    """settings.toml 全部节（设计 §2.5）。"""
+
     runtime: RuntimeCfg
     account: AccountCfg
     position: PositionCfg
@@ -313,14 +358,19 @@ class SettingsConfig:
 
 @dataclass(frozen=True)
 class PoolCfg:
-    core: tuple[str, ...]
-    extended: tuple[str, ...]
-    enabled_extended: tuple[str, ...]
+    """设计 §2.5 [pool]、§4.1 全市场动态交易池（C3a）。"""
+
+    mode: str
+    permitted_exchanges: tuple[str, ...]
+    excluded_products: tuple[str, ...]
     disable_products: tuple[str, ...]
+    benchmark: tuple[str, ...]
 
 
 @dataclass(frozen=True)
 class UniverseRulesCfg:
+    """设计 §2.5 [rules]、§4.2 每日入池筛选阈值。"""
+
     min_days_to_expiry: int
     liq_window_days: int
     liq_active: int
@@ -330,86 +380,132 @@ class UniverseRulesCfg:
     min_atr_ticks: float
     limit_lock_lookback_days: int
     limit_lock_exclude_days: int
+    limit_lock_tol_ticks: int
+    open_limit_abandon_ticks: int
+    jump_quantile: float
+    jump_window_days: int
     data_clean_days: int
     max_open_min_volume: int
 
 
 @dataclass(frozen=True)
 class CorrelationCfg:
+    """设计 §2.5 [correlation]、§4.3 板块与相关性限额。"""
+
     window_days: int
-    merge_threshold: float
+    pair_threshold: float
+    max_per_cluster: int
+    max_per_sector: int
+    max_per_sector_direction: int
 
 
 @dataclass(frozen=True)
 class ProductCfg:
+    """设计 §2.5 [products.*]：交易所、板块、相关性簇与涨跌停幅度。"""
+
     product: str
     exchange: str
     sector: str
     cluster: str
-    limit_pct: float  # 允许 nan：第 6 步 P3 实测写入（设计 §2.5 缺失值规则）
+    limit_pct: float  # 允许 nan：未实测时按"无涨跌停信息"处理（设计 §2.5 缺失值规则）
 
 
 @dataclass(frozen=True)
 class UniverseConfig:
+    """universe.toml（设计 §2.5、§4.1–§4.3）。"""
+
     pool: PoolCfg
     rules: UniverseRulesCfg
     correlation: CorrelationCfg
     products: Mapping[str, ProductCfg]
 
-    def enabled_products(self) -> tuple[str, ...]:
-        """当前启用的品种：核心池 + 已启用扩展池 − 禁用清单（设计 §4.1）。"""
-        names = list(self.pool.core) + list(self.pool.enabled_extended)
-        return tuple(name for name in names if name not in self.pool.disable_products)
+    def candidate_products(self) -> tuple[str, ...]:
+        """候选品种 = 允许交易所内、未被排除/禁用（设计 §4.1、§4.2 规则 9）。"""
+        blocked = set(self.pool.excluded_products) | set(self.pool.disable_products)
+        return tuple(
+            name
+            for name, item in self.products.items()
+            if item.exchange in self.pool.permitted_exchanges and name not in blocked
+        )
 
 
 @dataclass(frozen=True)
 class StrategyCfg:
+    """设计 §2.5 单个策略配置：不设品种白名单，作用于全部 ACTIVE 品种。"""
+
     name: str
     enabled: bool
-    scale: str | None
-    products: tuple[str, ...]
-    max_slots: int | None
-    priority: int | None
-    allow_open: bool | None
-    term_filter: str | None
+    scale: str
+    max_scale: str
+    risk_period: str
+    max_slots: int
+    priority: int
+    allow_open: bool
+    term_filter: str
     tunable: tuple[str, ...]
     options: Mapping[str, Any]                    # 策略专属标量（atr_sma_len 等）
     params: Mapping[str, Mapping[str, Any]]       # scale -> 参数表
 
+    @property
+    def effective_scale(self) -> str:
+        """实际使用尺度 = min(scale, max_scale)（设计 §1.6 overlay 只能收紧、§7.4 第 2 条）。"""
+        return self.scale if SCALE_RANK[self.scale] <= SCALE_RANK[self.max_scale] else self.max_scale
+
 
 @dataclass(frozen=True)
 class TermCfg:
+    """设计 §2.5 [term]、§5.11 期限结构过滤。"""
+
     theta_ry: float
     min_next_volume_ratio: float
 
 
 @dataclass(frozen=True)
 class StrategiesConfig:
+    """strategies.toml（设计 §2.5、§5.3–§5.11）。"""
+
     strategies: Mapping[str, StrategyCfg]
     term: TermCfg
 
 
 @dataclass(frozen=True)
+class BrokerCfg:
+    """设计 §7.2 [broker]：徽商期货费率规则（规则页 Q8，AI 不得修改数值）。"""
+
+    name: str
+    fee_ratio: float
+    fee_floor: str
+    close_today_mult: float
+    margin_add: float
+    confirmed: str
+
+
+@dataclass(frozen=True)
 class CostDefaultsCfg:
+    """设计 §7.2 [default]：滑点跳数与手续费额外倍数（保留 1.0）。"""
+
     slip_entry_ticks: int
     slip_exit_ticks: int
     slip_stop_ticks: int
     slip_session_open_extra: int
     fee_markup: float
-    margin_markup: float
 
 
 @dataclass(frozen=True)
 class CostScenarioCfg:
+    """设计 §7.2 [scenario.*]：滑点倍数、手续费倍数与保证金加收压力。"""
+
     name: str
     slip_mult: float
     fee_mult: float
+    margin_add_stress: float
 
 
 @dataclass(frozen=True)
 class CostProductCfg:
+    """设计 §7.2 品种覆盖节：非 nan 值优先于 [broker] 规则。"""
+
     product: str
-    fee_type: str
     open_fee: float
     close_fee: float
     close_today_fee: float
@@ -418,6 +514,9 @@ class CostProductCfg:
 
 @dataclass(frozen=True)
 class CostsConfig:
+    """costs.toml（设计 §7.2）。products 为可选品种覆盖节。"""
+
+    broker: BrokerCfg
     default: CostDefaultsCfg
     scenarios: Mapping[str, CostScenarioCfg]
     products: Mapping[str, CostProductCfg]
@@ -441,7 +540,6 @@ class Config:
 # ---------------------------------------------------------------------------
 
 _RUNTIME = {
-    "mode": lambda p, v: _str(p, v, MODES),
     "timezone": _str,
     "restart_times": _str_tuple,
     "maintenance_window": _str_tuple,
@@ -458,22 +556,23 @@ _POSITION = {
     "max_products_tiers": _int_pairs,
     "caution_max_products": _int,
     "conditional_max_products": _int,
+    "max_products_cap": _int,
 }
-_POSITION_OPTIONAL = {"max_products_cap": _int}
 _RISK = {
-    "per_trade_cap": _num,
+    "equity_ref_days": _int,
     "per_trade_pct": _num,
-    "caution_r_max": _num,
-    "pool_feasible_risk": _num,
+    "caution_r_pct": _num,
+    "pool_feasible_ratio": _num,
+    "per_lot_margin_pct": _num,
+    "pool_margin_exit_mult": _num,
+    "pool_exit_days": _int,
     "heat_pct": _num,
     "caution_heat_pct": _num,
     "margin_target_pct": _num,
     "margin_hard_pct": _num,
-    "per_lot_margin_cap": _num,
     "available_min_pct": _num,
     "daily_loss_pct": _num,
     "min_stop_ticks": _int,
-    "min_stop_atr": _num,
     "max_spread_ticks": _int,
     "quote_fresh_seconds": _int,
     "limit_distance_atr": _num,
@@ -493,6 +592,7 @@ _GUARD = {
     "strategy_loss_demote": _int,
     "strategy_loss_pause": _int,
     "strategy_resume_shadow_r": _num,
+    "bt_lock_days": _int,
 }
 _STOPS = {
     "atr_period": _int,
@@ -556,28 +656,28 @@ _ALERT = {
     "heartbeat_url_env": _str,
     "dedup_seconds": _int,
 }
+_SETTINGS_SECTIONS: Mapping[str, Callable[[str, Any], Any]] = MappingProxyType(
+    {
+        "runtime": lambda p, v: _table(v, _RUNTIME, p),
+        "account": lambda p, v: _table(v, _ACCOUNT, p),
+        "position": lambda p, v: _table(v, _POSITION, p),
+        "risk": lambda p, v: _table(v, _RISK, p),
+        "guard": lambda p, v: _table(v, _GUARD, p),
+        "stops": lambda p, v: _table(v, _STOPS, p),
+        "fuse": lambda p, v: _table(v, _FUSE, p),
+        "execution": lambda p, v: _table(v, _EXECUTION, p),
+        "roll": lambda p, v: _table(v, _ROLL, p),
+        "regime": lambda p, v: _table(v, _REGIME, p),
+        "portfolio": lambda p, v: _table(v, _PORTFOLIO, p),
+        "schedule": lambda p, v: _table(v, _SCHEDULE, p),
+        "alert": lambda p, v: _table(v, _ALERT, p),
+    }
+)
+
 
 def _parse_settings(data: Any) -> SettingsConfig:
     """settings.toml：未知键/缺失键/类型错误即报错（设计 §2.5）。"""
-    root = _table(
-        data,
-        {
-            "runtime": lambda p, v: _table(v, _RUNTIME, p),
-            "account": lambda p, v: _table(v, _ACCOUNT, p),
-            "position": lambda p, v: _table(v, _POSITION, p, _POSITION_OPTIONAL),
-            "risk": lambda p, v: _table(v, _RISK, p),
-            "guard": lambda p, v: _table(v, _GUARD, p),
-            "stops": lambda p, v: _table(v, _STOPS, p),
-            "fuse": lambda p, v: _table(v, _FUSE, p),
-            "execution": lambda p, v: _table(v, _EXECUTION, p),
-            "roll": lambda p, v: _table(v, _ROLL, p),
-            "regime": lambda p, v: _table(v, _REGIME, p),
-            "portfolio": lambda p, v: _table(v, _PORTFOLIO, p),
-            "schedule": lambda p, v: _table(v, _SCHEDULE, p),
-            "alert": lambda p, v: _table(v, _ALERT, p),
-        },
-        "settings",
-    )
+    root = _table(data, _SETTINGS_SECTIONS, "settings")
     return SettingsConfig(
         runtime=RuntimeCfg(**root["runtime"]),
         account=AccountCfg(**root["account"]),
@@ -600,10 +700,11 @@ def _parse_settings(data: Any) -> SettingsConfig:
 # ---------------------------------------------------------------------------
 
 _POOL = {
-    "core": _str_tuple,
-    "extended": _str_tuple,
-    "enabled_extended": _str_tuple,
+    "mode": lambda p, v: _str(p, v, ("dynamic",)),
+    "permitted_exchanges": _str_tuple,
+    "excluded_products": _str_tuple,
     "disable_products": _str_tuple,
+    "benchmark": _str_tuple,
 }
 _UNIVERSE_RULES = {
     "min_days_to_expiry": _int,
@@ -615,30 +716,39 @@ _UNIVERSE_RULES = {
     "min_atr_ticks": _num,
     "limit_lock_lookback_days": _int,
     "limit_lock_exclude_days": _int,
+    "limit_lock_tol_ticks": _int,
+    "open_limit_abandon_ticks": _int,
+    "jump_quantile": _num,
+    "jump_window_days": _int,
     "data_clean_days": _int,
     "max_open_min_volume": _int,
 }
-_CORRELATION = {"window_days": _int, "merge_threshold": _num}
+_CORRELATION = {
+    "window_days": _int,
+    "pair_threshold": _num,
+    "max_per_cluster": _int,
+    "max_per_sector": _int,
+    "max_per_sector_direction": _int,
+}
 _PRODUCT = {
     "exchange": _str,
     "sector": _str,
     "cluster": _str,
     "limit_pct": lambda p, v: _num(p, v, allow_nan=True),
 }
+_UNIVERSE_SECTIONS: Mapping[str, Callable[[str, Any], Any]] = MappingProxyType(
+    {
+        "pool": lambda p, v: _table(v, _POOL, p),
+        "rules": lambda p, v: _table(v, _UNIVERSE_RULES, p),
+        "correlation": lambda p, v: _table(v, _CORRELATION, p),
+        "products": lambda p, v: v,
+    }
+)
 
 
 def _parse_universe(data: Any) -> UniverseConfig:
     """universe.toml：limit_pct 允许 nan，其余键不允许（设计 §2.5 缺失值规则）。"""
-    root = _table(
-        data,
-        {
-            "pool": lambda p, v: _table(v, _POOL, p),
-            "rules": lambda p, v: _table(v, _UNIVERSE_RULES, p),
-            "correlation": lambda p, v: _table(v, _CORRELATION, p),
-            "products": lambda p, v: v,
-        },
-        "universe",
-    )
+    root = _table(data, _UNIVERSE_SECTIONS, "universe")
     if not isinstance(root["products"], dict) or not root["products"]:
         _fail("universe.products", "需要至少一个品种表")
     products: dict[str, ProductCfg] = {}
@@ -648,19 +758,24 @@ def _parse_universe(data: Any) -> UniverseConfig:
         table = _table(raw, _PRODUCT, f"universe.products.{name}")
         products[name] = ProductCfg(product=name, **table)
     pool = PoolCfg(**root["pool"])
-    known = set(pool.core) | set(pool.extended)
-    unknown = sorted(set(products) - known)
-    missing = sorted(known - set(products))
+    for exchange in pool.permitted_exchanges:
+        if exchange not in PERMITTED_EXCHANGES:
+            _fail("universe.pool.permitted_exchanges", f"C3a：{exchange} 不在 {list(PERMITTED_EXCHANGES)}")
+    for name, item in products.items():
+        if item.exchange not in pool.permitted_exchanges:
+            _fail(
+                f"universe.products.{name}.exchange",
+                f"C3a：{item.exchange} 不在 permitted_exchanges {list(pool.permitted_exchanges)}",
+            )
+    blocked = set(pool.excluded_products) | set(pool.disable_products)
+    unknown = sorted(blocked - set(products))
     if unknown:
-        _fail("universe.products", f"品种不在 §4.1 池中：{unknown}")
-    if missing:
-        _fail("universe.products", f"缺少 §4.1 品种：{missing}")
-    for name in pool.enabled_extended:
-        if name not in pool.extended:
-            _fail("universe.pool.enabled_extended", f"{name} 不是扩展池品种")
-    for name in pool.disable_products:
-        if name not in known:
-            _fail("universe.pool.disable_products", f"{name} 不在品种池中")
+        _fail("universe.pool", f"排除/禁用清单中的品种不在 [products.*]：{unknown}")
+    if not pool.benchmark:
+        _fail("universe.pool.benchmark", "至少需要一个基准品种（用于快照截止日与数据报告）")
+    missing_benchmark = sorted(set(pool.benchmark) - set(products))
+    if missing_benchmark:
+        _fail("universe.pool.benchmark", f"基准品种不在 [products.*]：{missing_benchmark}")
     return UniverseConfig(
         pool=pool,
         rules=UniverseRulesCfg(**root["rules"]),
@@ -670,8 +785,9 @@ def _parse_universe(data: Any) -> UniverseConfig:
 
 
 # ---------------------------------------------------------------------------
-# strategies.toml（设计 §2.5、§5.3–§5.9）
+# strategies.toml（设计 §2.5、§5.3–§5.11）
 # ---------------------------------------------------------------------------
+
 
 def _period(path: str, value: Any) -> str:
     """信号周期只允许 1H / H4（规则页 C7）。"""
@@ -680,10 +796,18 @@ def _period(path: str, value: Any) -> str:
     return value
 
 
+def _risk_period(path: str, value: Any) -> str:
+    """风险标尺周期只允许 1h / h4（规则页 C5）。"""
+    if not isinstance(value, str) or value not in RISK_PERIODS:
+        _fail(path, f"C5：risk_period 只允许 {list(RISK_PERIODS)}，实际 {value!r}")
+    return value
+
+
 _STRAT_COMMON = {
     "enabled": _bool,
     "scale": lambda p, v: _str(p, v, SCALES),
-    "products": _str_tuple,
+    "max_scale": lambda p, v: _str(p, v, SCALES),
+    "risk_period": _risk_period,
     "max_slots": _int,
     "priority": _int,
     "allow_open": _bool,
@@ -692,11 +816,7 @@ _STRAT_COMMON = {
 }
 _STRAT_EXTRA: Mapping[str, Mapping[str, Callable[[str, Any], Any]]] = MappingProxyType(
     {
-        "A": {
-            "atr_sma_len": _int,
-            "oi_lookback": _int,
-            "oi_sma_len": _int,
-        },
+        "A": {"atr_sma_len": _int, "oi_lookback": _int, "oi_sma_len": _int},
         "B": {
             "ema_fast": _int,
             "ema_slow": _int,
@@ -724,8 +844,20 @@ _STRAT_EXTRA: Mapping[str, Mapping[str, Callable[[str, Any], Any]]] = MappingPro
             "tp_r": _num,
             "adx_exit_add": _num,
         },
+        "E": {"min_active": _int, "ema_d": _int, "ema_1h": _int},
+        "G": {"ema_slope_lookback": _int, "stop_buffer_atr": _num},
+        "I": {"confirm_days": _int, "ema_1h": _int, "pullback_upper_atr": _num},
+        "K": {
+            "kc_len": _int,
+            "theta": _num,
+            "stop_buffer_atr": _num,
+            "tp_r": _num,
+            "adx_exit_add": _num,
+        },
     }
 )
+
+
 _STRAT_PARAMS: Mapping[str, Mapping[str, Callable[[str, Any], Any]]] = MappingProxyType(
     {
         "A": {
@@ -763,13 +895,41 @@ _STRAT_PARAMS: Mapping[str, Mapping[str, Callable[[str, Any], Any]]] = MappingPr
             "adx_max": _num,
             "T": _int,
         },
+        "E": {"L": _int, "K": _int, "mom_min": _num, "T": _int},
+        "G": {
+            "period": _period,
+            "f": _int,
+            "s": _int,
+            "m": _num,
+            "step": _num,
+            "cross_window": _int,
+            "regime": lambda p, v: _str(p, v, REGIME_MODES),
+            "theta": _num,
+            "T": _int,
+        },
+        "I": {
+            "theta_c": _num,
+            "exit_ratio": _num,
+            "entry_window": _int,
+            "regime": lambda p, v: _str(p, v, REGIME_MODES),
+            "theta": _num,
+            "T": _int,
+        },
+        "K": {
+            "k": _num,
+            "N": _int,
+            "W": _int,
+            "adx_max": _num,
+            "env": lambda p, v: _str(p, v, K_ENVS),
+            "T": _int,
+        },
     }
 )
 _TERM_SCHEMA = {"theta_ry": _num, "min_next_volume_ratio": _num}
 
 
 def _parse_params(name: str, raw: Any, path: str) -> Mapping[str, Mapping[str, Any]]:
-    """三档尺度参数表：A–D 必须齐全且只允许三档（设计 §5.3–§5.6）。"""
+    """三档尺度参数表：八个策略都必须齐全且只允许三档（设计 §5.3–§5.10）。"""
     if not isinstance(raw, dict):
         _fail(path, f"类型错误，需要表，实际 {type(raw).__name__}")
     unknown = sorted(set(raw) - set(SCALES))
@@ -785,44 +945,25 @@ def _parse_params(name: str, raw: Any, path: str) -> Mapping[str, Mapping[str, A
     return MappingProxyType(out)
 
 
-def _parse_strategies(data: Any, universe: UniverseConfig) -> StrategiesConfig:
-    root = _table(
-        data,
-        {**{name: (lambda p, v: v) for name in STRATEGY_NAMES}, "term": lambda p, v: _table(v, _TERM_SCHEMA, p)},
-        "strategies",
-    )
-    names = set(universe.products)
+def _parse_strategies(data: Any) -> StrategiesConfig:
+    """strategies.toml：无 products 键（C3a），八个策略键逐字按设计 §2.5。"""
+    sections: dict[str, Callable[[str, Any], Any]] = {
+        name: (lambda p, v: v) for name in STRATEGY_NAMES
+    }
+    sections["term"] = lambda p, v: _table(v, _TERM_SCHEMA, p)
+    root = _table(data, sections, "strategies")
     out: dict[str, StrategyCfg] = {}
     for name in STRATEGY_NAMES:
         path = f"strategies.{name}"
-        raw = root[name]
-        if name == "E":
-            table = _table(raw, {"enabled": _bool}, path)
-            out[name] = StrategyCfg(
-                name=name,
-                enabled=table["enabled"],
-                scale=None,
-                products=(),
-                max_slots=None,
-                priority=None,
-                allow_open=None,
-                term_filter=None,
-                tunable=(),
-                options=MappingProxyType({}),
-                params=MappingProxyType({}),
-            )
-            continue
         schema = {**_STRAT_COMMON, **_STRAT_EXTRA[name]}
-        table = _table(raw, schema, path, optional={"params": lambda p, v: v})
-        unknown_products = sorted(set(table["products"]) - names)
-        if unknown_products:
-            _fail(f"{path}.products", f"品种不在 universe.toml 中：{unknown_products}")
+        table = _table(root[name], schema, path, optional={"params": lambda p, v: v})
         opts = {key: table[key] for key in _STRAT_EXTRA[name]}
         out[name] = StrategyCfg(
             name=name,
             enabled=table["enabled"],
             scale=table["scale"],
-            products=table["products"],
+            max_scale=table["max_scale"],
+            risk_period=table["risk_period"],
             max_slots=table["max_slots"],
             priority=table["priority"],
             allow_open=table["allow_open"],
@@ -831,46 +972,68 @@ def _parse_strategies(data: Any, universe: UniverseConfig) -> StrategiesConfig:
             options=MappingProxyType(opts),
             params=_parse_params(name, table["params"], f"{path}.params"),
         )
-    return StrategiesConfig(
-        strategies=MappingProxyType(out),
-        term=TermCfg(**root["term"]),
-    )
+    return StrategiesConfig(strategies=MappingProxyType(out), term=TermCfg(**root["term"]))
 
 
 # ---------------------------------------------------------------------------
-# costs.toml（设计 §7.2）
+# costs.toml（设计 §7.2：徽商期货 [broker] 规则）
 # ---------------------------------------------------------------------------
 
+_BROKER = {
+    "name": _str,
+    "fee_ratio": _num,
+    "fee_floor": _str,
+    "close_today_mult": _num,
+    "margin_add": _num,
+    "confirmed": _str,
+}
 _COST_DEFAULT = {
     "slip_entry_ticks": _int,
     "slip_exit_ticks": _int,
     "slip_stop_ticks": _int,
     "slip_session_open_extra": _int,
     "fee_markup": _num,
-    "margin_markup": _num,
 }
-_COST_SCENARIO = {"slip_mult": _num, "fee_mult": _num}
+_COST_SCENARIO = {"slip_mult": _num, "fee_mult": _num, "margin_add_stress": _num}
 _COST_PRODUCT = {
-    "fee_type": lambda p, v: _str(p, v, FEE_TYPES),
     "open_fee": lambda p, v: _num(p, v, allow_nan=True),
     "close_fee": lambda p, v: _num(p, v, allow_nan=True),
     "close_today_fee": lambda p, v: _num(p, v, allow_nan=True),
     "broker_margin_rate": lambda p, v: _num(p, v, allow_nan=True),
 }
-SCENARIO_NAMES: tuple[str, ...] = ("base", "stress", "extreme")
+
+
+def _check_broker(broker: BrokerCfg) -> None:
+    """规则页 Q8： [broker] 的数值必须等于设计 §7.2，AI 不得修改。"""
+    errors: list[str] = []
+    if broker.name != BROKER_NAME:
+        errors.append(f"[broker].name 必须为 {BROKER_NAME!r}，实际 {broker.name!r}")
+    if abs(broker.fee_ratio - BROKER_FEE_RATIO) > 1e-12:
+        errors.append(f"[broker].fee_ratio 必须为 {BROKER_FEE_RATIO}，实际 {broker.fee_ratio}")
+    if broker.fee_floor != BROKER_FEE_FLOOR:
+        errors.append(f"[broker].fee_floor 必须为 {BROKER_FEE_FLOOR!r}，实际 {broker.fee_floor!r}")
+    if abs(broker.close_today_mult - BROKER_CLOSE_TODAY_MULT) > 1e-12:
+        errors.append(
+            f"[broker].close_today_mult 必须为 {BROKER_CLOSE_TODAY_MULT}，实际 {broker.close_today_mult}"
+        )
+    if abs(broker.margin_add - BROKER_MARGIN_ADD) > 1e-12:
+        errors.append(f"[broker].margin_add 必须为 {BROKER_MARGIN_ADD}，实际 {broker.margin_add}")
+    if errors:
+        raise ConfigError("costs：" + "；".join(errors) + "（设计 §7.2、规则页 Q8）")
 
 
 def _parse_costs(data: Any, universe: UniverseConfig) -> CostsConfig:
-    """costs.toml：费率与保证金率允许 nan，其余键不允许（设计 §7.2）。"""
-    product_names = set(universe.products)
+    """costs.toml：[broker] 不得为 nan；品种覆盖节允许 nan（设计 §7.2）。"""
     if not isinstance(data, dict):
         _fail("costs", f"类型错误，需要表，实际 {type(data).__name__}")
-    unknown = sorted(set(data) - {"default", "scenario"} - product_names)
+    unknown = sorted(set(data) - {"broker", "default", "scenario", "products"})
     if unknown:
         _fail("costs", f"未知键 {unknown}")
-    for key in ("default", "scenario"):
+    for key in ("broker", "default", "scenario"):
         if key not in data:
             _fail("costs", f"缺失键 {key!r}")
+    broker = BrokerCfg(**_table(data["broker"], _BROKER, "costs.broker"))
+    _check_broker(broker)
     default = CostDefaultsCfg(**_table(data["default"], _COST_DEFAULT, "costs.default"))
     scenarios_raw = data["scenario"]
     if not isinstance(scenarios_raw, dict):
@@ -887,17 +1050,21 @@ def _parse_costs(data: Any, universe: UniverseConfig) -> CostsConfig:
         )
         for name in SCENARIO_NAMES
     }
-    missing_products = sorted(product_names - set(data))
-    if missing_products:
-        _fail("costs", f"缺少品种费率表 {missing_products}")
-    products = {}
-    for name in sorted(product_names):
-        table = _table(data[name], _COST_PRODUCT, f"costs.{name}")
-        products[name] = CostProductCfg(product=name, **table)
+    overrides_raw = data.get("products", {})
+    if not isinstance(overrides_raw, dict):
+        _fail("costs.products", "类型错误，需要表")
+    overrides: dict[str, CostProductCfg] = {}
+    unknown_products = sorted(set(overrides_raw) - set(universe.products))
+    if unknown_products:
+        _fail("costs.products", f"品种不在 universe.toml 中：{unknown_products}")
+    for name, raw in overrides_raw.items():
+        table = _table(raw, _COST_PRODUCT, f"costs.products.{name}")
+        overrides[name] = CostProductCfg(product=name, **table)
     return CostsConfig(
+        broker=broker,
         default=default,
         scenarios=MappingProxyType(scenarios),
-        products=MappingProxyType(products),
+        products=MappingProxyType(overrides),
     )
 
 
@@ -928,23 +1095,28 @@ def validate_constraints(cfg: Config) -> None:
         1 <= pos.conditional_max_products <= 4,
         f"C3：conditional_max_products 必须 1..4，实际 {pos.conditional_max_products}",
     )
-    if pos.max_products_cap is not None:
-        _require(1 <= pos.max_products_cap <= 4, "C3：overlay max_products_cap 必须 1..4")
-        _require(
-            pos.max_products_cap <= max(caps),
-            f"C3：overlay max_products_cap {pos.max_products_cap} 超过档位上限 {max(caps)}",
-        )
+    _require(1 <= pos.max_products_cap <= 4, f"C3：max_products_cap 必须 1..4，实际 {pos.max_products_cap}")
+    _require(
+        pos.max_products_cap <= max(caps),
+        f"C3：max_products_cap {pos.max_products_cap} 超过档位上限 {max(caps)}",
+    )
     _require(risk.margin_target_pct <= 0.45, f"C3：margin_target_pct 不得高于 0.45，实际 {risk.margin_target_pct}")
     _require(risk.margin_hard_pct <= 0.50, f"C3：margin_hard_pct 不得高于 0.50，实际 {risk.margin_hard_pct}")
     _require(risk.margin_target_pct <= risk.margin_hard_pct, "C3：margin_target_pct 不得高于 margin_hard_pct")
 
-    # C4：单手保证金与单笔亏损上限
-    _require(risk.per_lot_margin_cap <= 5000, f"C4：per_lot_margin_cap 不得高于 5000，实际 {risk.per_lot_margin_cap}")
-    _require(risk.per_trade_cap <= 600, f"C4：per_trade_cap 不得高于 600，实际 {risk.per_trade_cap}")
+    # C4：单手保证金与单笔风险的资金比例
+    _require(
+        risk.per_lot_margin_pct <= 0.1667,
+        f"C4：per_lot_margin_pct 不得高于 0.1667，实际 {risk.per_lot_margin_pct}",
+    )
     _require(risk.per_trade_pct <= 0.02, f"C4：per_trade_pct 不得高于 0.02，实际 {risk.per_trade_pct}")
     _require(
-        risk.caution_r_max <= risk.per_trade_cap,
-        f"C4：caution_r_max {risk.caution_r_max} 不得高于 per_trade_cap {risk.per_trade_cap}",
+        risk.caution_r_pct <= risk.per_trade_pct,
+        f"C4：caution_r_pct {risk.caution_r_pct} 不得高于 per_trade_pct {risk.per_trade_pct}",
+    )
+    _require(
+        0.0 < risk.pool_feasible_ratio <= 1.0,
+        f"C4：pool_feasible_ratio 必须在 (0, 1]，实际 {risk.pool_feasible_ratio}",
     )
 
     # C5：止损参数
@@ -973,14 +1145,30 @@ def validate_constraints(cfg: Config) -> None:
         f"{guard.recover_dd}/{guard.caution_dd}/{guard.halt_dd}/{guard.flatten_dd}",
     )
 
-    # C7：信号周期只允许 1H / H4
+    # C5/C7：每个策略的风险标尺与信号周期（解析阶段已限制取值，这里复核并检查尺度顺序）
     for name, strat in cfg.strategies.strategies.items():
+        _require(strat.risk_period in RISK_PERIODS, f"C5：strategies.{name}.risk_period={strat.risk_period!r}")
         for scale, params in strat.params.items():
             period = params.get("period")
             if period is not None:
                 _require(
                     period in SIGNAL_PERIODS,
                     f"C7：strategies.{name}.params.{scale}.period={period!r} 不属于 {list(SIGNAL_PERIODS)}",
+                )
+        _require(
+            bool(cfg.overlays) or SCALE_RANK[strat.scale] <= SCALE_RANK[strat.max_scale],
+            f"strategies.{name}.scale={strat.scale} 比 max_scale={strat.max_scale} 更激进（设计 §1.6 只能收紧）",
+        )
+        _require(
+            len(strat.tunable) <= 4,
+            f"strategies.{name}.tunable 可调参数不得超过 4 个（设计 §7.4 第 3 条），实际 {list(strat.tunable)}",
+        )
+        # 设计 §2.5：D 的空头阈值恒等于 100 − 多头阈值
+        if name == "D":
+            for scale, params in strat.params.items():
+                _require(
+                    abs(float(params["rsi_short"]) - (100.0 - float(params["rsi_long"]))) < 1e-9,
+                    f"strategies.D.params.{scale}.rsi_short 必须等于 100 − rsi_long",
                 )
 
     # 设计附加限制（第 1 号指令二.1）
@@ -989,7 +1177,7 @@ def validate_constraints(cfg: Config) -> None:
     lows = [low for low, _ in pos.max_products_tiers]
     _require(
         lows == sorted(lows) and len(set(lows)) == len(lows),
-        f"max_products_tiers 的权益下限必须严格递增，实际 {lows}",
+        f"max_products_tiers 的 E_ref 下限必须严格递增，实际 {lows}",
     )
 
 
@@ -1000,7 +1188,7 @@ def _build(raw: Mapping[str, Any], *, source: str, frozen_dir: str = "", overlay
             raise ConfigError(f"缺少配置文件：{key}.toml")
     settings = _parse_settings(raw["settings"])
     universe = _parse_universe(raw["universe"])
-    strategies = _parse_strategies(raw["strategies"], universe)
+    strategies = _parse_strategies(raw["strategies"])
     costs = _parse_costs(raw["costs"], universe)
     cfg = Config(
         settings=settings,
@@ -1090,30 +1278,34 @@ def verify_sha256sums(frozen_dir: str | Path, required: tuple[str, ...] = FROZEN
 
 
 def _apply_overlay(raw: dict[str, Any], cfg: Config, data: Any, path: Path) -> None:
-    """把一份 overlay 合入原始 dict，逐键校验"只能收紧"（设计 §1.6）。"""
+    """把一份 overlay 合入原始 dict，逐键校验"只能收紧"（设计 §1.6）。
+
+    节名写成"目标文件名.节名"，允许的键仅有 [settings.position].max_products_cap、
+    [strategies.<X>].allow_open、[strategies.<X>].max_scale、[universe.pool].disable_products。
+    """
     label = str(path)
     if not isinstance(data, dict):
         _fail(label, f"overlay 必须是表，实际 {type(data).__name__}")
-    unknown = sorted(set(data) - {"position", "strategies", "universe"})
+    unknown = sorted(set(data) - {"settings", "strategies", "universe"})
     if unknown:
         _fail(label, f"overlay 不允许的段 {unknown}")
-    if "position" in data:
-        section = data["position"]
-        if not isinstance(section, dict):
-            _fail(f"{label}.position", "需要表")
-        bad = sorted(set(section) - set(_POSITION_OPTIONAL))
+    if "settings" in data:
+        section = data["settings"]
+        if not isinstance(section, dict) or set(section) != {"position"}:
+            _fail(f"{label}.settings", "overlay 只允许 [settings.position]")
+        position = section["position"]
+        if not isinstance(position, dict):
+            _fail(f"{label}.settings.position", "需要表")
+        bad = sorted(set(position) - {"max_products_cap"})
         if bad:
-            _fail(f"{label}.position", f"overlay 不允许的键 {bad}")
-        if "max_products_cap" in section:
-            cap = _int(f"{label}.position.max_products_cap", section["max_products_cap"])
-            current = cfg.settings.position.max_products_cap
-            tiers_max = max(t[1] for t in cfg.settings.position.max_products_tiers)
-            ceiling = tiers_max if current is None else min(current, tiers_max)
-            if cap < 1 or cap > 4:
-                _fail(f"{label}.position.max_products_cap", "取值必须在 1..4（C3）")
-            if cap > ceiling:
-                _fail(f"{label}.position.max_products_cap", f"overlay 只能收紧：{cap} > 当前上限 {ceiling}")
-            raw["settings"]["position"]["max_products_cap"] = cap
+            _fail(f"{label}.settings.position", f"overlay 不允许的键 {bad}")
+        cap = _int(f"{label}.settings.position.max_products_cap", position["max_products_cap"])
+        current = int(cfg.settings.position.max_products_cap)
+        if cap < 1 or cap > 4:
+            _fail(f"{label}.settings.position.max_products_cap", "取值必须在 1..4（C3）")
+        if cap > current:
+            _fail(f"{label}.settings.position.max_products_cap", f"overlay 只能收紧：{cap} > 当前上限 {current}")
+        raw["settings"]["position"]["max_products_cap"] = cap
     if "strategies" in data:
         section = data["strategies"]
         if not isinstance(section, dict):
@@ -1126,40 +1318,36 @@ def _apply_overlay(raw: dict[str, Any], cfg: Config, data: Any, path: Path) -> N
             base = cfg.strategies.strategies[name]
             for key, value in values.items():
                 if key == "allow_open":
-                    if not isinstance(value, bool):
-                        _fail(f"{label}.strategies.{name}.allow_open", "需要布尔值")
+                    _bool(f"{label}.strategies.{name}.allow_open", value)
                     if value:
                         _fail(f"{label}.strategies.{name}.allow_open", "overlay 只能把 allow_open 由 true 改为 false")
-                    if base.allow_open is None:
-                        _fail(f"{label}.strategies.{name}.allow_open", f"策略 {name} 没有 allow_open 键")
                     raw["strategies"][name]["allow_open"] = False
                 elif key == "max_scale":
                     scale = _str(f"{label}.strategies.{name}.max_scale", value, SCALES)
-                    current_scale = base.scale
-                    if current_scale is None:
-                        _fail(f"{label}.strategies.{name}.max_scale", f"策略 {name} 没有尺度参数")
-                    if SCALE_RANK[scale] > SCALE_RANK[current_scale]:
+                    if SCALE_RANK[scale] > SCALE_RANK[base.max_scale]:
                         _fail(
                             f"{label}.strategies.{name}.max_scale",
-                            f"overlay 只能向保守移动：{scale} 比当前 {current_scale} 更激进",
+                            f"overlay 只能向保守移动：{scale} 比当前 {base.max_scale} 更激进",
                         )
-                    raw["strategies"][name]["scale"] = scale
+                    raw["strategies"][name]["max_scale"] = scale
                 else:
                     _fail(f"{label}.strategies.{name}", f"overlay 不允许的键 {key!r}")
     if "universe" in data:
         section = data["universe"]
-        if not isinstance(section, dict):
-            _fail(f"{label}.universe", "需要表")
-        bad = sorted(set(section) - {"disable_products"})
+        if not isinstance(section, dict) or set(section) != {"pool"}:
+            _fail(f"{label}.universe", "overlay 只允许 [universe.pool]")
+        pool = section["pool"]
+        if not isinstance(pool, dict):
+            _fail(f"{label}.universe.pool", "需要表")
+        bad = sorted(set(pool) - {"disable_products"})
         if bad:
-            _fail(f"{label}.universe", f"overlay 不允许的键 {bad}")
-        if "disable_products" in section:
-            names = _str_tuple(f"{label}.universe.disable_products", section["disable_products"])
-            unknown_names = sorted(set(names) - set(cfg.universe.products))
-            if unknown_names:
-                _fail(f"{label}.universe.disable_products", f"未知品种 {unknown_names}")
-            merged = sorted(set(cfg.universe.pool.disable_products) | set(names))
-            raw["universe"]["pool"]["disable_products"] = merged
+            _fail(f"{label}.universe.pool", f"overlay 不允许的键 {bad}")
+        names = _str_tuple(f"{label}.universe.pool.disable_products", pool["disable_products"])
+        unknown_names = sorted(set(names) - set(cfg.universe.products))
+        if unknown_names:
+            _fail(f"{label}.universe.pool.disable_products", f"未知品种 {unknown_names}")
+        merged = sorted(set(cfg.universe.pool.disable_products) | set(names))
+        raw["universe"]["pool"]["disable_products"] = merged
 
 
 def load_research(config_dir: str | Path) -> Config:
@@ -1199,13 +1387,3 @@ def load_config(config_dir: str | Path, frozen_dir: str | Path | None = None) ->
     if frozen_dir is None or str(frozen_dir) == "":
         return load_research(config_dir)
     return load_runtime(frozen_dir, config_dir)
-
-
-
-
-
-
-
-
-
-

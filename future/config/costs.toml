@@ -1,136 +1,35 @@
+# 决策用成本（设计 05-backtest-rollout.md §7.2）。[broker] 为使用者确认的徽商期货费率，
+# AI 不得修改；实际费率差异只写 state/costs_actual.toml（§7.9）。
+
+[broker]
+name = "徽商期货"
+fee_ratio = 0.0001                         # 单边手续费 = 成交额 × 0.0001（开仓、平昨各一次）
+fee_floor = "exchange"                     # 单边手续费不低于交易所标准
+close_today_mult = 3.0                     # 平今单边手续费 = 3 × 开仓单边手续费
+margin_add = 0.01                          # 保证金率 = 交易所保证金率 + 0.01
+confirmed = "使用者确认：手续费按成交额 0.01%，保证金为交易所标准 + 1%"   # 仅记录来源
+
 [default]
 slip_entry_ticks = 1
 slip_exit_ticks = 1
 slip_stop_ticks = 2
-slip_session_open_extra = 1     # 时段首根 K 线额外滑点
-fee_markup = 1.0                # 交易所手续费之上的期货公司加收倍数
-margin_markup = 1.0
+slip_session_open_extra = 1                # 时段首根 K 线额外滑点
+fee_markup = 1.0                           # 在 [broker] 规则之上的额外倍数（保留 1.0）
 
 [scenario.base]
 slip_mult = 1
 fee_mult = 1.0
+margin_add_stress = 0.0
+
 [scenario.stress]
 slip_mult = 2
 fee_mult = 1.5
+margin_add_stress = 0.01                   # 模拟节假日与极端行情时交易所临时上调保证金
+
 [scenario.extreme]
 slip_mult = 3
 fee_mult = 2.0
+margin_add_stress = 0.02
 
-[c]
-fee_type = "per_lot"            # per_lot（元/手） | ratio（成交额比例）
-open_fee = 1.2                 # 行情实测占位（2026-12-01 P3），待实际费率替换
-close_fee = 1.2
-close_today_fee = 1.2
-broker_margin_rate = 0.07         # 行情实测口径，期货公司实收通常更高
-
-[m]
-fee_type = "per_lot"
-open_fee = 1.5                 # 行情实测占位（2026-12-01 P3），待实际费率替换
-close_fee = 1.5
-close_today_fee = 1.5
-broker_margin_rate = 0.07         # 行情实测口径，期货公司实收通常更高
-
-[RM]
-fee_type = "per_lot"
-open_fee = 1.5                 # 行情实测占位（2026-12-01 P3），待实际费率替换
-close_fee = 1.5
-close_today_fee = 1.5
-broker_margin_rate = 0.07         # 行情实测口径，期货公司实收通常更高
-
-[MA]
-fee_type = "per_lot"
-open_fee = 3.179                 # 行情实测占位（2026-12-01 P3），待实际费率替换
-close_fee = 3.179
-close_today_fee = 3.179
-broker_margin_rate = 0.07         # 行情实测口径，期货公司实收通常更高
-
-[TA]
-fee_type = "per_lot"
-open_fee = 3.0                 # 行情实测占位（2026-12-01 P3），待实际费率替换
-close_fee = 3.0
-close_today_fee = 3.0
-broker_margin_rate = 0.07         # 行情实测口径，期货公司实收通常更高
-
-[v]
-fee_type = "per_lot"
-open_fee = 1.0                 # 行情实测占位（2026-12-01 P3），待实际费率替换
-close_fee = 1.0
-close_today_fee = 1.0
-broker_margin_rate = 0.07         # 行情实测口径，期货公司实收通常更高
-
-[bu]
-fee_type = "per_lot"
-open_fee = 2.165                 # 行情实测占位（2026-12-01 P3），待实际费率替换
-close_fee = 2.165
-close_today_fee = 2.165
-broker_margin_rate = 0.12         # 行情实测口径，期货公司实收通常更高
-
-[rb]
-fee_type = "per_lot"
-open_fee = 0.3071                 # 行情实测占位（2026-12-01 P3），待实际费率替换
-close_fee = 0.3071
-close_today_fee = 0.3071
-broker_margin_rate = 0.07         # 行情实测口径，期货公司实收通常更高
-
-[FG]
-fee_type = "per_lot"
-open_fee = 2.0                 # 行情实测占位（2026-12-01 P3），待实际费率替换
-close_fee = 2.0
-close_today_fee = 2.0
-broker_margin_rate = 0.09         # 行情实测口径，期货公司实收通常更高
-
-[SA]
-fee_type = "per_lot"
-open_fee = 1.946                 # 行情实测占位（2026-12-01 P3），待实际费率替换
-close_fee = 1.946
-close_today_fee = 1.946
-broker_margin_rate = 0.08         # 行情实测口径，期货公司实收通常更高
-
-[hc]
-fee_type = "per_lot"
-open_fee = 3.191                 # 行情实测占位（2026-12-01 P3），待实际费率替换
-close_fee = 3.191
-close_today_fee = 3.191
-broker_margin_rate = 0.07         # 行情实测口径，期货公司实收通常更高
-
-[eg]
-fee_type = "per_lot"
-open_fee = 3.0                 # 行情实测占位（2026-12-01 P3），待实际费率替换
-close_fee = 3.0
-close_today_fee = 3.0
-broker_margin_rate = 0.07         # 行情实测口径，期货公司实收通常更高
-
-[pp]
-fee_type = "per_lot"
-open_fee = 1.0                 # 行情实测占位（2026-12-01 P3），待实际费率替换
-close_fee = 1.0
-close_today_fee = 1.0
-broker_margin_rate = 0.07         # 行情实测口径，期货公司实收通常更高
-
-[l]
-fee_type = "per_lot"
-open_fee = 1.0                 # 行情实测占位（2026-12-01 P3），待实际费率替换
-close_fee = 1.0
-close_today_fee = 1.0
-broker_margin_rate = 0.07         # 行情实测口径，期货公司实收通常更高
-
-[fu]
-fee_type = "per_lot"
-open_fee = 0.3974                 # 行情实测占位（2026-12-01 P3），待实际费率替换
-close_fee = 0.3974
-close_today_fee = 0.3974
-broker_margin_rate = 0.16         # 行情实测口径，期货公司实收通常更高
-
-[SR]
-fee_type = "per_lot"
-open_fee = 2.0                 # 行情实测占位（2026-12-01 P3），待实际费率替换
-close_fee = 2.0
-close_today_fee = 2.0
-broker_margin_rate = 0.06         # 行情实测口径，期货公司实收通常更高
-
-[cs]
-fee_type = "per_lot"
-open_fee = 1.5                 # 行情实测占位（2026-12-01 P3），待实际费率替换
-close_fee = 1.5
-close_today_fee = 1.5
-broker_margin_rate = 0.06         # 行情实测口径，期货公司实收通常更高
+# 品种覆盖节（可选）：未列出的品种与值为 nan 的字段均按 [broker] 规则。
+# 字段：open_fee、close_fee、close_today_fee（元/手）、broker_margin_rate（比率）。

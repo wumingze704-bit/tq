@@ -43,6 +43,11 @@ def intent(direction: int = 1, stop_dist: float = 12.0) -> OrderIntent:
         direction=direction,
         ref_price=1400.0,
         stop_dist=stop_dist,
+        strategy="A",
+        scale="normal",
+        risk_period="1h",
+        risk_atr=12.0,
+        ladder_step=None,
         reason="test",
     )
 

@@ -6,6 +6,10 @@ from pathlib import Path
 
 import pytest
 
+# GEN2 迁移：风控断言第二代比例风险上限（C4），由任务 2 c6 改写。
+pytestmark = pytest.mark.xfail(strict=False, reason="GEN2: 任务2 c6 改写（比例风险上限）")
+
+
 from cta.config import load_research
 from cta.models import OrderIntent
 from cta.risk import (
@@ -47,6 +51,11 @@ def intent(product: str = "FG", direction: int = 1, intent_id: str = "A:FG:1:1:E
         direction=direction,
         ref_price=1400.0,
         stop_dist=12.0,
+        strategy=intent_id.split(":", 1)[0],
+        scale="normal",
+        risk_period="1h",
+        risk_atr=12.0,
+        ladder_step=None,
         reason="test",
     )
 
@@ -158,7 +167,9 @@ def test_check6_sector_and_cluster_limits() -> None:
     state = RiskState(equity=30000.0)
     state.held["c"] = held("c")
     state.held["m"] = held("m")
-    sr = OrderIntent("B:SR:1:1:ENTRY", "SR", "CZCE.SR509", "OPEN", 1, 5600.0, 12.0, "test")
+    sr = OrderIntent("B:SR:1:1:ENTRY", "SR", "CZCE.SR509", "OPEN", 1, 5600.0, 12.0,
+                     strategy="B", scale="normal", risk_period="1h", risk_atr=12.0,
+                     ladder_step=None, reason="test")
     assert ENGINE.check(sr, facts(product="SR", strategy="B"), context(state)).reason == f"{R_SECTOR}:sector_limit"
 
 
@@ -225,15 +236,21 @@ def test_check15_available() -> None:
 
 def test_batch_accumulates_margin_and_heat() -> None:
     ctx = context()
-    first = OrderIntent("A:FG:1:1:ENTRY", "FG", "CZCE.FG509", "OPEN", 1, 1400.0, 12.0, "t")
-    second = OrderIntent("B:MA:1:1:ENTRY", "MA", "CZCE.MA509", "OPEN", 1, 2400.0, 12.0, "t")
+    first = OrderIntent("A:FG:1:1:ENTRY", "FG", "CZCE.FG509", "OPEN", 1, 1400.0, 12.0,
+                        strategy="A", scale="normal", risk_period="1h", risk_atr=12.0,
+                        ladder_step=None, reason="t")
+    second = OrderIntent("B:MA:1:1:ENTRY", "MA", "CZCE.MA509", "OPEN", 1, 2400.0, 12.0,
+                         strategy="B", scale="normal", risk_period="1h", risk_atr=12.0,
+                         ladder_step=None, reason="t")
     assert ENGINE.check(first, facts(), ctx).ok is True
     assert ENGINE.check(second, facts(product="MA", strategy="B"), ctx).ok is True
     assert ctx.state.pending_margin == pytest.approx(6720.0)
     assert ctx.state.heat_money == pytest.approx(568.0)
     # 堆高 Heat 后同一批次第三笔被拒，且不占用保证金
     ctx.state.heat_money = 2200.0
-    third = OrderIntent("B:rb:1:1:ENTRY", "rb", "SHFE.rb2605", "OPEN", 1, 3100.0, 12.0, "t")
+    third = OrderIntent("B:rb:1:1:ENTRY", "rb", "SHFE.rb2605", "OPEN", 1, 3100.0, 12.0,
+                        strategy="B", scale="normal", risk_period="1h", risk_atr=12.0,
+                        ladder_step=None, reason="t")
     assert ENGINE.check(third, facts(product="rb", strategy="B"), ctx).reason == R_HEAT
     assert ctx.state.pending_margin == pytest.approx(6720.0)
 

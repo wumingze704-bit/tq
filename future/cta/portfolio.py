@@ -148,6 +148,11 @@ class Portfolio:
                     direction=int(signal.direction),
                     ref_price=float(signal.ref_price),
                     stop_dist=0.0,
+                    strategy=signal.strategy,
+                    scale=signal.scale,
+                    risk_period=signal.risk_period,
+                    risk_atr=float(signal.atr),
+                    ladder_step=None,
                     reason=signal.reason or EXIT_STRATEGY,
                 )
             )
@@ -206,6 +211,11 @@ class Portfolio:
                 direction=int(signal.direction),
                 ref_price=float(signal.ref_price),
                 stop_dist=float(signal.stop_dist or 0.0),
+                strategy=signal.strategy,
+                scale=signal.scale,
+                risk_period=signal.risk_period,
+                risk_atr=float(signal.atr),
+                ladder_step=signal.ladder_step,
                 reason=signal.reason,
             )
             check = self._risk.check(

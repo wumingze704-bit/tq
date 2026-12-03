@@ -1,8 +1,14 @@
+# 交易池与品种元数据（设计 00-overview.md §2.5、02-risk.md §4.1–§4.3）。
+# 候选品种 = permitted_exchanges 内全部商品期货，排除 excluded_products；
+# [products.*] 由 scripts/discover_products.py 生成（01-data.md §3.10），此处为基准 10 个品种
+# 与第一代已入池品种，任务 1 c9 补齐全市场。
+
 [pool]
-core = ["c", "m", "RM", "MA", "TA", "v", "bu", "rb", "FG", "SA"]
-extended = ["hc", "eg", "pp", "l", "fu", "SR", "cs"]
-enabled_extended = []                      # 扩展品种通过 05 §7.4–§7.5 验证后才加入
-disable_products = []
+mode = "dynamic"                           # 只允许 dynamic（02 §4.1、§4.2）
+permitted_exchanges = ["SHFE", "DCE", "CZCE", "GFEX"]   # INE、CFFEX 不在内（02 §4.1）
+excluded_products = []                     # 永久排除的品种代码（账户权限、交易规则不适用）
+disable_products = []                      # 运行期禁止开仓（overlay 可追加）
+benchmark = ["c", "m", "RM", "MA", "TA", "v", "bu", "rb", "FG", "SA"]   # 只用于快照截止日、research_start 与数据报告抽查
 
 [rules]                                    # 02-risk.md §4.2
 min_days_to_expiry = 30
@@ -14,12 +20,19 @@ feasible_slip_ticks = 2
 min_atr_ticks = 6
 limit_lock_lookback_days = 3
 limit_lock_exclude_days = 5
+limit_lock_tol_ticks = 2                   # 封板判定：high == low 且距涨跌停价 ≤ N 跳
+open_limit_abandon_ticks = 1               # 开盘价距开仓方向停板 ≤ N 跳时放弃开仓（05 §7.1）
+jump_quantile = 0.995                      # 异常跳变阈值的历史分位（01 §3.7）
+jump_window_days = 250
 data_clean_days = 20
 max_open_min_volume = 1
 
 [correlation]                              # 02-risk.md §4.3
 window_days = 60
-merge_threshold = 0.7
+pair_threshold = 0.7                        # 相关对阈值（只做两两限制，不合并）
+max_per_cluster = 1
+max_per_sector = 2
+max_per_sector_direction = 2
 
 [products.c]
 exchange = "DCE"
@@ -113,8 +126,8 @@ limit_pct = 0.18
 
 [products.SR]
 exchange = "CZCE"
-sector = "农产品"
-cluster = "软商品"
+sector = "软商品"
+cluster = "白糖"
 limit_pct = 0.05
 
 [products.cs]

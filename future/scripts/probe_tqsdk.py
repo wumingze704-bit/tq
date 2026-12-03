@@ -147,7 +147,7 @@ def item_p1(date_tag: str) -> dict:
     api = _api()
     detail = {"products": {}, "wait_seconds": P1_WAIT_SECONDS}
     try:
-        for name in uni["core"]:
+        for name in uni["pool"]["benchmark"]:
             symbol = _main_symbol(name, uni["products"][name]["exchange"])
             frame = api.get_kline_serial(symbol, 3600, data_length=8000)
             ready = _wait_until(api, lambda f=frame: _settled_rows(f) > 0, P1_WAIT_SECONDS)
@@ -157,7 +157,7 @@ def item_p1(date_tag: str) -> dict:
     finally:
         api.close()
     ready_count = sum(1 for item in detail["products"].values() if item["ready"])
-    status = "ok" if ready_count == len(uni["core"]) else "fail"
+    status = "ok" if ready_count == len(uni["pool"]["benchmark"]) else "fail"
     return {"status": status, "detail": detail}
 
 
@@ -166,7 +166,7 @@ def item_p2(date_tag: str) -> dict:
     api = _api()
     detail = {"products": {}, "wait_seconds": P1_WAIT_SECONDS}
     try:
-        for name in uni["core"]:
+        for name in uni["pool"]["benchmark"]:
             symbol = _main_symbol(name, uni["products"][name]["exchange"])
             frame = api.get_kline_serial(symbol, 86400, data_length=8000)
             ready = _wait_until(api, lambda f=frame: _settled_rows(f) > 0, P1_WAIT_SECONDS)
@@ -187,7 +187,7 @@ def item_p2(date_tag: str) -> dict:
     finally:
         api.close()
     ready_count = sum(1 for item in detail["products"].values() if item["ready"])
-    status = "ok" if ready_count == len(uni["core"]) else "fail"
+    status = "ok" if ready_count == len(uni["pool"]["benchmark"]) else "fail"
     return {"status": status, "detail": detail}
 
 
@@ -218,7 +218,7 @@ def item_p3(date_tag: str) -> dict:
     api = _api()
     detail = {"products": {}, "fields": list(P3_FIELDS)}
     try:
-        for name in uni["core"] + uni["extended"]:
+        for name in sorted(uni["products"]):
             symbol = _main_symbol(name, uni["products"][name]["exchange"])
             quote = api.get_quote(symbol)
             _wait_until(api, lambda q=quote: bool(q.underlying_symbol) or bool(q.datetime), 20)
@@ -261,7 +261,7 @@ P4_CANDIDATES = (2000, 1500, 1000, 500, 250)
 def item_p4(date_tag: str) -> dict:
     uni = _universe()
     api = _api()
-    symbols = [_main_symbol(name, uni["products"][name]["exchange"]) for name in uni["core"]]
+    symbols = [_main_symbol(name, uni["products"][name]["exchange"]) for name in uni["pool"]["benchmark"]]
     attempts: list[dict] = []
     chosen = None
     chosen_n = 0
@@ -283,7 +283,7 @@ def item_p4(date_tag: str) -> dict:
                 fully_served = True
         products: dict[str, dict] = {}
         if chosen is not None:
-            for name, symbol in zip(uni["core"], symbols):
+            for name, symbol in zip(uni["pool"]["benchmark"], symbols):
                 series = chosen[symbol].astype(str)
                 contracts = [item for item in series.tolist() if item and item.lower() != "nan"]
                 unique: list[str] = []
@@ -319,7 +319,7 @@ def item_p5(date_tag: str) -> dict:
     uni = _universe()
     stored = (_load_probe(date_tag).get("items", {}).get("P4", {}) or {}).get("detail", {})
     max_n = int(stored.get("max_n") or 0) or 500
-    symbols = [_main_symbol(name, uni["products"][name]["exchange"]) for name in uni["core"]]
+    symbols = [_main_symbol(name, uni["products"][name]["exchange"]) for name in uni["pool"]["benchmark"]]
     detail = {"max_n_used": max_n, "source": "P4" if stored.get("products") else "self",
               "products": {}}
     api = _api()
@@ -329,7 +329,7 @@ def item_p5(date_tag: str) -> dict:
         except Exception as exc:  # noqa: BLE001
             roll = api.query_his_cont_quotes(symbols, 250)
             detail["fallback"] = f"{type(exc).__name__}: {exc}"
-        for name, symbol in zip(uni["core"], symbols):
+        for name, symbol in zip(uni["pool"]["benchmark"], symbols):
             quote = api.get_quote(symbol)
             _wait_until(api, lambda q=quote: bool(q.underlying_symbol), 20)
             underlying = quote.underlying_symbol
@@ -410,7 +410,7 @@ def item_p7(date_tag: str) -> dict:
     uni = _universe()
     api = _api()
     try:
-        quote = api.get_quote(_main_symbol(uni["core"][0], uni["products"][uni["core"][0]]["exchange"]))
+        quote = api.get_quote(_main_symbol(uni["pool"]["benchmark"][0], uni["products"][uni["pool"]["benchmark"][0]]["exchange"]))
         _wait_until(api, lambda q=quote: bool(q.underlying_symbol), 20)
         symbol = quote.underlying_symbol or "SHFE.rb2410"
         try:
@@ -432,7 +432,7 @@ def item_p8(date_tag: str) -> dict:
     from tqsdk import BacktestFinished, TqApi, TqBacktest, TqBacktestPermissionError, TqSim
 
     uni = _universe()
-    symbol = _main_symbol(uni["core"][0], uni["products"][uni["core"][0]]["exchange"])
+    symbol = _main_symbol(uni["pool"]["benchmark"][0], uni["products"][uni["pool"]["benchmark"][0]]["exchange"])
     calendar_api = _api()
     try:
         days = _trading_days(calendar_api, date.today() - timedelta(days=15), date.today())
@@ -476,7 +476,7 @@ def item_p9(date_tag: str) -> dict:
     api = _api()
     detail: dict = {"products": {}, "init_balance": 1_000_000.0}
     try:
-        for name in uni["core"]:
+        for name in uni["pool"]["benchmark"]:
             symbol = _main_symbol(name, uni["products"][name]["exchange"])
             quote = api.get_quote(symbol)
             _wait_until(api, lambda q=quote: bool(q.underlying_symbol), 20)
@@ -542,8 +542,8 @@ def item_p10(date_tag: str) -> dict:
     from tqsdk import TqApi, TqSim
 
     uni = _universe()
-    symbol_a = _main_symbol(uni["core"][0], uni["products"][uni["core"][0]]["exchange"])
-    symbol_b = _main_symbol(uni["core"][1], uni["products"][uni["core"][1]]["exchange"])
+    symbol_a = _main_symbol(uni["pool"]["benchmark"][0], uni["products"][uni["pool"]["benchmark"][0]]["exchange"])
+    symbol_b = _main_symbol(uni["pool"]["benchmark"][1], uni["products"][uni["pool"]["benchmark"][1]]["exchange"])
     detail: dict = {"symbol_a": symbol_a, "symbol_b": symbol_b}
     api_a = TqApi(TqSim(), auth=_auth())
     api_b = None

@@ -365,7 +365,7 @@ def live_pull(
         raise SystemExit("凭据不可用：缺少 TQ_AUTH_USER / TQ_AUTH_PASSWORD 环境变量（规则页 K13）")
     store = KlineStore(data_dir)
     calendar = TradingCalendar.load(store.calendar_path)
-    names = products or list(cfg.universe.enabled_products())
+    names = products or list(cfg.universe.candidate_products())
     exchanges = {name: _exchange_of(store, name) for name in names}
     symbols = [f"KQ.m@{exchanges[name]}.{name}" for name in names if exchanges[name]]
     limit_pct = {name: cfg.universe.products[name].limit_pct for name in names if name in cfg.universe.products}

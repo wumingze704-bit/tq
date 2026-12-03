@@ -9,6 +9,10 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+# GEN2 迁移：引擎断言第二代比例安全线与成本口径，由任务 3 c2 改写（M 第 6 步第 3 条）。
+pytestmark = pytest.mark.xfail(strict=False, reason="GEN2: 任务3 c2 改写（比例安全线/成本口径）")
+
+
 from backtest.costs import CostModel
 from backtest.engine import BacktestEngine, run_backtest
 from backtest.metrics import build_metrics

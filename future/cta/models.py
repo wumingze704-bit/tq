@@ -41,9 +41,11 @@ class Signal:
     direction: int                # +1 多 / -1 空（EXIT 为被平持仓的方向）
     bar_datetime: int
     ref_price: float              # 信号 K 线收盘价（复权）
-    atr: float                    # ATR(1H,20)，复权序列
+    atr: float                    # 风险标尺 ATR(risk_period,20)，复权序列
+    risk_period: str              # "1h" | "h4"，取自策略配置
     stop_price: float | None      # ENTRY 必填（复权）
     stop_dist: float | None       # ENTRY 必填：d_sig = |ref_price − stop_price|，已按 §4.6 约束
+    ladder_step: float | None     # 仅 G：阶梯步长（价格距离）= step × atr；其他策略为 None
     score: float                  # 0~1，用于同批排序
     reason: str
 
@@ -57,8 +59,13 @@ class OrderIntent:
     symbol: str                   # 具体合约，禁止 KQ.m@/KQ.i@
     action: str                   # OPEN | CLOSE | ROLL
     direction: int
-    ref_price: float              # 真实价格 = 信号 ref_price − adj（当前段 adj = 0）
+    ref_price: float              # 真实价格 = 信号 ref_price − adj（当前段 adj = 0；换月边界按 04 §6.1 换算）
     stop_dist: float              # OPEN 必填
+    strategy: str                 # 发出信号的策略；ROLL 为持仓所属策略
+    scale: str
+    risk_period: str              # "1h" | "h4"
+    risk_atr: float               # 信号时的 ATR(risk_period,20)，供 §4.5 与建仓使用
+    ladder_step: float | None     # 取自 Signal.ladder_step
     reason: str
 
 
@@ -91,9 +98,12 @@ class PositionState:
     entry_price: float
     entry_time: int               # ns
     entry_trading_day: int
-    entry_atr: float
+    entry_atr: float              # 入场时风险标尺 ATR(risk_period,20)
     initial_stop: float
     stop: float
+    risk_period: str              # "1h" | "h4"，开仓时确定，持仓期间不变
+    ladder_step: float | None     # 阶梯步长（价格距离），开仓时由 OrderIntent 写入，仅 G；其他为 None
+    ladder_stop: float | None     # 当前阶梯止损（02 §4.6 由 StopManager 计算），未生效为 None
     r_price: float                # 1R 价格距离 = stop_dist
     r_money: float                # 1R 金额
     mfe_price: float              # 持仓以来最有利价格（多头即 HH，空头即 LL；持仓合约真实价格）

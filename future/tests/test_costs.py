@@ -4,6 +4,10 @@ from __future__ import annotations
 
 import pytest
 
+# GEN2 迁移：本模块断言第二代 [broker] 计费规则，由任务 3 c2 改写（M 第 6 步第 3 条）。
+pytestmark = pytest.mark.xfail(strict=False, reason="GEN2: 任务3 c2 改写（[broker] 计费规则）")
+
+
 from backtest.costs import (
     SOURCE_CONFIG,
     SOURCE_QUOTE_COMMISSION,

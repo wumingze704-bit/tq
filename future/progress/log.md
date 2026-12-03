@@ -331,6 +331,13 @@
 - 服务器上已有第一代遗留：`~/trade`（8.0 G，git 仓库，HEAD fb422fd）、`~/trade-venv`（1.6 G）、`~/repos` 等；
   影子盘/实盘部署不得覆盖或复用这些目录，将使用独立目录。
 - 缺口：Docker Engine 与 Compose 插件未安装（规则页第八节第 4 条列为使用者本人操作）。
+- 2026-12-03 20:20（使用者明确授权由 AI 代办，本条为对第八节第 4 条的显式例外记录）：
+  经官方脚本安装成功——Docker Engine **29.10.1**、Compose **v5.8.1**、containerd v2.4.2、runc 1.5.3；
+  `docker.service` active + enabled；`ubuntu` 已加入 `docker` 组（新会话免 sudo）；服务端 driver=overlayfs、cgroup=systemd。
+  安装前核查：服务器上有第一代 `trade.dashboard`（pid 837034，已运行 8 天）与 tmux 会话 `trade`，安装后**仍在运行、未受影响**；
+  根分区由 36 G 可用降至 35 G 可用。chrony 同步正常（stratum 3）。
+- 仍未做（属于使用者本人）：程序化交易报备与入金、服务器 `.env`、`progress/approvals/SHADOW_TARGET.json`、批准文件。
+
 
 
 

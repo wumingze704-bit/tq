@@ -359,6 +359,17 @@
 - ledger：`data.snapshot_dirs` 追加 `data/raw/20261203`；`data.snapshot_end` 保持 20261201（留出集划定基准，永不修改）；
   `setup_steps."7" = done`。第 8 步（留出集）已完成，不重做。
 
+## 2026-12-04 07:23 开场（第三会话）
+
+- 环境：Python 3.11.9 / tqsdk 3.10.6 / status=ready；凭据可用；无运行中的后台作业。
+- 自检：pytest **302 passed / 59 xfailed / 23 xpassed**；check_rules 违规 0、PENDING 3（R18）；verify_progress FAILURES 0。
+  `last_green_commit` 由 dadcb2e 更新为 6887920（提交 26ed736）。
+- A4 备份补齐：`data/backup/raw_20261203.zip`（88.9 MB）已 `scp` 到 `tokyo:~/backup/`，
+  两侧 SHA256 均为 `bb894a530dbc3bdc6ed8f8d823a93f2bd5c40dadbab9aedecf46f015fcdd0ecf`。
+- 下一步：任务 1 c10（多快照合并 + research_start + 报告折数）。本会话上下文预算已接近上限，按第七节报告后停止，
+  未开始 c10（避免中途停止）。
+
+
 
 
 

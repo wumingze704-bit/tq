@@ -338,6 +338,17 @@
   根分区由 36 G 可用降至 35 G 可用。chrony 同步正常（stratum 3）。
 - 仍未做（属于使用者本人）：程序化交易报备与入金、服务器 `.env`、`progress/approvals/SHADOW_TARGET.json`、批准文件。
 
+## 2026-12-03 授权范围修订与数据异地备份
+
+- 按使用者书面授权，修订 `plan/0-总控-每次发这个.txt`：第七节第 6、7 条只针对 B 类；
+  第八节改为 A 类（AI 代办：SSH 客户端、服务器系统层与只读诊断、备份归档、空 `.env.example`、本项目进程启停）
+  与 B 类（仍本人：凭据、`[broker]` 费率、`approvals/`、报备与资金、`capital_cny`、解除 halted、机器电源、发送 00）。
+  边界不变：C1、C8、K13、各阶段闸门均未放松；本次修订记入 decisions.md。提交 6393a8f。
+- 按 A4 完成首次异地备份：`data/raw/20261201` 打包为 `data/backup/raw_20261201.zip`（21.6 MB），
+  `scp` 到 `tokyo:~/backup/`，两侧 SHA256 均为 `5d907084720b256a02f61dd3fbb8c57ffbf0eef6cb39c34d1a89224dc30547be`（22 M）。
+  `data/` 为 git 忽略目录，备份文件不入库；新快照 20261203 完成后再做一次同样的异地备份。
+
+
 
 
 

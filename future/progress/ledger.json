@@ -1,8 +1,8 @@
 {
   "project": "cta-futures",
-  "updated": "2026-12-02",
+  "updated": "2026-12-03",
   "setup_done": true,
-  "stage": "closed",
+  "stage": "build",
   "halt_reason": "",
   "capital_cny": 30000,
   "last_green_commit": "3ec3905",
@@ -14,14 +14,15 @@
     "git_root": "C:/Users/32837/Desktop/tqsdk-python-master/tqsdk-python-master",
     "remote": "origin https://github.com/wumingze704-bit/tq.git"
   },
+  "date_format": "所有交易日字段（data.*、runs[].data_end、holdout.*）一律为整数 YYYYMMDD",
   "setup_steps": {
     "1": "done",
     "2": "done",
     "3": "done",
     "4": "done",
     "5": "done",
-    "6": "done",
-    "7": "done",
+    "6": "pending",
+    "7": "pending",
     "8": "done",
     "9": "done"
   },
@@ -39,7 +40,8 @@
       "P8": "ok",
       "P9": "ok",
       "P10": "ok"
-    }
+    },
+    "products_file": ""
   },
   "data": {
     "snapshot_dirs": [
@@ -75,10 +77,24 @@
       "used": false
     }
   },
+  "migration": {
+    "from_schema": 1,
+    "commit": "",
+    "date": "2026-12-03",
+    "done": false,
+    "pending_checks": []
+  },
+  "audit": {
+    "date": "",
+    "head": "",
+    "verdict": "none",
+    "file": "",
+    "open_defects": []
+  },
   "tasks": {
     "1": {
       "name": "基础与数据层",
-      "status": "done",
+      "status": "in_progress",
       "checks": {
         "c1": "pass",
         "c2": "pass",
@@ -86,35 +102,67 @@
         "c4": "pass",
         "c5": "pass",
         "c6": "pass",
-        "c7": "pass"
+        "c7": "pass",
+        "c8": "pending",
+        "c9": "pending",
+        "c10": "pending",
+        "c11": "pending"
       }
     },
     "2": {
       "name": "风控与组合",
-      "status": "done",
+      "status": "in_progress",
       "checks": {
         "c1": "pass",
         "c2": "pass",
         "c3": "pass",
-        "c4": "pass"
+        "c4": "pass",
+        "c5": "pending",
+        "c6": "pending",
+        "c7": "pending",
+        "c8": "pending",
+        "c9": "pending"
       }
     },
     "3": {
       "name": "回测引擎",
-      "status": "done",
+      "status": "in_progress",
       "checks": {
         "c1": "pass",
         "c2": "pass",
         "c3": "pass",
         "c4": "pass",
         "c5": "pass",
-        "c6": "pass"
+        "c6": "pass",
+        "c7": "pending",
+        "c8": "pending",
+        "c9": "pending",
+        "c10": "pending",
+        "c11": "pending"
+      }
+    },
+    "4": {
+      "name": "策略实现",
+      "status": "pending",
+      "checks": {
+        "c1": "pending",
+        "c2": "pending",
+        "c3": "pending",
+        "c4": "pending",
+        "c5": "pending",
+        "c6": "pending"
       }
     },
     "5": {
       "name": "实盘工程与本地模拟",
       "status": "pending",
-      "checks": {}
+      "checks": {
+        "c1": "pending",
+        "c2": "pending",
+        "c3": "pending",
+        "c4": "pending",
+        "c5": "pending"
+      }
     }
   },
   "research": {
@@ -523,7 +571,12 @@
     "trades": 0,
     "signal_match": null,
     "avg_slippage_excess_ticks": null,
-    "disconnects_per_day": null
+    "disconnects_per_day": null,
+    "egress_ip": "",
+    "image_built": "",
+    "commit": "",
+    "max_recover_s": null,
+    "max_stop_delay_s": null
   },
   "live": {
     "phase": "none",
@@ -543,8 +596,8 @@
     },
     {
       "id": "B-FEE",
-      "text": "config/costs.toml 已用 2026-12-01 行情实测值占位（DC-07，手续费 1.0–3.2 元/手、保证金率 0.06–0.16）；期货公司实际费率需使用者开户后替换，R-P 冻结候选前必须完成",
-      "status": "open",
+      "text": "费率已由第二代规则确定（徽商期货：手续费成交额 0.01%、保证金交易所标准 + 1%，写入 costs.toml [broker]，设计 §7.2）；第一代占位费率问题关闭",
+      "status": "closed",
       "owner": "user"
     }
   ]

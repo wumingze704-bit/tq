@@ -94,3 +94,20 @@
 ### 提交备注
 
 第 4 步的账本改动与第 3 步同处一次提交 `2cdc248`（脚本先于提交运行，两步账本改动一起入库）；本文件的文字记录单独提交。
+
+## 第 5 步 ledger 结构升级
+
+1. 顶层字段按 S-准备 第 5 步第 2 条补齐：新增 `date_format`、`migration`、`audit`、`probe.products_file`、`data.*`（第 4 步已做）、
+   `shadow.egress_ip`、`shadow.image_built`、`shadow.commit`、`shadow.max_recover_s`、`shadow.max_stop_delay_s`；`schema_version` 待第 7 步最后写入。
+2. 任务重开（已 pass 的检查项保留，新增项 pending，任务 status 改为 in_progress）：
+   - 任务 1：c8、c9、c10、c11 新增 pending → `in_progress`；
+   - 任务 2：c5、c6、c7、c8、c9 新增 pending → `in_progress`；
+   - 任务 3：c7、c8、c9、c10、c11 新增 pending → `in_progress`；
+   - 任务 4（策略实现，新任务）：c1~c6 全部 pending，status `pending`；
+   - 任务 5：第一代 checks 为空、无任何进展 → 按 S 结构重建 c1~c5 全部 pending，status `pending`。
+3. `setup_steps."6"`、`"7"` 改为 `pending`（需要全市场品种发现与新快照）；`"8"` 保持 `done`；`setup_done` 保持 `true`。
+4. `stage = "build"`；`halt_reason = ""`。
+5. `migration.from_schema = 1`、`migration.date = "2026-12-03"`、`migration.done = false`、`migration.pending_checks = []`；
+   `audit.verdict = "none"`、其余 `audit` 字段为空。本步提交哈希写入 `migration.commit`（见下一条提交）。
+6. blockers：B-FEE 关闭（第二代以 `costs.toml [broker]` 规则固定费率，设计 §7.2）；B-SNAP 保持 closed；无新增 blocker。
+

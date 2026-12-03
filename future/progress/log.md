@@ -321,4 +321,16 @@
   timeout 43200）。首次启动因 `--products-file` 解析缺陷立即失败（D-25，已修复），20:07:46 重启后运行中（pid 48508）。
 - 复核：pytest 302 passed / 59 xfailed / 23 xpassed；check_rules 违规 0、PENDING 3（R18）；verify_progress FAILURES 0。
 
+## 2026-12-03 东京服务器接入核查（使用者提供的配置）
+
+- 本机 `C:\Users\32837\.ssh\config` 已有 `Host tokyo` 条目，补显式 `Port 22`；私钥 `C:\Users\32837\.ssh\trade.pem`
+  ACL 仅 SYSTEM / Administrators / 本人，符合 OpenSSH 要求。
+- `ssh -o BatchMode=yes -o ConnectTimeout=15 tokyo` 成功（无口令交互）：`ubuntu@VM-0-12-ubuntu`，
+  Ubuntu 26.04 LTS、x86_64、2 核 / 3.6 GB 内存 / 根分区 36 GB 可用，系统时区 CST，chrony `active`，sudo 免密。
+- 出口公网 IP 实测 `124.156.217.239`，与固定公网 IP 一致（程序化交易报备与 `SHADOW_TARGET.json` 用该地址）。
+- 服务器上已有第一代遗留：`~/trade`（8.0 G，git 仓库，HEAD fb422fd）、`~/trade-venv`（1.6 G）、`~/repos` 等；
+  影子盘/实盘部署不得覆盖或复用这些目录，将使用独立目录。
+- 缺口：Docker Engine 与 Compose 插件未安装（规则页第八节第 4 条列为使用者本人操作）。
+
+
 

@@ -369,6 +369,17 @@
 - 下一步：任务 1 c10（多快照合并 + research_start + 报告折数）。本会话上下文预算已接近上限，按第七节报告后停止，
   未开始 c10（避免中途停止）。
 
+### 2026-12-04 08:00 git push 结果（规则页第五节第 1 条：失败记录后继续，不 force）
+
+- 本机 → GitHub：**失败**。`git push origin develop` 报 `Failed to connect to github.com:443`（约 21 s）；
+  `git ls-remote origin` 经 guard_run 40 s 超时（退出码 124）；本机无 `http.proxy`/`https.proxy`/环境代理，github.com 直连不可达。
+- 本机 → 东京服务器裸仓库（兜底镜像）：**成功**。新增 remote `tokyo-mirror` = `tokyo:~/backup/future.git`，
+  `git push tokyo-mirror develop` 推上 54 个提交（develop = 1e650ed）。
+- 东京服务器 → GitHub：**可达但无凭据**。`git ls-remote` 读到 `refs/heads/develop = 33346c8`（本地为 `ANCESTOR`，可快进），
+  `git push` 报 `could not read Username for 'https://github.com': terminal prompts disabled`（服务器未配置 credential helper / PAT）。
+- 结论：本地未推送成功，未使用任何 force 操作；等本机可访问 GitHub 或服务器配置好凭据后再推，届时为快进推送。
+
+
 
 
 

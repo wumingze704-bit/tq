@@ -1035,6 +1035,11 @@ python -m backtest.run --round diag --strategies DUMMY --scale normal --mode wf 
 | I | 300 / 60 / 120 | 日线 EMA60+斜率5、确认 2 日；1H EMA20；风险 ATR(H4,20) | 120 ≥ 65；60 根 H4 ≥ 20 |
 | K | 300 / — / 120 | Keltner 20 + ATR20、N≤30、W≤3；日线 ADX14 + EMA60+斜率5 | 300 ≥ 30+20+3；120 ≥ 65 |
 
+### 任务4 c5 真实数据行为检查（进行中）
+
+诊断作业 `t4_diag_all`：每个策略 normal 尺度、`--mode single`、`--round diag`，研究期（data_end = 20260529）。
+作业完成后在此追加每个策略的 sanity 结论与每月 TRIGGERED（来自 `runs/diag/<run>/sanity.json` 与 `funnel.json`）。
+
 ### 任务4 对照表
 
 | 设计条目 | 代码位置 | 测试函数 |

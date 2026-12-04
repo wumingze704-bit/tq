@@ -528,3 +528,21 @@
   --scale normal`，kind=diagnostic，pid 记录在 state/jobs）已启动，预计 20~40 分钟。
 - 本会话上下文预算接近上限，按第七节报告后停止（c11 作业完成后下次会话先 `job.py status`）。
 
+
+
+## 2026-12-05 任务4 策略实现（第 1 段会话）
+
+- 开场：check_environment ready（3.11.9 / TqSdk 3.10.6）；凭据可用；无运行中作业；
+  pytest 448 → 491 passed、check_rules 0/0/0、verify_progress V1~V23 PASS。
+- 任务 4 实现：
+  - 引擎：`_products_of` 全池（D-28）、`_contracts_of` 次主力候选（D-29）、`Strategy.on_day_end` 默认钩子（D-30）、
+    `StrategyContext.next_trading_day()`、日终 `on_day_end` 调用与 term/regime/adx 的次日生效口径（DC-10）。
+  - 策略：A/B/C/D 加 warmed 门与 `initial_atr_mult` 配置化；新增 E（横截面动量）、G（双均线+阶梯）、
+    I（期限结构 carry）、K（肯特纳假突破）；`backtest.run` 注册 E/G/I/K 并默认全池。
+  - 数据层：`RollMap` 合约序列/有成交行/换月表三级缓存（D-31，全池诊断从不可完成降到可运行）。
+  - 测试：新增 test_strategy_e/g/i/k、test_engine_day_end、test_roll 缓存回归；共 491 passed。
+  - 提交：`dd5f576`（任务4 开始）、`879c1d3`（引擎/全池/E）、`f066342`（G/I/K 与引擎测试）、
+    `661f043`（DC-10 与 c4/c6 复核）、`4e1ac36`（D-31）、`f8015d8`（funnel.json）。
+- 任务 4 检查项：c1~c4、c6 pass；c5 真实数据行为检查以后台作业 `t4_diag_all` 运行（A~K 各一次 normal/single 诊断），
+  结果待核对后把任务 4 标 done。
+

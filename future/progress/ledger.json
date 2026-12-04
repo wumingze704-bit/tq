@@ -129,7 +129,7 @@
     },
     "3": {
       "name": "回测引擎",
-      "status": "in_progress",
+      "status": "done",
       "checks": {
         "c1": "pass",
         "c2": "pass",
@@ -141,7 +141,7 @@
         "c8": "pass",
         "c9": "pass",
         "c10": "pass",
-        "c11": "pending"
+        "c11": "pass"
       }
     },
     "4": {

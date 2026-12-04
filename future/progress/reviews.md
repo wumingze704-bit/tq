@@ -931,6 +931,64 @@ scope = kline_and_signal；成交级偏差需任务 5 的 `cta/broker/tq.py`，�
   ENTRY 信号时状态为 `IDLE/ARMED`，成交后才进入 `IN_POSITION`，从不经过 `TRIGGERED`。修复：
   `TRIGGERED` 改为按仲裁前 `ENTRY` 信号数累计（与设计 §7.3 口径一致），其余状态仍按状态机计数；
   复现测试 `tests/test_engine.py::test_funnel_counts_triggered_entries`。
+- 说明（非缺陷）：c11 第四次运行 `sanity.json` 出现 S7 FAIL「fold 缓存键与当前不一致」，原因是运行期间
+  本会话提交了 584840b（缓存键含 git 提交），属于 S7 的正确行为；确认后不改代码，等提交完成再重跑
+  （第五次）。这同时验证了设计 §7.10 P12 的缓存键确实包含代码提交。
+
+## 2026-12-05 任务3 c11 真实数据行为检查（第二代，维修后通过）
+
+### 运行
+
+命令（后台作业 `c11_dummy_wf5`，exit 0，运行 9 分 33 秒）：
+
+```text
+python -m backtest.run --round diag --strategies DUMMY --scale normal --mode wf \
+  --strategy-module tests.fixtures.dummy_strategy
+```
+
+产物：`runs/diag/normal-diagnostic-20261205-052947/`（kind = diagnostic，trials = 0，data_end = 20260529，
+折叠 4 折：2024-03-01–2024-08-30、2024-09-02–2025-02-28、2025-03-03–2025-08-29、2025-09-01–2026-02-27）。
+
+### sanity.json（verdict = WARN，非 FAIL）
+
+| 项 | 结果 | 明细 |
+| --- | --- | --- |
+| S1 覆盖率 | PASS | 2 个品种，最长「有数据但指标无效」连续交易日 < 20（实际 0） |
+| S2 信号漏斗 | PASS | 各折前半 / 后半 TRIGGERED 未出现单侧为 0 而另一侧 ≥ 10 |
+| S3 交易时间分布 | PASS | 各折首笔 TRIGGERED 距折起点均在 40 个交易日内（每折均为 0） |
+| S4 状态机停滞 | PASS | 最长非 NORMAL 436 个交易日、最长暂停 340 个交易日，期间影子账本有交易（205 笔） |
+| S5 拒绝原因集中度 | WARN | `IGNORE_OTHER_OWNER` 占 87%（802 条）——同一策略在同一品种反复出信号、已有持仓时被忽略，哑策略的预期行为 |
+| S6 数据边界 | PASS | 实际最大 K 线交易日 20260227 ≤ data_end 20260529 |
+| S7 缓存一致 | PASS | fold 缓存键与当前代码 / 配置 / 数据清单一致 |
+| S8 笔数对照 | PASS | 诊断运行无预登记「预期笔数」，按设计跳过 |
+
+### 每折首笔 TRIGGERED 距折起点与每月 TRIGGERED 数（规则页 Q7）
+
+| 折 | 区间 | 首笔距折起点（交易日） | 每月 TRIGGERED |
+| --- | --- | --- | --- |
+| 0 | 20240301–20240830 | 0 | 2024-03:25、04:21、05:35、06:20、07:47、08:44 |
+| 1 | 20240902–20250228 | 0 | 2024-09:38、10:28、11:33、12:44、2025-01:25、02:30 |
+| 2 | 20250303–20250829 | 0 | 2025-03:45、04:42、05:31、06:36、07:46、08:37 |
+| 3 | 20250901–20260227 | 0 | 2025-09:41、10:32、11:30、12:47、2026-01:31、02:20 |
+
+任何一折都没有「前半段为 0、后半段正常」的冷启动特征；样本外实际成交 28 笔、影子账本 205 笔。
+`is_trades_by_fold`（样本内各折笔数）：折0 44、折1 10、折2 95、折3 72；`penalty_folds` = 4
+（均 < 100 笔，哑策略无优化意义，仅验证引擎）。`scale_usage`：normal 16 次、conservative 10 次
+（CAUTION 强制保守尺度生效）。`flatten_events` 为空。
+
+### 复核与结论
+
+- 机械复核：pytest `448 passed in 84.06s`（guard_run 900 s，exit 0）；check_rules 违规 0 / PENDING 0 /
+  警告 0；verify_progress FAILURES 0。
+- 数字核对：以上数字全部来自 `runs/diag/normal-diagnostic-20261205-052947/` 的 `sanity.json`、`meta.json`
+  与 `folds/oos.json`（分析脚本 `scripts/diag_wf_funnel.py` 的输出，作业 `c11_analyze2`）。
+- 设计一致性：c11 要求「哑策略真实数据 wf、sanity 不为 FAIL、每折首笔与月度 TRIGGERED 如实报告」全部满足；
+  本运行 kind=diagnostic、trials=0，不登记到任何研究轮次。
+- TqSdk 口径：全程离线（本地数据），未建立 TqApi 会话。
+- 量化口径：Q2（预热与样本边界）由 S1–S3 与 4 折月度分布验证；Q3（sanity 强制生成）已满足；
+  Q4（结果反常先排查）在 D-26 / D-27 中记录并修复。
+- 结论：c11 通过；任务 3 全部 c1~c11 完成。**注意：c11 是引擎验证运行，哑策略的 28 笔成交不代表任何策略表现。**
+
 
 ### 设计一致性 / TqSdk 口径 / 量化口径
 

@@ -502,6 +502,25 @@
   `is_trades_by_fold` / `penalty_folds`；`walkforward` 记录逐折逐尺度样本内笔数与 fold 标记；
   `run.py` 每次运行写 `sanity.json` 并按预登记文件「预期笔数」计算 S8（`diag` 跳过）。
 - 缺陷：D-23（`run.py` 在构造 `KlineStore` 之前使用 `store` → `UnboundLocalError`，已修复并加回归测试）、
+
+## 2026-12-05 任务3 c11 真实数据行为检查（0-总控调度）
+
+- c11 共 5 次运行（均为后台作业，`--round diag --mode wf --scale normal`，哑策略，kind=diagnostic、trials=0）：
+  1) `c11_dummy_wf` 失败：`ValueError c 保证金率缺失…DCE.c2205` → D-25；
+  2) `c11_dummy_wf2` 成功但 0 笔成交、861 条 `UNIVERSE:EXCLUDED` → 按 Q4 排查，D-26；
+  3) `c11_dummy_wf3` 28 笔成交、sanity WARN，但 funnel `TRIGGERED` 恒 0 → D-27；
+  4) `c11_dummy_wf4` S7 FAIL（运行期间提交了 584840b，缓存键变化，属 S7 正确行为，不改代码）；
+  5) `c11_dummy_wf5` **通过**：`runs/diag/normal-diagnostic-20261205-052947`，sanity WARN（仅 S5）、28 笔成交、
+     205 笔影子交易；4 折首笔 TRIGGERED 距折起点均为 0，每月 TRIGGERED 20–47，无冷启动。
+- 缺陷（均 CLOSED，复现测试已入库）：
+  - D-25：历史合约快照缺 margin/commission → `CostModel` 回退到该品种当前上市合约（提交 f7a9c67）。
+  - D-26：`BacktestMarginSource` 只读品种覆盖、无覆盖时恒 nan → 全部品种 EXCLUDED（提交 584840b）。
+  - D-27：漏斗 `TRIGGERED` 按状态机计数恒 0 → 改为按仲裁前 ENTRY 信号数（提交 584840b）。
+- 新增 `scripts/diag_wf_funnel.py`（只读诊断：每折首笔 TRIGGERED 与月度分布，设计 §7.3 S2/S3）。
+- 复核：pytest 448 passed（84.06 s，exit 0）；check_rules 违规 0 / PENDING 0 / 警告 0；verify_progress FAILURES 0。
+- ledger：tasks."3" c1~c11 全 pass、status = done；stage 保持 build，下一项为任务 4（策略实现）。
+- 本会话上下文预算已接近上限，按第七节报告后停止。
+
   D-24（覆盖率统计切片触发 R18 误报，改为 `.ge()`）。均 CLOSED，无设计变更，未作废研究判定。
 - 复核：pytest 445 passed（guard_run 900s，75.93s，exit 0）；check_rules 违规 0 / PENDING 0 / 警告 0；
   verify_progress V1~V23 全 PASS、FAILURES 0。提交 d435e3f；`last_green_commit` = d435e3f。

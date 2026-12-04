@@ -388,6 +388,10 @@
 
   verify_progress V1~V23 全 PASS、FAILURES 0。无新缺陷、无设计变更、未作废研究判定。
 - ledger：tasks."2".status = done（c1~c9 全 pass）；stage 保持 build，下一项为任务 3（c7~c11）。
+- 提交：`e7692d8`（c7 实现与测试）、`fd72abd`（last_green_commit = e7692d8）；工作区干净。
+- `git push origin develop` 失败：`Recv failure: Connection was reset`（未使用 force；下次会话重试）。
+- 上下文预算接近上限，按 0-总控 第四节第 7 条停止；下一次继续任务 3 c8（撮合补充与 test_sim_broker 改写）。
+
 
   `scp` 到 `tokyo:~/backup/`，两侧 SHA256 均为 `5d907084720b256a02f61dd3fbb8c57ffbf0eef6cb39c34d1a89224dc30547be`（22 M）。
   `data/` 为 git 忽略目录，备份文件不入库；新快照 20261203 完成后再做一次同样的异地备份。

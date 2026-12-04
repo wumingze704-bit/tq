@@ -85,48 +85,7 @@
     "commit": "76c8c0c",
     "date": "2026-12-03",
     "done": true,
-    "pending_checks": [
-      {
-        "check": "pytest::tests/test_sim_broker.py::test_no_same_bar_fill",
-        "owner_task": "3",
-        "owner_check": "c8"
-      },
-      {
-        "check": "pytest::tests/test_sim_broker.py::test_session_open_extra_slip",
-        "owner_task": "3",
-        "owner_check": "c8"
-      },
-      {
-        "check": "pytest::tests/test_sim_broker.py::test_fill_price_uses_real_price_not_adjusted",
-        "owner_task": "3",
-        "owner_check": "c8"
-      },
-      {
-        "check": "pytest::tests/test_sim_broker.py::test_close_today_by_trading_day",
-        "owner_task": "3",
-        "owner_check": "c8"
-      },
-      {
-        "check": "pytest::tests/test_sim_broker.py::test_holiday_exit_price_at_close",
-        "owner_task": "3",
-        "owner_check": "c8"
-      },
-      {
-        "check": "pytest::tests/test_sim_broker.py::test_entry_bar_stop_checked",
-        "owner_task": "3",
-        "owner_check": "c8"
-      },
-      {
-        "check": "pytest::tests/test_sim_broker.py::test_same_bar_stop_priority",
-        "owner_task": "3",
-        "owner_check": "c8"
-      },
-      {
-        "check": "pytest::tests/test_sim_broker.py::test_session_end_signal_fills_next_session",
-        "owner_task": "3",
-        "owner_check": "c8"
-      }
-    ]
+    "pending_checks": []
   },
   "audit": {
     "date": "",
@@ -179,7 +138,7 @@
         "c5": "pass",
         "c6": "pass",
         "c7": "pass",
-        "c8": "pending",
+        "c8": "pass",
         "c9": "pending",
         "c10": "pending",
         "c11": "pending"

@@ -560,3 +560,11 @@ def _far_contract(
             best = (float(oi), str(contract))
     return None if best is None else best[1]
 
+
+def shift_price_across_roll(price: float, gap: float) -> float:
+    """换月边界把旧合约价格换算到新合约：`ref_new = ref_old + gap`（设计 §6.1、§7.1）。
+
+    回测（`backtest.engine`）与实盘（`cta.execution`）共用本函数，避免两端口径漂移。
+    """
+    return float(price) + float(gap)
+

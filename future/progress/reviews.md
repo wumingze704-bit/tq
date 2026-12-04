@@ -802,3 +802,54 @@ scope = kline_and_signal；成交级偏差需任务 5 的 `cta/broker/tq.py`，�
 | §3.10 第 4 条 次主力日线（真实价格） | `tests/test_term.py::test_next_main_daily_uses_picked_contract_daily_bar` |
 | §3.4 多快照合并（较新为准、差异计数） | `tests/test_store_sync.py::test_merge_snapshot_newer_wins_and_counts_diff` |
 
+## 2026-12-05 任务3 c8 撮合补充（第二代）
+
+### 机械复核
+
+| 命令 | 结果 |
+| --- | --- |
+| `scripts/guard_run.py --timeout 900 -- .venv/Scripts/python.exe -m pytest tests -q` | `428 passed in 68.48s`（退出码 0） |
+| `.venv/Scripts/python.exe scripts/check_rules.py` | 违规 0 / PENDING 0 / 警告 0 |
+| `.venv/Scripts/python.exe scripts/verify_progress.py` | FAILURES 0 |
+
+环境备注：pytest 必须在同一 shell 内设置 `PYTHONUTF8=1`、`PYTHONIOENCODING=utf-8`（规则页第六节第 1 条）。
+
+### 实现（设计 §7.1、§6.1、§4.6、01-data §3.7）
+
+- 换月边界换算：新增 `cta/data/roll.shift_price_across_roll(price, gap)`（`ref_new = ref_old + gap`），
+  回测在每根开盘撮合前对“旧合约挂单、执行根已换到新主力”的 `OPEN` 意图按该次换月 `gap` 换算并重新排队
+  （`BacktestEngine._translate_roll_entries`，`stats.roll_ref_shift` 计数）；持仓平仓仍按旧合约（§6.2）。
+- 开盘贴板：`SimBroker` 新增 `is_open_at_limit`，开仓方向上 `O` 距涨跌停价 ≤ `open_limit_abandon_ticks`（1）跳
+  → `ENTRY_ABANDON`。
+- 封板容差：`SimBroker` 的封板判定统一读取 `limit_lock_tol_ticks`（2 跳），开仓、平仓、止损三条路径一致。
+- 阶梯止损：撮合使用 `StopManager` 收紧后的 `pos.stop`（含 `ladder_stop`），成交价 = `min(stop, O) − slip_stop`。
+- 盯市时点：每根 1H 结算改为“先按收盘价盯市并迁移 AccountGuard 状态，再仲裁”（`_mark()` 前移），
+  回撤、单日亏损、风险度都在该时刻判定（§4.7「权益计算频率」）。
+- 可疑跳变：新增 `cta/data/quality.suspicious_jump_days`（单根涨跌幅 > max(`limit_pct`×1.2,
+  近 `jump_window_days` 交易日 `jump_quantile` 分位)，换月处断开），`Market.jump_days` 接入；
+  引擎当日把该品种加入熔断阻断集合（禁止开仓），并写入入池规则 7 的 `data_clean`。
+- 清理：`migration.pending_checks` 中 owner_task = "3" 的 8 项已改写为第二代断言并移除。
+
+### 任务3 对照表（c8 补充）
+
+| 设计条目 | 测试函数 |
+| --- | --- |
+| §6.1、§7.1 换月边界 `ref_new = ref_old + gap`（回测与实盘共用函数） | `test_sim_broker.py::test_shift_price_across_roll`、`test_engine.py::test_roll_boundary_entry_ref_converted_by_gap` |
+| §7.1 开盘贴板 ≤ `open_limit_abandon_ticks` → ENTRY_ABANDON（多空两向） | `test_sim_broker.py::test_open_at_limit_abandons_entry` |
+| §7.1 封板容差 2 跳（`limit_lock_tol_ticks`） | `test_sim_broker.py::test_limit_lock_two_tick_tolerance` |
+| §4.6、§7.1 阶梯止损在撮合中生效 | `test_sim_broker.py::test_ladder_stop_effective_in_matching` |
+| §7.1「时序」每根 1H 结算按收盘价盯市、状态先于仲裁迁移 | `test_engine.py::test_mark_to_market_state_updated_before_arbitration` |
+| 01-data §3.7 可疑跳变当日禁止开仓 | `test_engine.py::test_suspicious_jump_blocks_entries_on_that_day` |
+| §7.1 禁止同根成交、时段首根滑点、放弃、封板顺延、平今（第一代条目，第二代重跑） | `test_sim_broker.py` 原有 12 项（已去掉 xfail） |
+
+### 设计一致性 / TqSdk 口径 / 量化口径
+
+- 设计一致性：`limit_lock_tol_ticks`、`open_limit_abandon_ticks`、`jump_quantile`、`jump_window_days` 均取
+  `config/universe.toml [rules]`，与 00-overview §2.5 及设计 §7.1 的数值一致；未越过规则页第四节约束。
+- TqSdk 口径：本次改动全离线，无新增 TqSdk 调用；`cta/data/roll.py`、`cta/broker/sim.py`、`cta/data/quality.py`
+  与 `backtest/engine.py` 均不导入 tqsdk。
+- 量化口径：P6（换月 gap 换算）、P8（封板容差）、P19（每根 1H 盯市）、P31（快照字段只按设计使用）有对应用例；
+  本次为合成数据单元/行为测试，未做真实数据回测（c11 另行执行），无 sanity.json。
+- 缺陷/设计变更：无新增 D-xx、无 DC；未作废任何研究判定（当前无研究运行）。
+- 结论：c8 通过；任务 3 剩余 c9（影子账本）、c10（sanity 与 metrics 新字段）、c11（真实数据行为检查）。
+

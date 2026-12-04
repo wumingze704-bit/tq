@@ -60,14 +60,35 @@ def is_entry_abandoned(open_price: float, ref_price: float, atr: float, mult: fl
     return abs(float(open_price) - float(ref_price)) > float(mult) * float(atr)
 
 
-def locked_against_entry(bar: Bar, direction: int, limits: tuple[float | None, float | None], tick: float) -> bool:
+def locked_against_entry(
+    bar: Bar,
+    direction: int,
+    limits: tuple[float | None, float | None],
+    tick: float,
+    tol_ticks: float = 2.0,
+) -> bool:
     """封板方向与开仓方向相反（涨停买、跌停卖）→ 开仓放弃（设计 §7.1）。"""
     up, down = limits
-    if not is_limit_locked(bar.high, bar.low, tick, up, down):
+    if not is_limit_locked(bar.high, bar.low, tick, up, down, tol_ticks=float(tol_ticks)):
         return False
     if int(direction) > 0:
         return up is None or abs(float(bar.high) - float(up)) <= tick + 1e-9
     return down is None or abs(float(bar.low) - float(down)) <= tick + 1e-9
+
+
+def is_open_at_limit(
+    open_price: float,
+    direction: int,
+    limits: tuple[float | None, float | None],
+    tick: float,
+    tol_ticks: float,
+) -> bool:
+    """开盘贴板：开仓方向上 `O` 距涨跌停价 ≤ `open_limit_abandon_ticks` 跳 → 放弃（设计 §7.1）。"""
+    up, down = limits
+    limit = up if int(direction) > 0 else down
+    if limit is None or not math.isfinite(float(limit)):
+        return False
+    return abs(float(open_price) - float(limit)) <= float(tol_ticks) * float(tick) + 1e-9
 
 
 @dataclass
@@ -166,9 +187,21 @@ class SimBroker(Broker):
         dt: int,
     ) -> Fill | None:
         intent, spec = item.intent, item.spec
-        if locked_against_entry(bar, intent.direction, limits, spec.price_tick):
+        tol = float(self._cfg.universe.rules.limit_lock_tol_ticks)
+        if locked_against_entry(bar, intent.direction, limits, spec.price_tick, tol):
             self.rejects.append({"intent_id": intent.intent_id, "reason": LIMIT_BLOCKED, "action": "OPEN"})
             self.abandons.append({"intent_id": intent.intent_id, "reason": LIMIT_BLOCKED})
+            return None
+        if is_open_at_limit(
+            bar.open,
+            intent.direction,
+            limits,
+            spec.price_tick,
+            float(self._cfg.universe.rules.open_limit_abandon_ticks),
+        ):
+            # 设计 §7.1：开仓方向开盘价贴板（≤ 1 跳）→ 对手盘通常为空，放弃
+            self.rejects.append({"intent_id": intent.intent_id, "reason": ENTRY_ABANDON, "action": "OPEN"})
+            self.abandons.append({"intent_id": intent.intent_id, "reason": ENTRY_ABANDON})
             return None
         mult = float(self._cfg.settings.execution.abandon_dev_atr)
         if is_entry_abandoned(bar.open, intent.ref_price, item.atr, mult):
@@ -189,7 +222,14 @@ class SimBroker(Broker):
         dt: int,
     ) -> Fill | None:
         intent, spec = item.intent, item.spec
-        if is_limit_locked(bar.high, bar.low, spec.price_tick, limits[0], limits[1]):
+        if is_limit_locked(
+            bar.high,
+            bar.low,
+            spec.price_tick,
+            limits[0],
+            limits[1],
+            tol_ticks=float(self._cfg.universe.rules.limit_lock_tol_ticks),
+        ):
             # 止损或平仓被封板：本根不成交，顺延到下一根重判（设计 §7.1）
             self.blocked.append({"intent_id": intent.intent_id, "reason": LIMIT_BLOCKED, "product": intent.product})
             return None
@@ -209,7 +249,14 @@ class SimBroker(Broker):
     ) -> Fill | None:
         """止损成交（设计 §7.1）：开盘已越过止损按开盘价；封板则本根不成交并由调用方统计。"""
         spec = self.spec_for(symbol)
-        if is_limit_locked(bar.high, bar.low, spec.price_tick, limits[0], limits[1]):
+        if is_limit_locked(
+            bar.high,
+            bar.low,
+            spec.price_tick,
+            limits[0],
+            limits[1],
+            tol_ticks=float(self._cfg.universe.rules.limit_lock_tol_ticks),
+        ):
             self.blocked.append({"intent_id": f"STOP:{product}", "reason": LIMIT_BLOCKED, "product": product})
             return None
         slip = self._costs.slip_ticks("stop", ticks=spec.price_tick)

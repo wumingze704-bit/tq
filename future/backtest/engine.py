@@ -21,7 +21,8 @@ from cta.broker.base import ContractSpec
 from cta.broker.sim import SimBroker, limit_prices
 from cta.clock import TradingCalendar, from_ns
 from cta.config import Config
-from cta.data.roll import RollConfig, RollMap, roll_plan
+from cta.data.roll import RollConfig, RollMap, roll_plan, shift_price_across_roll
+from cta.data.quality import suspicious_jump_days
 from cta.data.store import KlineStore
 from cta.guard import FLATTEN, AccountGuard
 from cta.models import Bar, Fill, OrderIntent, PositionState, RollPlan
@@ -116,6 +117,7 @@ class Market:
         self._real: dict[str, dict] = {}
         self._real_daily: dict[str, dict] = {}
         self._specs: dict[str, ContractSpec] = {}
+        self._jump: dict[str, set[int]] = {}
 
     # -- 合约口径 -------------------------------------------------------------
     def spec(self, symbol: str) -> ContractSpec:
@@ -273,6 +275,18 @@ class Market:
             if neighbours and max(neighbours) >= expected:
                 gaps.add(days[index])
         return gaps
+
+    def jump_days(self, product: str) -> set[int]:
+        """可疑跳变交易日（设计 01-data.md §3.7）：当日禁止该品种开仓。"""
+        if product not in self._jump:
+            rules = self.cfg.universe.rules
+            self._jump[product] = suspicious_jump_days(
+                self.splice(product),
+                self.limit_pct(product),
+                float(rules.jump_quantile),
+                int(rules.jump_window_days),
+            )
+        return self._jump[product]
 
 
 def _resample(frame: pd.DataFrame, period: str) -> pd.DataFrame:
@@ -436,6 +450,7 @@ class BacktestEngine:
             "pre_trade": 0,
             "gap_over_1r": 0,
             "blocked_exits": 0,
+            "roll_ref_shift": 0,
             "margin_peak": 0.0,
             "margin_sum": 0.0,
             "margin_days": 0,
@@ -446,6 +461,7 @@ class BacktestEngine:
         self._period_frames: dict[tuple[str, str], pd.DataFrame] = {}
         self._index_of: dict[str, dict[int, int]] = {}
         self._gap: dict[str, set[int]] = {}
+        self._jump: dict[str, set[int]] = {}
         self._timeline: dict[int, list[tuple[str, int]]] = {}
         self._day_first: dict[str, dict[int, int]] = {}
         self._day_second: dict[str, dict[int, int]] = {}
@@ -496,6 +512,7 @@ class BacktestEngine:
                 int(dt): index for index, dt in enumerate(frame["datetime"].astype("int64"))
             }
             self._gap[product] = self.market.gap_days(product)
+            self._jump[product] = self.market.jump_days(product)
             for index, row in enumerate(frame.itertuples(index=False)):
                 self._timeline.setdefault(int(row.datetime), []).append((product, index))
             self._warmup_day[product] = self._warmup_completion_day(product, frame)
@@ -739,6 +756,7 @@ class BacktestEngine:
             limits = self._limit_of(contract, day, product)
             session_open = self._is_session_open(product, int(dt), day)
             self._maybe_execute_roll(product, day, contract, int(dt), real_bar, limits)
+            self._translate_roll_entries(product, day, contract, int(dt))
             bars = {contract: real_bar}
             limit_map = {contract: limits}
             for item in self.broker.pending_intents():
@@ -757,8 +775,9 @@ class BacktestEngine:
             self._check_stop(product, real_bar, limits)
             signals.extend(self._settle(product, adj_bar))
         if self._trading():
-            self._arbitrate(signals, rows)
+            # 设计 §7.1「时序」：每根 1H 结算按收盘价盯市，回撤与状态迁移在该时刻判定，先于仲裁。
             self._mark()
+            self._arbitrate(signals, rows)
         else:
             # 设计 §7.1：trade_start 之前信号在进入仲裁前丢弃并计入漏斗，不持仓、不计净值。
             self._drop_pre_trade(signals)
@@ -1193,6 +1212,9 @@ class BacktestEngine:
             index = mapping.get(int(self.current_dt))
             if index is not None and index <= self._spike_block.get(product, -1):
                 blocked.add(product)
+            # 设计 01-data §3.7：可疑跳变当日禁止该品种开仓
+            if int(self.current_day) in self._jump.get(product, set()):
+                blocked.add(product)
         del index
         return blocked
 
@@ -1311,7 +1333,10 @@ class BacktestEngine:
                 roundtrip_fee=self.cost.roundtrip_fee(product, price, spec.multiplier, symbol=contract),
                 open_min_limit=1,
                 open_min_market=1,
-                data_clean=int(day) not in self._gap.get(product, set()),
+                data_clean=(
+                    int(day) not in self._gap.get(product, set())
+                    and int(day) not in self._jump.get(product, set())
+                ),
                 lock_exclude_days=int(lock_days[product]),
                 price=price,
                 exchange=str(self.cfg.universe.products[product].exchange),
@@ -1501,6 +1526,30 @@ class BacktestEngine:
                 reason="ROLL",
             )
         )
+
+    def _translate_roll_entries(self, product: str, day: int, contract: str, dt: int) -> None:
+        """换月边界：信号在旧合约、执行根已换到新主力时按 gap 换算后重新排队（设计 §6.1、§7.1 P6）。
+
+        只处理尚未成交的 `OPEN` 意图（新开仓一律使用当时的 `underlying_symbol`）；持仓的平仓意图
+        仍按旧合约执行（设计 §6.2）。换算函数与实盘共用 `cta.data.roll.shift_price_across_roll`。
+        """
+        if self.market.bar_at(contract, int(dt)) is None:
+            return
+        for intent in list(self.broker.pending_intents()):
+            if intent.product != product or intent.action != "OPEN":
+                continue
+            if str(intent.symbol) == str(contract) or str(intent.reason) == "ROLL":
+                continue
+            stored = self._intents.get(str(intent.intent_id))
+            atr = 0.0 if stored is None else float(stored[1])
+            gap = self.market.roll.gap_between(str(intent.symbol), str(contract), int(day))
+            self.broker.cancel(str(intent.intent_id))
+            intent.symbol = str(contract)
+            intent.ref_price = shift_price_across_roll(float(intent.ref_price), gap)
+            self.broker.register_spec(self.market.spec(contract))
+            self._intents[str(intent.intent_id)] = (intent, atr)
+            self.broker.submit(intent, atr=atr)
+            self.stats["roll_ref_shift"] = int(self.stats.get("roll_ref_shift", 0)) + 1
 
     def _handle_roll_rejects(self) -> None:
         """换月新腿被放弃（封板/跳空）→ 只平不开，`exit_reason = ROLL_ABORT`（设计 §7.1）。"""

@@ -1,13 +1,13 @@
-"""回测撮合逐条对应设计 §7.1「成交」「换月」：同根禁止成交、时段首根滑点、放弃、封板与平今。"""
+"""回测撮合逐条对应设计 §7.1「成交」「换月」：同根禁止成交、时段首根滑点、放弃、封板与平今。
+
+第二代补充（任务 3 c8）：换月 gap 换算、开盘贴板放弃、封板 2 跳容差、阶梯止损在撮合中生效。
+"""
 
 from __future__ import annotations
 
 from pathlib import Path
 
 import pytest
-
-# GEN2 迁移：撮合断言第二代成本口径，由任务 3 c2 改写（M 第 6 步第 3 条）。
-pytestmark = pytest.mark.xfail(strict=False, reason="GEN2: 任务3 c2 改写（成本口径）")
 
 
 from backtest.costs import CostModel
@@ -19,11 +19,14 @@ from cta.broker.sim import (
     entry_fill_price,
     exit_fill_price,
     is_entry_abandoned,
+    is_open_at_limit,
     limit_prices,
     stop_fill_price,
 )
 from cta.config import load_research
+from cta.data.roll import shift_price_across_roll
 from cta.models import Bar, OrderIntent
+from cta.stops import BREAKEVEN, TRAILING, ContractMeta, StopManager
 
 ROOT = Path(__file__).resolve().parents[1]
 CFG = load_research(ROOT / "config")
@@ -66,7 +69,14 @@ def bar_at(
     )
 
 
-def intent(action: str = "OPEN", *, direction: int = 1, ref: float = 100.0, stop_dist: float = 5.0) -> OrderIntent:
+def intent(
+    action: str = "OPEN",
+    *,
+    direction: int = 1,
+    ref: float = 100.0,
+    stop_dist: float = 5.0,
+    ladder_step: float | None = None,
+) -> OrderIntent:
     return OrderIntent(
         intent_id=f"A:c:1:{direction}:{action}",
         product="c",
@@ -79,7 +89,7 @@ def intent(action: str = "OPEN", *, direction: int = 1, ref: float = 100.0, stop
         scale="normal",
         risk_period="1h",
         risk_atr=float(stop_dist),
-        ladder_step=None,
+        ladder_step=ladder_step,
         reason="TEST",
     )
 
@@ -230,4 +240,80 @@ def test_session_end_signal_fills_next_session() -> None:
     dropped.submit(intent(ref=100.0), atr=2.0)
     assert dropped.on_open({SYMBOL: far}, session_open=True, dt=far.datetime) == []
     assert dropped.abandons[-1]["reason"] == ENTRY_ABANDON
+
+
+# -- 第二代撮合补充（任务 3 c8、设计 §7.1、§6.1） -------------------------------
+
+
+def test_shift_price_across_roll() -> None:
+    """设计 §6.1：换月边界的旧合约价格按 gap 换算到新合约（回测与实盘共用）。"""
+    assert shift_price_across_roll(100.0, 12.5) == pytest.approx(112.5)
+    assert shift_price_across_roll(3000.0, -8.0) == pytest.approx(2992.0)
+
+
+def test_open_at_limit_abandons_entry() -> None:
+    """设计 §7.1：开仓方向开盘价距涨跌停价 ≤ `open_limit_abandon_ticks`（1）跳 → ENTRY_ABANDON。"""
+    limits = {SYMBOL: limit_prices(100.0, 0.1)}  # 涨停 110 / 跌停 90
+    near = bar_at(DAY, "09:00", open_=109.5, high=110.0, low=108.5, close=109.8)
+    sim = broker()
+    sim.submit(intent(direction=1, ref=109.0))
+    assert is_open_at_limit(109.5, 1, limits[SYMBOL], SPEC.price_tick, 1)
+    assert sim.on_open({SYMBOL: near}, limits=limits, dt=near.datetime) == []
+    assert sim.abandons[-1]["reason"] == ENTRY_ABANDON
+
+    # 空头：开盘贴跌停价同样放弃
+    short = broker()
+    short.submit(intent(direction=-1, ref=90.5))
+    near_down = bar_at(DAY, "09:00", open_=90.5, high=91.5, low=90.0, close=90.2)
+    assert short.on_open({SYMBOL: near_down}, limits=limits, dt=near_down.datetime) == []
+    assert short.abandons[-1]["reason"] == ENTRY_ABANDON
+
+
+def test_limit_lock_two_tick_tolerance() -> None:
+    """设计 §7.1、§2.5：封板判定容差取 `limit_lock_tol_ticks`（2 跳），不是 1 跳。"""
+    limits = {SYMBOL: limit_prices(100.0, 0.1)}
+    # high == low 且距涨停价 0.4 跳 → 封板
+    locked = bar_at(DAY, "09:00", open_=109.6, high=109.6, low=109.6, close=109.6)
+    sim = broker()
+    sim.submit(intent(direction=1, ref=109.6))
+    assert sim.on_open({SYMBOL: locked}, limits=limits, dt=locked.datetime) == []
+    assert sim.abandons[-1]["reason"] == LIMIT_BLOCKED
+    # 距涨停价 3 跳 → 不算封板，正常成交
+    free = bar_at(DAY, "09:00", open_=107.0, high=107.0, low=107.0, close=107.0)
+    other = broker()
+    other.submit(intent(direction=1, ref=107.0))
+    fills = other.on_open({SYMBOL: free}, limits=limits, dt=free.datetime)
+    assert len(fills) == 1
+
+
+def test_ladder_stop_effective_in_matching() -> None:
+    """设计 §4.6、§7.1：阶梯止损收紧 `pos.stop` 后，撮合按该价成交止损。"""
+    sim = broker()
+    entry_intent = intent(direction=1, ref=100.0, stop_dist=5.0, ladder_step=10.0)
+    sim.submit(entry_intent)
+    bar = bar_at(DAY, "09:00", open_=100.0, high=101.0, low=99.0, close=100.5)
+    fill = sim.on_open({SYMBOL: bar}, dt=bar.datetime)[0]
+    stops = StopManager(CFG)
+    meta = ContractMeta(price_tick=SPEC.price_tick, multiplier=SPEC.multiplier, roundtrip_fee=3.0)
+    stops.on_fill(
+        entry_intent,
+        fill,
+        atr_entry=5.0,
+        meta=meta,
+        trading_day=DAY,
+        strategy="A",
+    )
+    rise = bar_at(DAY, "10:00", open_=120.0, high=131.0, low=119.0, close=130.0)
+    stops.on_bar_close(rise, 5.0)
+    pos = stops.positions["c"]
+    assert pos.phase in (BREAKEVEN, TRAILING)
+    # entry ~101，MFE 131 → k = 3 → 阶梯止损 = entry + 2 × step（取整到跳）
+    assert pos.ladder_stop == pytest.approx(121.0)
+    assert pos.stop == pytest.approx(121.0)
+    exit_bar = bar_at(DAY, "11:00", open_=123.0, high=124.0, low=119.0, close=120.0)
+    hit = sim.stop_fill(exit_bar, product="c", symbol=SYMBOL, direction=1, stop=pos.stop)
+    assert hit is not None
+    slip = CFG.costs.default.slip_stop_ticks * SPEC.price_tick
+    assert hit.price == pytest.approx(pos.stop - slip)
+
 

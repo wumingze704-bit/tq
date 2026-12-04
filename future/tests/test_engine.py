@@ -13,6 +13,7 @@ from backtest.costs import CostModel
 from backtest.engine import BacktestEngine, run_backtest
 from backtest.metrics import build_metrics
 from cta.clock import from_ns
+from cta.guard import CAUTION, NORMAL
 from cta.config import load_research
 from cta.data.store import KlineStore
 from cta.models import Bar, Signal
@@ -413,4 +414,141 @@ def test_reentry_after_close(tmp_path: Path) -> None:
     )
     assert len(result.trades) == 2
     assert result.trades[0]["entry_trading_day"] < result.trades[1]["entry_trading_day"]
+
+
+
+# -- 第二代 c8：换月换算、盯市时点、可疑跳变（设计 §7.1、§6.1、01-data §3.7） -------
+
+
+def trend_frame(
+    days: list[date],
+    contract: str,
+    *,
+    start_price: float = 3000.0,
+    rise: float = 6.0,
+    fall: float = 8.0,
+    rise_days: int = 4,
+    fall_days: int = 6,
+    spread: float = 10.0,
+) -> pd.DataFrame:
+    """先涨后跌再走平的合成 1H（盯市与回撤状态迁移的行为检查）。"""
+    rows = []
+    price = float(start_price)
+    for index, day in enumerate(days):
+        for clock in SLOTS:
+            if index < rise_days:
+                close = price + rise
+            elif index < rise_days + fall_days:
+                close = price - fall
+            else:
+                close = price
+            rows.append(
+                {
+                    "datetime": ns(f"{day.isoformat()} {clock}"),
+                    "trading_day": day_int(day),
+                    "open": price,
+                    "high": max(price, close) + spread,
+                    "low": min(price, close) - spread,
+                    "close": close,
+                    "volume": 25000,
+                    "open_oi": 200000,
+                    "close_oi": 200000,
+                }
+            )
+            price = close
+    return pd.DataFrame(rows)
+
+
+class StateRecorder(BacktestEngine):
+    """记录每次仲裁前的权益与风控状态（验证盯市先于仲裁，设计 §7.1「时序」）。"""
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.observed: list[tuple[int, float, str]] = []
+
+    def _arbitrate(self, signals, rows) -> None:  # type: ignore[override]
+        self.observed.append((int(self.current_dt), float(self.equity), str(self.guard.state)))
+        super()._arbitrate(signals, rows)
+
+
+def test_roll_boundary_entry_ref_converted_by_gap(tmp_path: Path) -> None:
+    """设计 §6.1、§7.1 P6：信号在旧合约、执行已换到新主力 → ref_price 按 gap 换算后成交。"""
+    days = trading_days(count=14)
+    days_int = [day_int(day) for day in days]
+    old_frame = bars_frame(days, OLD)
+    new_frame = bars_frame(days, NEW, start_price=3060.0)  # 两合约并存，新合约整体高 60 点
+    old_frame["close_oi"] = 100000
+    new_frame["close_oi"] = 300000
+    store = make_store(
+        tmp_path, {OLD: old_frame, NEW: new_frame}, rolls_frame(days, switch_index=8)
+    )
+    script = {(days_int[7], "14:00"): "ENTRY", (days_int[10], "09:00"): "EXIT"}
+    strategy = ScriptedStrategy(CFG, script=script, stop_distance=15.0)
+    engine = BacktestEngine(
+        CFG, store, [strategy], cost=CostModel(CFG.costs, "base", store.load_contracts()),
+        data_end=days_int[-1], no_universe=True,
+    )
+    result = engine.run()
+    assert result.stats["roll_ref_shift"] >= 1
+    assert len(result.trades) == 1
+    trade = result.trades[0]
+    assert trade["symbol"] == NEW  # 新开仓一律使用当时的 underlying_symbol
+    bar = new_frame[
+        (new_frame["trading_day"] == days_int[8])
+        & (new_frame["datetime"] == ns(f"{days[8].isoformat()} 09:00"))
+    ]
+    expected = float(bar["open"].iloc[0]) + 2.0  # 09:00 时段首根：1 跳 + 额外 1 跳
+    assert trade["entry_price"] == pytest.approx(expected)
+
+
+def test_mark_to_market_state_updated_before_arbitration(tmp_path: Path) -> None:
+    """设计 §7.1「时序」、§4.7：每根 1H 先按收盘价盯市并迁移状态，再仲裁。"""
+    days = trading_days(count=20)
+    days_int = [day_int(day) for day in days]
+    frame = trend_frame(days, OLD, fall_days=10)
+    store = make_store(tmp_path, {OLD: frame}, rolls_frame(days))
+    script = {(days_int[4 + i], "09:00"): "ENTRY" for i in range(10)}
+    strategy = ScriptedStrategy(CFG, script=script, stop_distance=50.0)
+    engine = StateRecorder(
+        CFG, store, [strategy], cost=CostModel(CFG.costs, "base", store.load_contracts()),
+        data_end=days_int[-1], no_universe=True,
+    )
+    engine.run()
+    assert engine.guard.state == CAUTION
+    peak = max(equity for _, equity, _ in engine.observed)
+    threshold = peak * (1.0 - float(CFG.settings.guard.caution_dd))
+    first = next(i for i, (_, _, state) in enumerate(engine.observed) if state != NORMAL)
+    assert engine.observed[first][2] == CAUTION
+    assert engine.observed[first][1] <= threshold + 1e-6
+    assert engine.observed[first - 1][1] > threshold
+
+
+def test_suspicious_jump_blocks_entries_on_that_day(tmp_path: Path) -> None:
+    """设计 01-data §3.7：可疑跳变当日禁止该品种开仓（数据质量与引擎口径）。"""
+    from cta.data.quality import suspicious_jump_days
+
+    days = trading_days(count=12)
+    days_int = [day_int(day) for day in days]
+    frame = bars_frame(days, OLD)
+    jump_day = days_int[6]
+    mask = frame["trading_day"] == jump_day
+    for column in ("open", "high", "low", "close"):
+        frame.loc[mask, column] = frame.loc[mask, column] * 1.5
+    estimated = suspicious_jump_days(
+        frame.assign(contract=OLD),
+        CFG.universe.products[PRODUCT].limit_pct,
+        CFG.universe.rules.jump_quantile,
+        CFG.universe.rules.jump_window_days,
+    )
+    assert jump_day in estimated
+    store = make_store(tmp_path, {OLD: frame}, rolls_frame(days))
+    engine = BacktestEngine(
+        CFG, store, [], cost=CostModel(CFG.costs, "base", store.load_contracts()),
+        data_end=days_int[-1], products=[PRODUCT], no_universe=True,
+    )
+    assert jump_day in engine._jump[PRODUCT]
+    engine.current_day = jump_day
+    assert PRODUCT in engine._spike_products()
+    engine.current_day = days_int[2]
+    assert PRODUCT not in engine._spike_products()
 

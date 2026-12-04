@@ -385,12 +385,35 @@
   R18 通过并从 migration.pending_checks 移除。
 - 复核：pytest 386 passed / 21 xfailed / 14 xpassed；check_rules 违规 0 / PENDING 0 / 警告 0；verify_progress FAILURES 0。
 - 提交：见下一条提交（`future: 任务3 c7 ...`）。
-
   verify_progress V1~V23 全 PASS、FAILURES 0。无新缺陷、无设计变更、未作废研究判定。
 - ledger：tasks."2".status = done（c1~c9 全 pass）；stage 保持 build，下一项为任务 3（c7~c11）。
 - 提交：`e7692d8`（c7 实现与测试）、`fd72abd`（last_green_commit = e7692d8）；工作区干净。
 - `git push origin develop` 失败：`Recv failure: Connection was reset`（未使用 force；下次会话重试）。
 - 上下文预算接近上限，按 0-总控 第四节第 7 条停止；下一次继续任务 3 c8（撮合补充与 test_sim_broker 改写）。
+
+
+
+## 2026-12-05 任务3 c8（撮合补充，第二代）
+
+- 开场：环境 ready（Python 3.11.9 / TqSdk 3.10.6）；schema 2、migration.done；工作区干净，HEAD = 3bfabb2；
+  全绿基线 pytest 409 passed / 12 xpassed（56.6 s）、check_rules 违规 0 / PENDING 0 / 警告 0、verify_progress FAILURES 0；
+  `last_green_commit` 更新为 3bfabb2（提交 798ce37）。无运行中后台作业；凭据未使用（本次全离线）。
+- c8 实现（设计 §7.1、§6.1、§4.6、01-data §3.7）：
+  - `cta/data/roll.shift_price_across_roll`：换月边界 `ref_new = ref_old + gap`，回测与实盘共用；
+    engine 在每根开盘撮合前把“旧合约挂单、执行根已换新主力”的 `OPEN` 意图换算并重新排队（`stats.roll_ref_shift`）。
+  - `cta/broker/sim.is_open_at_limit`：开仓方向开盘价距涨跌停 ≤ `open_limit_abandon_ticks`（1）跳 → ENTRY_ABANDON；
+    封板判定统一使用 `limit_lock_tol_ticks`（2 跳，开仓 / 平仓 / 止损三条路径）。
+  - 每根 1H 结算改为先按收盘价盯市并迁移 AccountGuard 状态、再仲裁（`_mark()` 前移，设计 §4.7 权益计算频率）。
+  - 新增 `cta/data/quality.suspicious_jump_days`（max(`limit_pct`×1.2, 近 250 交易日 99.5 分位)，换月处断开），
+    `Market.jump_days` 接入引擎：可疑跳变当日加入熔断阻断集合（禁止开仓）并写入入池规则 7 的 `data_clean`。
+  - 阶梯止损撮合：`StopManager` 收紧后的 `pos.stop`（含 `ladder_stop`）直接用于 `SimBroker.stop_fill`。
+- 测试：`tests/test_sim_broker.py` 去掉 xfail，补齐第二代断言并新增 4 项（gap 换算、开盘贴板、2 跳容差、阶梯止损撮合），
+  共 16 项；`tests/test_engine.py` 新增 3 项（换月边界换算后成交、盯市状态先于仲裁、跳变日禁止开仓），共 13 项。
+  `migration.pending_checks` 清空（移除 owner_task = 3 的 8 项）。
+- 复核：pytest 428 passed（guard_run 900 s，68.48 s，exit 0）；check_rules 违规 0 / PENDING 0 / 警告 0；
+  verify_progress V1~V23 全 PASS、FAILURES 0。
+- 缺陷/设计变更：无新增 D-xx、无 DC；未作废研究判定（当前无研究运行）。本项无回测运行，无 sanity.json。
+- 下一步：任务 3 c9（影子账本与恢复路径）、c10（sanity.py 与 metrics 新字段）、c11（真实数据行为检查）。
 
 
   `scp` 到 `tokyo:~/backup/`，两侧 SHA256 均为 `5d907084720b256a02f61dd3fbb8c57ffbf0eef6cb39c34d1a89224dc30547be`（22 M）。

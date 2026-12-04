@@ -148,12 +148,12 @@
       "name": "策略实现",
       "status": "in_progress",
       "checks": {
-        "c1": "pending",
-        "c2": "pending",
-        "c3": "pending",
-        "c4": "pending",
+        "c1": "pass",
+        "c2": "pass",
+        "c3": "pass",
+        "c4": "pass",
         "c5": "pending",
-        "c6": "pending"
+        "c6": "pass"
       }
     },
     "5": {

@@ -267,3 +267,23 @@ def test_roll_plan_forced_uses_far_contract() -> None:
 def test_roll_plan_none_when_main_unchanged() -> None:
     cfg = RollConfig(oi_ratio=1.1, confirm_days=2)
     assert roll_plan("c", 20261203, "DCE.c2501", "DCE.c2501", lambda c, d: 1000, 20261220, cfg) is None
+
+
+def test_roll_map_caches_contract_reads(store: KlineStore) -> None:
+    """D-31 回归：换月价差与拼接共用合约缓存，不按每个换月重复读 CSV。"""
+    calls = {"n": 0}
+    original = store.load
+
+    def counting(symbol, period, end=None):
+        calls["n"] += 1
+        return original(symbol, period, end=end)
+
+    store.load = counting  # type: ignore[method-assign]
+    rollmap = RollMap(store)
+    first = rollmap.adjusted("c", "1h", end=20261204)
+    after_first = calls["n"]
+    assert after_first <= 3                     # 只有 c2501、c2505 两个合约各读一次
+    second = rollmap.adjusted("c", "1h", end=20261204)
+    assert calls["n"] == after_first            # 第二次完全命中缓存
+    pd.testing.assert_frame_equal(first, second)
+

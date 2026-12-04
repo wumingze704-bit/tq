@@ -911,6 +911,14 @@ scope = kline_and_signal；成交级偏差需任务 5 的 `cta/broker/tq.py`，�
 - D-24（CLOSED）：`backtest/engine.py::_coverage_stats` 用 `frame[frame["trading_day"] >= start]`
   被 check_rules R18 误判为「按 trade_start 截断指标输入」。修复：改为
   `frame[frame["trading_day"].ge(begin)]`（该切片只用于覆盖率统计，不参与指标计算）。
+- D-25（CLOSED）：真实数据 c11 首次运行 `ValueError: c 保证金率缺失且快照无法反算（symbol='DCE.c2205'）`。
+  根因：快照 `contracts.json` 中已退市合约的 `margin` / `commission` 为 null，`CostModel` 只查该合约
+  自身字段，未按设计 §7.2 回退到「该品种当前主力合约」反算。修复：`CostModel._current_symbol`
+  取该品种未到期且含快照字段的最近到期合约，`_exchange_rate` 与 `margin_rate` 在其字段缺失时回退；
+  复现测试 `tests/test_costs.py::test_expired_contract_falls_back_to_current_main_snapshot`。
+  该缺陷位于 `backtest/`（决策范围），研究闸门尚未审查（audit = none），不产生作废判定。
+  修复后复核：pytest `446 passed in 84.96s`（guard_run 900 s，exit 0）；check_rules 违规 0 /
+  PENDING 0 / 警告 0；verify_progress FAILURES 0。
 
 ### 设计一致性 / TqSdk 口径 / 量化口径
 

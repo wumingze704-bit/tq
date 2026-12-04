@@ -186,3 +186,34 @@ def test_objective_and_penalty() -> None:
     assert objective(1.5, 0.0, 200) == pytest.approx(1.5)
     assert objective(-0.4, 0.3, 10) == pytest.approx(-0.4)
     assert math.isnan(objective(float("nan"), 0.0, 10))
+
+
+def test_expired_contract_falls_back_to_current_main_snapshot() -> None:
+    """D-25 回归：历史合约快照缺 commission/margin 时回退到该品种当前上市合约（设计 §7.2）。"""
+    contracts = {
+        "DCE.c2205": {
+            "price_tick": 1.0,
+            "volume_multiple": 10.0,
+            "commission": None,
+            "margin": None,
+            "pre_settlement": 2908.0,
+            "expired": True,
+            "expire_datetime": 1652857200.0,
+        },
+        "DCE.c2609": {
+            "price_tick": 1.0,
+            "volume_multiple": 10.0,
+            "commission": 1.1,
+            "margin": 2100.0,
+            "pre_settlement": 3000.0,
+            "expired": False,
+            "expire_datetime": 1790000000.0,
+        },
+    }
+    model = CostModel(make_costs(), "base", contracts)
+    fee = model.commission("c", 2908.0, 10.0, "OPEN", symbol="DCE.c2205").commission
+    assert fee == pytest.approx(max(1.1 / (3000.0 * 10.0), 0.0001) * 2908.0 * 10.0)
+    rate = model.margin_rate("c", symbol="DCE.c2205", pre_settlement=2908.0, multiplier=10.0)
+    assert rate == pytest.approx(2100.0 / (2908.0 * 10.0) + 0.01)
+    assert model.fee_source in {SOURCE_BROKER, SOURCE_QUOTE_COMMISSION}
+

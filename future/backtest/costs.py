@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 from typing import Mapping
 
@@ -54,6 +55,47 @@ class CostModel:
         self.contracts = dict(contracts or {})
         self._fee_source = SOURCE_CONFIG
         self._margin_source = SOURCE_CONFIG
+        self._current_cache: dict[str, str] = {}
+
+    def _product_of(self, symbol: str) -> str:
+        """合约代码 → 品种代码（`DCE.c2205` → `c`，`CZCE.FG509` → `FG`）。"""
+        text = str(symbol)
+        if "." not in text:
+            return ""
+        code = text.split(".", 1)[1]
+        letters = ""
+        for char in code:
+            if not char.isalpha():
+                break
+            letters += char
+        return letters
+
+    def _current_symbol(self, symbol: str) -> str:
+        """该品种当前上市合约（设计 §7.2：交易所标准取快照中当前主力，历史合约用其反算）。
+
+        优先未到期、快照含 `margin` / `commission` 的最近到期合约；找不到返回空字符串。
+        """
+        product = self._product_of(symbol)
+        if not product:
+            return ""
+        key = product.lower()
+        if key in self._current_cache:
+            return self._current_cache[key]
+        best, best_expire = "", math.inf
+        for name, item in self.contracts.items():
+            if self._product_of(name).lower() != key or not isinstance(item, Mapping):
+                continue
+            if bool(item.get("expired")):
+                continue
+            if self._quote_value(name, "margin") is None and self._quote_value(name, "commission") is None:
+                continue
+            expire = self._quote_value(name, "expire_datetime")
+            if expire is None:
+                continue
+            if float(expire) < best_expire:
+                best, best_expire = str(name), float(expire)
+        self._current_cache[key] = best
+        return best
 
     # -- 场景倍数 -------------------------------------------------------------
     @property
@@ -126,10 +168,24 @@ class CostModel:
         return None
 
     def _exchange_rate(self, symbol: str) -> float | None:
-        """交易所标准比率 = 每手手续费 / (前结算价 × 乘数)（设计 §7.2）。"""
+        """交易所标准比率 = 每手手续费 / (前结算价 × 乘数)（设计 §7.2）。
+
+        历史合约（快照中 `commission` / `pre_settlement` 为空的已退市合约）按设计 §7.2
+        回退到该品种当前主力合约的反算比率。
+        """
         commission = self._quote_value(symbol, "commission")
         settlement = self._quote_value(symbol, "pre_settlement")
         multiple = self._quote_value(symbol, "volume_multiple")
+        if commission is None or not settlement or not multiple:
+            main = self._current_symbol(symbol)
+            if not main:
+                return None
+            if commission is None:
+                commission = self._quote_value(main, "commission")
+            if not settlement:
+                settlement = self._quote_value(main, "pre_settlement")
+            if not multiple:
+                multiple = self._quote_value(main, "volume_multiple")
         if commission is None or not settlement or not multiple:
             return None
         return float(commission) / (float(settlement) * float(multiple))
@@ -219,6 +275,15 @@ class CostModel:
         margin = self._quote_value(symbol, "margin")
         settlement = pre_settlement if pre_settlement is not None else self._quote_value(symbol, "pre_settlement")
         multiple = multiplier if multiplier is not None else self._quote_value(symbol, "volume_multiple")
+        if margin is None:
+            # 设计 §7.2：历史合约缺快照字段时回退到该品种当前上市合约的保证金。
+            main = self._current_symbol(symbol)
+            if main:
+                margin = self._quote_value(main, "margin")
+                if not settlement:
+                    settlement = self._quote_value(main, "pre_settlement")
+                if not multiple:
+                    multiple = self._quote_value(main, "volume_multiple")
         if margin is None or not settlement or not multiple:
             raise ValueError(f"{product} 保证金率缺失且快照无法反算（symbol={symbol!r}）")
         self._margin_source = SOURCE_BROKER

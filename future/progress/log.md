@@ -345,6 +345,36 @@
   与 B 类（仍本人：凭据、`[broker]` 费率、`approvals/`、报备与资金、`capital_cny`、解除 halted、机器电源、发送 00）。
   边界不变：C1、C8、K13、各阶段闸门均未放松；本次修订记入 decisions.md。提交 6393a8f。
 - 按 A4 完成首次异地备份：`data/raw/20261201` 打包为 `data/backup/raw_20261201.zip`（21.6 MB），
+
+## 2026-12-04（会话 5）任务2 c5~c9 第二代改写
+
+- 开场：环境 ready（Python 3.11.9 / tqsdk 3.10.6）；工作区干净，HEAD=55e568c；复核全绿后把
+  `last_green_commit` 更新为 55e568c（提交 05b0947）。
+- 说明：本次初跑 pytest 出现 40 个失败，原因是每次命令是新 shell、PYTHONUTF8 未生效导致子进程输出按
+  gb2312 编码被按 utf-8 解码（UnicodeDecodeError → stdout=None）。按规则页第六节第 1 条在同一条命令内
+  设置环境变量后全绿，属环境问题、非代码缺陷，未记 D-xx。
+- 交付（按检查项逐个提交）：
+  - c5（d32065d）：`cta/universe.py` 第二代——L = per_lot_margin_pct × E_ref；规则 2 滞回
+    （pool_margin_exit_mult、pool_exit_days，前一日状态为输入）；规则 4 = pool_feasible_ratio × R_max；
+    新增规则 9（交易所权限 / 排除与禁用品种）与规则 10（预热 WARMUP）；封板容差按 limit_lock_tol_ticks（2 跳）；
+    `correlation_pairs` 改为两两限制、不传递合并；`BacktestMarginSource` 用 broker_margin_rate（含 margin_add），
+    `QuoteMarginSource` 按 quote.margin × (1 + margin_add / 交易所保证金率) 回退。测试重写 20 项。
+  - c6（704b89f）：`cta/risk.py`——RiskContext 增加 `equity_ref` 与 `correlation_pairs`；档位、第 7 条 L、
+    第 9 条 R_max 全部比例化（NORMAL per_trade_pct、CAUTION caution_r_pct）；第 11 条只要求 min_stop_ticks；
+    第 6 条接入相关对；新增 `margin_over_cap`（WARN，不平仓）。test_risk 23 项。
+  - c7（c3c96b4）：`cta/stops.py`——`on_bar_close(..., atr_updated=)`：risk_period=h4 的吊灯 ATR_r_now 只在
+    H4 结算更新；新增 `ladder_price`（仅 BREAKEVEN 后、k≥2 生效、单调），换月时 ladder_stop 同步平移；
+    test_stops 新增 5 项、test_trade_path 补 h4 与阶梯两条端到端路径。共 29 项通过。
+  - c8（7250679）：`cta/guard.py`——`on_day_close` 维护 equity_eod 并算 E_ref = min(当日, 近 N 日均值)；
+    新增 `guard_peak_nav` / `guard_dd`（状态机与 FLATTEN 按风控峰值判定，绩效 dd 不变）；LOCKED 满
+    bt_lock_days 后 `_sim_reset`（写 flatten_events）；`shadow_r_total`；快照补字段。test_guard 16 项。
+  - c9：`cta/portfolio.py`——并列排序补品种代码字典序、`record_scale` / scale_usage；
+    `cta/strategies/base.py` 增加 `set_scale`（只换参数不重置状态）。test_portfolio 14 项。
+- 清理：`migration.pending_checks` 移除 owner_task = "2" 的 31 项（60 → 29，剩余 R18 与任务 3 的项）。
+- 复核：pytest 379 passed / 28 xfailed / 7 xpassed；check_rules 违规 0 / PENDING 3 / 警告 0；
+  verify_progress V1~V23 全 PASS、FAILURES 0。无新缺陷、无设计变更、未作废研究判定。
+- ledger：tasks."2".status = done（c1~c9 全 pass）；stage 保持 build，下一项为任务 3（c7~c11）。
+
   `scp` 到 `tokyo:~/backup/`，两侧 SHA256 均为 `5d907084720b256a02f61dd3fbb8c57ffbf0eef6cb39c34d1a89224dc30547be`（22 M）。
   `data/` 为 git 忽略目录，备份文件不入库；新快照 20261203 完成后再做一次同样的异地备份。
 

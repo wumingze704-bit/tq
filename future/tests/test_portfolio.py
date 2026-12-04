@@ -7,10 +7,6 @@ from pathlib import Path
 
 import pytest
 
-# GEN2 迁移：仲裁断言第二代 priority_base = 9 与无品种白名单，由任务 2 c9 改写。
-pytestmark = pytest.mark.xfail(strict=False, reason="GEN2: 任务2 c9 改写（priority_base/交易池）")
-
-
 from cta.config import load_research
 from cta.models import PositionState
 from cta.portfolio import (
@@ -165,3 +161,59 @@ def test_caution_forces_conservative_scale() -> None:
     assert PORTFOLIO.resolve_scale("A", context(strategy_scale_cap={"A": "conservative"})) == "conservative"
     # overlay 只能往保守方向限制，不能把 conservative 放松
     assert PORTFOLIO.resolve_scale("A", context(strategy_scale_cap={"A": "aggressive"})) == "normal"
+
+
+# -- 第二代：priority_base = 9、确定性并列、尺度切换不改状态（任务 2 c9） -----------
+
+def test_priority_base_nine_rank_formula() -> None:
+    cfg = CFG.settings.portfolio
+    assert cfg.priority_base == 9
+    # rank = (9 − priority) × 0.2 + score × 0.8；A 的 priority = 2
+    signal = entry("FG", "A", score=0.5)
+    assert PORTFOLIO.rank(signal) == pytest.approx((9 - 2) * 0.2 + 0.5 * 0.8)
+
+
+def test_tie_break_is_deterministic_by_product_code() -> None:
+    # 同一策略同一 rank、同 risk_money 与 margin：按品种代码字典序（FG < MA < SA）
+    ctx = context(RiskState(equity=30000.0), strategy_max_slots={"A": 3})
+    intents = PORTFOLIO.arbitrate(
+        [entry("SA", "A", score=0.2), entry("MA", "A", score=0.2), entry("FG", "A", score=0.2)],
+        ctx,
+    )
+    assert [intent.product for intent in intents] == ["FG", "MA", "SA"]
+
+
+def test_scale_switch_keeps_strategy_state_and_records_usage() -> None:
+    from cta.strategies.base import IDLE, Strategy
+
+    class CounterStrategy(Strategy):
+        name = "A"
+
+        def __init__(self) -> None:
+            super().__init__(CFG, "normal")
+            self.counter = 7
+            self.machine.state = IDLE
+
+        def warmup_bars(self) -> dict[str, int]:
+            return {"1h": 10}
+
+        def on_bar(self, ctx, bar):  # noqa: ANN001 - 测试替身
+            return []
+
+    strategy = CounterStrategy()
+    params_before = dict(strategy.params)
+    assert strategy.set_scale("conservative") == "conservative"
+    # 只替换参数，不重置状态机与内部计数（设计 §5.14）
+    assert strategy.counter == 7
+    assert strategy.machine.state == IDLE
+    assert dict(strategy.params) != params_before
+    assert strategy.params == dict(CFG.strategies.strategies["A"].params["conservative"])
+
+    # 通过校验的信号记录实际使用尺度
+    PORTFOLIO.scale_usage.clear()
+    state = RiskState(equity=30000.0)
+    ctx = context(state)
+    assert len(PORTFOLIO.arbitrate([entry("FG", "A")], ctx)) == 1
+    assert PORTFOLIO.scale_usage["A"]["normal"] == 1
+    PORTFOLIO.arbitrate([entry("MA", "A")], context(RiskState(equity=30000.0), guard_state="CAUTION"))
+    assert PORTFOLIO.scale_usage["A"]["conservative"] == 1

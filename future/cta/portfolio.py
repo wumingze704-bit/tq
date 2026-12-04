@@ -81,6 +81,7 @@ class Portfolio:
         self._cfg = cfg
         self._risk = risk
         self.shadow: list[ShadowRecord] = []
+        self.scale_usage: dict[str, dict[str, int]] = {}
 
     # -- 查询 ---------------------------------------------------------------
     def owner(self, product: str, state: RiskState) -> str | None:
@@ -222,6 +223,7 @@ class Portfolio:
                 intent, self._facts_for(signal, facts), risk_ctx
             )
             if check.ok:
+                self.record_scale(signal.strategy, self.resolve_scale(signal.strategy, ctx))
                 out.append(intent)
             else:
                 self._record(signal, f"{REJECT_RISK}:{check.reason}")
@@ -237,13 +239,18 @@ class Portfolio:
             stop_dist=float(signal.stop_dist or facts.stop_dist),
         )
 
-    def _order_key(self, signal: Signal, ctx: ArbitrationContext) -> tuple[float, float, float]:
-        """排序（设计 §5.10 第 5 条）：rank 降序，并列时 risk_money 小者优先，再比 margin_est。"""
+    def _order_key(self, signal: Signal, ctx: ArbitrationContext) -> tuple[float, float, float, str]:
+        """排序（设计 §5.13 第 5 条）：rank 降序；并列按 risk_money、margin_est、品种代码字典序。"""
         facts = ctx.facts.get(signal.product)
         if facts is None:
-            return (-self.rank(signal), 0.0, 0.0)
+            return (-self.rank(signal), 0.0, 0.0, signal.product)
         risk_money = self._risk.risk_money(self._facts_for(signal, facts))
-        return (-self.rank(signal), risk_money, float(facts.margin_est))
+        return (-self.rank(signal), risk_money, float(facts.margin_est), signal.product)
+
+    def record_scale(self, strategy: str, scale: str) -> None:
+        """记录实际使用的尺度（设计 §5.14：报告各策略尺度的时间占比与笔数占比）。"""
+        bucket = self.scale_usage.setdefault(strategy, {})
+        bucket[scale] = bucket.get(scale, 0) + 1
 
     def _record(self, signal: Signal, reason: str) -> ShadowRecord:
         record = ShadowRecord(

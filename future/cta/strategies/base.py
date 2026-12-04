@@ -155,6 +155,14 @@ class Strategy(ABC):
     def on_position_closed(self, pos: PositionState) -> None:
         """持仓平仓后的钩子（默认进入 COOLDOWN）。"""
 
+    def set_scale(self, scale: str) -> str:
+        """尺度切换（设计 §5.14）：只替换参数，不重置信号状态机与策略内部状态。"""
+        block = self._cfg.strategies.strategies.get(self.name)
+        if block is not None and scale in block.params:
+            self.params = dict(block.params[scale])
+            self.scale = scale
+        return self.scale
+
     def snapshot(self) -> dict:
         return {"state": self.machine.state, "scale": self.scale}
 

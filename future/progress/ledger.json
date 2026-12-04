@@ -192,96 +192,6 @@
         "owner_check": "c7"
       },
       {
-        "check": "pytest::tests/test_portfolio.py::test_exits_are_emitted_before_entries_and_free_slot",
-        "owner_task": "2",
-        "owner_check": "c9"
-      },
-      {
-        "check": "pytest::tests/test_portfolio.py::test_same_direction_keeps_highest_priority",
-        "owner_task": "2",
-        "owner_check": "c9"
-      },
-      {
-        "check": "pytest::tests/test_portfolio.py::test_ranking_and_tie_break_by_risk_money",
-        "owner_task": "2",
-        "owner_check": "c9"
-      },
-      {
-        "check": "pytest::tests/test_risk.py::test_valid_intent_passes_and_reserves",
-        "owner_task": "2",
-        "owner_check": "c6"
-      },
-      {
-        "check": "pytest::tests/test_risk.py::test_check4_global_slots_tier",
-        "owner_task": "2",
-        "owner_check": "c6"
-      },
-      {
-        "check": "pytest::tests/test_risk.py::test_check6_sector_and_cluster_limits",
-        "owner_task": "2",
-        "owner_check": "c6"
-      },
-      {
-        "check": "pytest::tests/test_risk.py::test_check7_per_lot_margin_cap",
-        "owner_task": "2",
-        "owner_check": "c6"
-      },
-      {
-        "check": "pytest::tests/test_risk.py::test_check8_total_margin_target_and_hard",
-        "owner_task": "2",
-        "owner_check": "c6"
-      },
-      {
-        "check": "pytest::tests/test_risk.py::test_check9_risk_money_cap",
-        "owner_task": "2",
-        "owner_check": "c6"
-      },
-      {
-        "check": "pytest::tests/test_risk.py::test_check10_heat_cap",
-        "owner_task": "2",
-        "owner_check": "c6"
-      },
-      {
-        "check": "pytest::tests/test_risk.py::test_check11_stop_distance_floor",
-        "owner_task": "2",
-        "owner_check": "c6"
-      },
-      {
-        "check": "pytest::tests/test_risk.py::test_check12_market_state",
-        "owner_task": "2",
-        "owner_check": "c6"
-      },
-      {
-        "check": "pytest::tests/test_risk.py::test_check13_and_14_roll_and_holiday",
-        "owner_task": "2",
-        "owner_check": "c6"
-      },
-      {
-        "check": "pytest::tests/test_risk.py::test_check15_available",
-        "owner_task": "2",
-        "owner_check": "c6"
-      },
-      {
-        "check": "pytest::tests/test_risk.py::test_batch_accumulates_margin_and_heat",
-        "owner_task": "2",
-        "owner_check": "c6"
-      },
-      {
-        "check": "pytest::tests/test_risk.py::test_caution_tightens_slots_risk_and_heat",
-        "owner_task": "2",
-        "owner_check": "c6"
-      },
-      {
-        "check": "pytest::tests/test_risk.py::test_release_fill_close_flow",
-        "owner_task": "2",
-        "owner_check": "c6"
-      },
-      {
-        "check": "pytest::tests/test_risk.py::test_release_restores_capacity",
-        "owner_task": "2",
-        "owner_check": "c6"
-      },
-      {
         "check": "pytest::tests/test_sim_broker.py::test_no_same_bar_fill",
         "owner_task": "3",
         "owner_check": "c8"
@@ -320,71 +230,6 @@
         "check": "pytest::tests/test_sim_broker.py::test_session_end_signal_fills_next_session",
         "owner_task": "3",
         "owner_check": "c8"
-      },
-      {
-        "check": "pytest::tests/test_universe.py::test_all_rules_pass_is_active",
-        "owner_task": "2",
-        "owner_check": "c5"
-      },
-      {
-        "check": "pytest::tests/test_universe.py::test_rule1_expiry_excludes",
-        "owner_task": "2",
-        "owner_check": "c5"
-      },
-      {
-        "check": "pytest::tests/test_universe.py::test_rule2_margin_cap_excludes",
-        "owner_task": "2",
-        "owner_check": "c5"
-      },
-      {
-        "check": "pytest::tests/test_universe.py::test_rule2_missing_rate_excludes_and_warns",
-        "owner_task": "2",
-        "owner_check": "c5"
-      },
-      {
-        "check": "pytest::tests/test_universe.py::test_rule3_liquidity_watch_and_exclude",
-        "owner_task": "2",
-        "owner_check": "c5"
-      },
-      {
-        "check": "pytest::tests/test_universe.py::test_rule4_feasibility_units_points_times_multiplier_plus_fee",
-        "owner_task": "2",
-        "owner_check": "c5"
-      },
-      {
-        "check": "pytest::tests/test_universe.py::test_rule5_granularity_watch",
-        "owner_task": "2",
-        "owner_check": "c5"
-      },
-      {
-        "check": "pytest::tests/test_universe.py::test_rule6_limit_lock_excludes_and_countdown",
-        "owner_task": "2",
-        "owner_check": "c5"
-      },
-      {
-        "check": "pytest::tests/test_universe.py::test_rule7_data_gap_watch",
-        "owner_task": "2",
-        "owner_check": "c5"
-      },
-      {
-        "check": "pytest::tests/test_universe.py::test_rule8_min_open_volume_excludes",
-        "owner_task": "2",
-        "owner_check": "c5"
-      },
-      {
-        "check": "pytest::tests/test_universe.py::test_group_limits_cluster_and_sector",
-        "owner_task": "2",
-        "owner_check": "c5"
-      },
-      {
-        "check": "pytest::tests/test_universe.py::test_backtest_margin_uses_real_price_not_adjusted",
-        "owner_task": "2",
-        "owner_check": "c5"
-      },
-      {
-        "check": "pytest::tests/test_universe.py::test_universe_filter_effective_day_and_status",
-        "owner_task": "2",
-        "owner_check": "c5"
       }
     ]
   },
@@ -415,7 +260,7 @@
     },
     "2": {
       "name": "风控与组合",
-      "status": "in_progress",
+      "status": "done",
       "checks": {
         "c1": "pass",
         "c2": "pass",
@@ -425,7 +270,7 @@
         "c6": "pass",
         "c7": "pass",
         "c8": "pass",
-        "c9": "pending"
+        "c9": "pass"
       }
     },
     "3": {

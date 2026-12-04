@@ -597,6 +597,59 @@ scope = kline_and_signal；成交级偏差需任务 5 的 `cta/broker/tq.py`，�
 
 - 机械复核（本次会话实跑）：
   - `pytest tests -q`（经 guard_run 900 秒）→ **301 passed、59 xfailed、23 xpassed**，退出码 0；59 项 xfail 为 M 第 6 步第 3 条登记的后续任务改写项。
+
+## 2026-12-04 任务2 c5~c9（第二代）机械复核
+
+- `pytest tests -q`（经 guard_run，900 秒）：**379 passed / 28 xfailed / 7 xpassed**；28 项 xfailed 全部是
+  `migration.pending_checks` 中 owner_task = "3" 的项（R18 与任务 3 的成本 / 引擎 / 撮合测试），允许；
+  owner_task = "2" 的 31 项已从 `migration.pending_checks` 移除。
+- `scripts/check_rules.py`：违规 0 条，PENDING 3 条（R18，owner 任务 3），警告 0 条。
+- `scripts/verify_progress.py`：V1~V23 全 PASS，FAILURES 0（V23 pending_checks 29 项合规）。
+- 无新缺陷、无设计变更、未作废研究判定、本项无回测运行（无 sanity）。
+
+## 任务2 对照表（第二代，设计条目 → 测试函数）
+
+| 设计条目 | 测试函数 |
+| --- | --- |
+| §4.2 规则 2 单手保证金安全线 L = per_lot_margin_pct × E_ref | `test_universe.py::test_rule2_proportional_safety_line_excludes`、`test_rule2_equity_ref_scales_safety_line` |
+| §4.2 规则 2 滞回（在池 1.15L、连续 pool_exit_days 日出池） | `test_universe.py::test_rule2_hysteresis_in_pool_keeps_and_exits_after_two_days`、`test_universe_filter_effective_day_status_and_hysteresis` |
+| §4.2 规则 4 `pool_feasible_ratio × R_max`（点数×乘数+手续费） | `test_universe.py::test_rule4_feasibility_units_points_times_multiplier_plus_fee` |
+| §4.2 规则 6 封板容差 2 跳 | `test_universe.py::test_is_limit_locked_two_tick_tolerance`、`test_rule6_limit_lock_excludes_and_countdown` |
+| §4.2 规则 9 账户权限 / 规则 10 预热 | `test_universe.py::test_rule9_permission`、`test_rule10_warmup_excludes` |
+| §4.2 保证金来源（回测真实价、quote.margin 回退与 +1%） | `test_universe.py::test_backtest_margin_uses_real_price_not_adjusted`、`test_quote_margin_source_and_fallback` |
+| §4.3 板块 / 簇限额与相关对两两限制（不传递） | `test_universe.py::test_group_limits_cluster_sector_and_pairs`、`test_correlation_pairs_not_transitive` |
+| §4.4 E_ref = min(当日, 近 N 日均值)、入金不跳升 | `test_guard.py::test_equity_ref_is_min_of_day_and_window_mean` |
+| §4.4 档位按 E_ref | `test_risk.py::test_tier_uses_equity_ref_not_dynamic_equity` |
+| §4.5 第 7 条 L、第 9 条 R_max 比例化（NORMAL / CAUTION） | `test_risk.py::test_check7_per_lot_margin_cap`、`test_check9_risk_money_cap`、`test_caution_tightens_slots_risk_and_heat` |
+| §4.5 第 11 条 min_stop_ticks（ATR 下限由 clip 保证） | `test_risk.py::test_check11_stop_distance_floor`、`test_stops.py::test_clip_uses_risk_period_atr_for_h4` |
+| §4.5 第 13 条次主力换月窗口（由任务 1 `next_main` 提供，facts.roll_blocked） | `test_risk.py::test_check13_and_14_roll_and_holiday` |
+| §4.5 成交后 margin_over_cap（WARN，不平仓） | `test_risk.py::test_margin_over_cap_after_fill_warns_only` |
+| §4.5 同批累计保证金与 Heat、CAUTION 收紧、conditional/overlay | `test_risk.py::test_batch_accumulates_margin_and_heat`、`test_conditional_and_overlay_slots` |
+| §4.6 risk_period = h4 的止损距离与 ATR_r_now 更新时点 | `test_stops.py::test_h4_atr_now_updates_only_on_h4_settlement`、`test_trade_path.py::test_h4_path_uses_risk_period_atr_and_updates_on_h4_close` |
+| §4.6 阶梯止损（保本前不生效、k=1 不生效、k≥2 生效、不回退、换月平移） | `test_stops.py::test_ladder_not_effective_before_breakeven`、`test_ladder_k1_not_effective_k2_moves_stop`、`test_ladder_shifts_with_roll`、`test_trade_path.py::test_ladder_path_breakeven_then_ladder_exit` |
+| §4.6 时间止损 T 恒为 1H 根数、bars_held 只计有成交的 1H | `test_stops.py::test_time_stop_exits_when_mfe_stays_below_half_r`、`test_bars_held_counts_only_bars_with_volume` |
+| §4.6 双重确认与 last_price 连续 3 次触发 | `test_stops.py::test_trigger_requires_book_confirmation_when_bid_valid`、`test_limit_down_nan_bid_triggers` |
+| §4.7 HALT_NEW 恢复（冷却满且影子累计 > 0R）、重新武装 | `test_guard.py::test_halt_recovery_requires_positive_shadow_r`、`test_halt_rearm_no_oscillation` |
+| §4.7 策略连亏降档 / 暂停 / 影子 +2R 恢复 | `test_guard.py::test_strategy_loss_demote_pause_and_shadow_resume` |
+| §4.7 LOCKED 在 bt_lock_days 后复位、最大回撤统计不重置 | `test_guard.py::test_locked_resets_after_bt_lock_days_and_keeps_performance_dd`、`test_manual_reset_clears_guard_peak_but_not_performance_dd` |
+| §5.13 第 5 条 priority_base = 9、并列 risk_money → margin → 品种代码字典序 | `test_portfolio.py::test_priority_base_nine_rank_formula`、`test_tie_break_is_deterministic_by_product_code` |
+| §5.13 第 1~7 条（先退出后开仓、品种锁、同品种冲突、不反手、影子账本） | `test_portfolio.py::test_exits_are_emitted_before_entries_and_free_slot` 等 11 项 |
+| §5.14 尺度切换只换参数不重置状态、scale_usage 记录 | `test_portfolio.py::test_scale_switch_keeps_strategy_state_and_records_usage`、`test_caution_forces_conservative_scale` |
+| §4.8 七种熔断与 ORDER_RATE 只计开仓 | `test_fuse.py`（11 项，未改动，全通过） |
+
+### 设计一致性 / TqSdk 口径 / 量化口径
+
+- 设计一致性：配置键名与 00-overview §2.5 一致（`per_lot_margin_pct`、`pool_feasible_ratio`、`pool_margin_exit_mult`、
+  `pool_exit_days`、`equity_ref_days`、`min_stop_ticks`、`bt_lock_days`、`priority_base`）；阈值未越过规则页第四节
+  （V11 PASS）。`cta/universe.py`、`risk.py`、`stops.py`、`guard.py`、`fuse.py`、`portfolio.py`、`strategies/base.py` 均未 import tqsdk。
+- TqSdk 口径：本项为纯逻辑，无 TqSdk 调用；`QuoteMarginSource` 只消费调用方注入的 `quote.margin`（K10 的"每手金额"口径），
+  `ScenarioMarginSource` 由任务 5 注入 TqScenario 并在失败时回退告警（K10）。
+- 量化口径（设计 §7.10）：P2/P4（影子账本恢复路径）、P3（bt_lock_days 模拟复位 + flatten_events）、
+  P5（scale_usage）、P7（第 13 条次主力换月窗口）、P8（封板容差 2 跳）、P14（相关对只做两两限制）、
+  P18（成交后 margin_over_cap）、P19（每根 1H 结算盯市）、P20（E_ref 均值滞后，入金不跳升）、P21（规则 10 预热）、
+  P25（T 恒为 1H 根数）、P26（日终结果作用于下一交易日）、P27（尺度切换只换参数不重置）——均有用例覆盖，结论合格。
+- TqSdk 会话、联网、回测运行：无。
+
   - `scripts/check_rules.py` → 违规 0、PENDING 3（R18 归任务 3 c7）、警告 0，退出码 0。
   - `scripts/verify_progress.py` → FAILURES 0，V11、V21 由 PENDING 转为 PASS，退出码 0。
   - 环境提示：pytest 必须在设置 `PYTHONIOENCODING=utf-8` 的同一 shell 内运行，否则子脚本输出的 GBK 字节会让

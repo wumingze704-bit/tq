@@ -106,6 +106,7 @@ class StopManager:
         self._meta: dict[str, ContractMeta] = {}
         self._confirm: dict[str, int] = {}
         self._cooldown: dict[tuple[str, str], int] = {}
+        self._atr_now: dict[str, float] = {}
 
     # -- 账目口径 -----------------------------------------------------------
     def r_money(self, stop_dist: float, meta: ContractMeta) -> float:
@@ -121,13 +122,27 @@ class StopManager:
         return floor_tick(pos.entry_price - offset, meta.price_tick)
 
     def chandelier_price(self, pos: PositionState, atr_now: float, meta: ContractMeta) -> float:
-        """吊灯线：`chandelier_atr_mult × max(ATR_now, floor × ATR_entry)`（设计 §4.6）。"""
+        """吊灯线：`chandelier_atr_mult × max(ATR_r_now, floor × ATR_r_entry)`（设计 §4.6）。"""
         stops = self._cfg.settings.stops
         atr = max(float(atr_now), float(stops.chandelier_atr_floor) * float(pos.entry_atr))
         distance = float(stops.chandelier_atr_mult) * atr
         if pos.direction > 0:
             return floor_tick(pos.mfe_price - distance, meta.price_tick)
         return ceil_tick(pos.mfe_price + distance, meta.price_tick)
+
+    def ladder_price(self, pos: PositionState, meta: ContractMeta) -> float | None:
+        """阶梯止损（设计 §4.6）：仅 `ladder_step` 非空且已进入 BREAKEVEN 后生效，`k ≥ 2` 才算。"""
+        step = pos.ladder_step
+        if step is None or float(step) <= 0 or pos.phase not in (BREAKEVEN, TRAILING):
+            return None
+        move = (float(pos.mfe_price) - float(pos.entry_price)) * int(pos.direction)
+        k = int(math.floor(move / float(step) + 1e-9))
+        if k < 2:
+            return None
+        raw = float(pos.entry_price) + int(pos.direction) * (k - 1) * float(step)
+        if pos.direction > 0:
+            return floor_tick(raw, meta.price_tick)
+        return ceil_tick(raw, meta.price_tick)
 
     def mfe_r(self, pos: PositionState) -> float:
         """当前 MFE 折算的 R 倍数。"""
@@ -212,6 +227,7 @@ class StopManager:
         )
         self.positions[pos.product] = pos
         self._meta[pos.product] = meta
+        self._atr_now[pos.product] = float(atr_entry)
         self._confirm.pop(pos.product, None)
         return pos
 
@@ -223,13 +239,23 @@ class StopManager:
         *,
         next_trading_day: int | None = None,
         t_bars: int | None = None,
+        atr_updated: bool = True,
     ) -> str | None:
-        """结算时更新止损（作用于下一根），并在满足条件时返回离场原因（设计 §4.6）。"""
+        """结算时更新止损（作用于下一根），并在满足条件时返回离场原因（设计 §4.6）。
+
+        `atr_updated=False` 表示该根不是风险标尺周期的结算根（`risk_period = h4` 策略的 1H 根）：
+        此时吊灯的 `ATR_r_now` 沿用上一个 H4 结算值（`mfe_price` 仍按每根 1H 更新）。
+        """
         pos = self.positions.get(bar.product)
         if pos is None or pos.phase not in OPEN_PHASES:
             return None
         meta = self._meta[bar.product]
         stops = self._cfg.settings.stops
+        if pos.risk_period == "h4" and not atr_updated:
+            atr_used = self._atr_now.get(bar.product, float(pos.entry_atr))
+        else:
+            self._atr_now[bar.product] = float(atr_now)
+            atr_used = float(atr_now)
 
         # 入场根参与 MFE/MAE 统计
         if pos.direction > 0:
@@ -246,12 +272,20 @@ class StopManager:
             self._tighten(pos, self.breakeven_price(pos, meta))
 
         if pos.phase in (BREAKEVEN, TRAILING):
-            chandelier = self.chandelier_price(pos, atr_now, meta)
+            chandelier = self.chandelier_price(pos, atr_used, meta)
             breakeven = self.breakeven_price(pos, meta)
             beyond = chandelier > breakeven if pos.direction > 0 else chandelier < breakeven
             if pos.phase == BREAKEVEN and beyond:
                 pos.phase = TRAILING
             self._tighten(pos, chandelier)
+            ladder = self.ladder_price(pos, meta)
+            if ladder is not None:
+                if pos.ladder_stop is None or (
+                    ladder > float(pos.ladder_stop) if pos.direction > 0
+                    else ladder < float(pos.ladder_stop)
+                ):
+                    pos.ladder_stop = float(ladder)
+                self._tighten(pos, float(pos.ladder_stop))
 
         if (
             t_bars is not None
@@ -356,6 +390,8 @@ class StopManager:
         pos.stop += shift
         pos.mfe_price += shift
         pos.mae_price += shift
+        if pos.ladder_stop is not None:  # 换月时阶梯止损同步平移（§4.6、§6.2）
+            pos.ladder_stop = float(pos.ladder_stop) + shift
         pos.symbol = str(new_fill.symbol)
         pos.order_ids.extend([str(old_fill.order_id), str(new_fill.order_id)])
         pos.phase = pos.phase_before_roll or INITIAL

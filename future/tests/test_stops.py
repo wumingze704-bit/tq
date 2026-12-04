@@ -34,7 +34,8 @@ CFG = load_research(ROOT / "config")
 META = ContractMeta(price_tick=1.0, multiplier=20.0, roundtrip_fee=4.0)
 
 
-def intent(direction: int = 1, stop_dist: float = 12.0) -> OrderIntent:
+def intent(direction: int = 1, stop_dist: float = 12.0, risk_period: str = "1h",
+           ladder_step: float | None = None) -> OrderIntent:
     return OrderIntent(
         intent_id=f"A:FG:1:{direction}:ENTRY",
         product="FG",
@@ -45,9 +46,9 @@ def intent(direction: int = 1, stop_dist: float = 12.0) -> OrderIntent:
         stop_dist=stop_dist,
         strategy="A",
         scale="normal",
-        risk_period="1h",
+        risk_period=risk_period,
         risk_atr=12.0,
-        ladder_step=None,
+        ladder_step=ladder_step,
         reason="test",
     )
 
@@ -94,9 +95,21 @@ def bar(
     )
 
 
-def opened(direction: int = 1, price: float = 1401.0) -> tuple[StopManager, object]:
+def opened(
+    direction: int = 1,
+    price: float = 1401.0,
+    *,
+    risk_period: str = "1h",
+    ladder_step: float | None = None,
+    atr_entry: float = 6.0,
+) -> tuple[StopManager, object]:
     manager = StopManager(CFG)
-    pos = manager.on_fill(intent(direction), fill(price, direction), atr_entry=6.0, meta=META)
+    pos = manager.on_fill(
+        intent(direction, risk_period=risk_period, ladder_step=ladder_step),
+        fill(price, direction),
+        atr_entry=atr_entry,
+        meta=META,
+    )
     return manager, pos
 
 
@@ -295,4 +308,69 @@ def test_roll_abort_closes_position() -> None:
     )
     assert manager.abort_roll("FG") == EXIT_ROLL_ABORT
     assert pos.phase == CLOSED and pos.exit_reason == EXIT_ROLL_ABORT
+
+
+# -- 第二代：risk_period = h4 与阶梯止损（任务 2 c7、设计 §4.6） ----------------
+
+def test_clip_uses_risk_period_atr_for_h4() -> None:
+    stops = CFG.settings.stops
+    # risk_period = h4 时 ATR_r = ATR(h4,20)：未给 stop_raw → 2 × 20 = 40
+    assert clip_stop_distance(1400.0, None, 20.0, 1.0, stops) == pytest.approx(40.0)
+    # 原始止损过近 → 抬到 1 × ATR(h4) = 20
+    assert clip_stop_distance(1400.0, 1395.0, 20.0, 1.0, stops) == pytest.approx(20.0)
+
+
+def test_h4_atr_now_updates_only_on_h4_settlement() -> None:
+    manager, pos = opened(risk_period="h4", atr_entry=6.0)
+    # 1H 根结算（非 H4 结算）：ATR_r_now 沿用入场值 6 → 吊灯 floor(1419 − 2.5×6) = 1404
+    manager.on_bar_close(bar(1419.0, 1400.0, 1415.0), 1.0, atr_updated=False)
+    assert pos.phase == TRAILING
+    assert pos.stop == pytest.approx(1404.0)
+    # H4 结算：ATR_r_now 更新为 1.0 → 下限 max(1.0, 0.8×6=4.8) → 1420 − 12 = 1408
+    manager.on_bar_close(bar(1420.0, 1400.0, 1415.0), 1.0, atr_updated=True)
+    assert pos.stop == pytest.approx(1408.0)
+
+
+def test_ladder_not_effective_before_breakeven() -> None:
+    manager, pos = opened(ladder_step=6.0)
+    # MFE 17.9 = 1.49R < 1.5R：仍在 INITIAL，即使 k = floor(17.9/6) = 2 也不生效
+    manager.on_bar_close(bar(1418.9, 1400.0, 1410.0), 1000.0)
+    assert pos.phase == INITIAL
+    assert pos.ladder_stop is None
+    assert pos.stop == pytest.approx(1389.0)
+
+
+def test_ladder_k1_not_effective_k2_moves_stop() -> None:
+    manager, pos = opened(ladder_step=12.0)
+    # MFE 20 = 1.67R → BREAKEVEN；k = floor(20/12) = 1 → 阶梯不生效
+    manager.on_bar_close(bar(1421.0, 1400.0, 1415.0), 1000.0)
+    assert pos.phase == BREAKEVEN
+    assert pos.ladder_stop is None
+    assert pos.stop == pytest.approx(1403.0)
+    # MFE 24 → k = 2 → ladder = 1401 + (2−1)×12 = 1413
+    manager.on_bar_close(bar(1425.0, 1410.0, 1420.0), 1000.0)
+    assert pos.ladder_stop == pytest.approx(1413.0)
+    assert pos.stop == pytest.approx(1413.0)
+    # 阶梯只前进：MFE 35 时 k 仍为 2，止损不回退
+    manager.on_bar_close(bar(1436.0, 1420.0, 1430.0), 1000.0)
+    assert pos.stop == pytest.approx(1413.0)
+    # MFE 36 → k = 3 → ladder = 1401 + 2×12 = 1425
+    manager.on_bar_close(bar(1437.0, 1425.0, 1435.0), 1000.0)
+    assert pos.stop == pytest.approx(1425.0)
+
+
+def test_ladder_shifts_with_roll() -> None:
+    manager, pos = opened(ladder_step=12.0)
+    manager.on_bar_close(bar(1425.0, 1410.0, 1420.0), 1000.0)
+    assert pos.ladder_stop == pytest.approx(1413.0)
+    manager.start_roll(
+        RollPlan(product="FG", decided_day=20261201, execute_day=20261202,
+                 old="CZCE.FG509", new="CZCE.FG601", forced=False)
+    )
+    manager.on_roll_filled(
+        "FG", fill(1410.0, symbol="CZCE.FG509"), fill(1424.0, symbol="CZCE.FG601")
+    )
+    assert pos.ladder_stop == pytest.approx(1427.0)
+    assert pos.stop == pytest.approx(1427.0)
+
 

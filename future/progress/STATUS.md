@@ -7,9 +7,9 @@ stage: build
 第二代，build 阶段：S-准备 已完成（第 6 步全市场品种发现、第 7 步全市场原始快照、第 8 步留出集）；
 任务 1（基础与数据层）11 项检查全 pass，done；
 任务 2（风控与组合）c1~c9 全 pass，done（2026-12-04 完成第二代改写）；
-任务 3（回测引擎）c1~c8 pass，进行中（c8 = 第二代撮合补充：换月 gap 换算、开盘贴板放弃、
-封板 2 跳容差、阶梯止损撮合、盯市先于仲裁、可疑跳变当日禁止开仓）。
-下一个可做项：任务 3 c9（影子账本与恢复路径）、c10（sanity.py 与 metrics 新字段）、c11（真实数据行为检查）。
+任务 3（回测引擎）c1~c10 pass，进行中（c9 影子账本与恢复路径、c10 sanity.py 与 metrics 新字段已完成；
+c11 真实数据行为检查在后台作业 `c11_dummy_wf` 运行）。
+下一个可做项：读取 `c11_dummy_wf` 结果，确认 sanity.json 不为 FAIL 并写 c11 报告。
 唯一可信状态见 `progress/ledger.json`。
 
 ## 环境
@@ -25,7 +25,7 @@ stage: build
 | --- | --- | --- |
 | 1 基础与数据层 | done | c1~c11 全 pass |
 | 2 风控与组合 | done | c1~c9 全 pass（第二代 c5~c9：Universe / RiskEngine / StopManager / AccountGuard / Portfolio） |
-| 3 回测引擎 | in_progress | c1~c8 pass；c9~c11 pending（影子账本、sanity、真实数据检查） |
+| 3 回测引擎 | in_progress | c1~c10 pass；c11（真实数据行为检查）后台运行中 |
 | 4 策略实现 | pending | 第二代新增任务 |
 | 5 实盘工程与本地模拟 | pending | c1~c5 pending |
 
@@ -37,7 +37,7 @@ stage: build
 
 ## 复核基线（2026-12-05）
 
-- pytest：428 passed（guard_run 900 s，68.48 s；无 xfail、无 xpass）。
+- pytest：445 passed（guard_run 900 s，75.93 s；无 xfail、无 xpass）。
 - check_rules：违规 0 / PENDING 0 / 警告 0。
 - verify_progress：V1~V23 全 PASS，FAILURES 0。
 

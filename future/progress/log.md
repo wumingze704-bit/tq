@@ -487,3 +487,25 @@
 - 本会话上下文预算接近上限，按第七节报告后停止。
 - push：`git push origin develop` **成功**（`33346c8..34d8b98`，GitHub 本机直连恢复）；已同步兜底镜像 `tokyo-mirror`。
 
+
+## 2026-12-05 任务3 c9 影子账本 / c10 sanity（0-总控调度）
+
+- 开场：环境 ready（Python 3.11.9 / TqSdk 3.10.6）；schema 2、migration.done = true；工作区干净；
+  凭据可用（只检测存在性）；无运行中后台作业；北京时间 02:58 不在 K12 运维时段。
+  全绿基线：pytest 428 passed / check_rules 违规 0 / verify FAILURES 0。
+- c9（影子账本，设计 §4.7、§7.1）：新增 `backtest/shadow.py`（与 `SimBroker` 同规则撮合、按 R 记账、
+  平仓回写 `AccountGuard.on_shadow_result` 与 `on_trade_result(shadow=True)`）；引擎新增
+  `_shadow_signals` / `_shadow_rejections` / `_run_shadow` / `close_remaining`，HALT_NEW、策略暂停、
+  WATCH 与被风控拒绝的 ENTRY 均按同一规则进入影子账本。
+- c10（sanity 与 metrics，设计 §7.3）：新增 `backtest/sanity.py`（S1~S8，verdict = PASS/WARN/FAIL）；
+  `metrics.json` 的 `groups` 增加「折」、`meta` 增加 `flatten_events` / `scale_usage` /
+  `is_trades_by_fold` / `penalty_folds`；`walkforward` 记录逐折逐尺度样本内笔数与 fold 标记；
+  `run.py` 每次运行写 `sanity.json` 并按预登记文件「预期笔数」计算 S8（`diag` 跳过）。
+- 缺陷：D-23（`run.py` 在构造 `KlineStore` 之前使用 `store` → `UnboundLocalError`，已修复并加回归测试）、
+  D-24（覆盖率统计切片触发 R18 误报，改为 `.ge()`）。均 CLOSED，无设计变更，未作废研究判定。
+- 复核：pytest 445 passed（guard_run 900s，75.93s，exit 0）；check_rules 违规 0 / PENDING 0 / 警告 0；
+  verify_progress V1~V23 全 PASS、FAILURES 0。提交 d435e3f；`last_green_commit` = d435e3f。
+- 下一项：任务 3 c11（真实数据行为检查）。后台作业 `c11_dummy_wf`（哑策略 `--round diag --mode wf
+  --scale normal`，kind=diagnostic，pid 记录在 state/jobs）已启动，预计 20~40 分钟。
+- 本会话上下文预算接近上限，按第七节报告后停止（c11 作业完成后下次会话先 `job.py status`）。
+

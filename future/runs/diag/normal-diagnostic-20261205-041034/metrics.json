@@ -1,0 +1,53 @@
+{
+  "summary": {
+    "cagr": 0.0,
+    "max_dd": 0.0,
+    "calmar": null,
+    "sharpe": 0.0,
+    "max_dd_days": 0,
+    "pf": null,
+    "win_rate": null,
+    "payoff": null,
+    "trades": 0,
+    "cost_ratio": null,
+    "exp_r": null,
+    "gap_over_1r": 0,
+    "entry_abandon": 0
+  },
+  "groups": {
+    "strategy": {},
+    "product": {},
+    "sector": {},
+    "year": {},
+    "regime": {},
+    "fold": {}
+  },
+  "meta": {
+    "title": "",
+    "trades": 0,
+    "days": 482,
+    "equity_start": 1.0,
+    "equity_end": 1.0,
+    "flatten_events": [],
+    "scale_usage": {},
+    "is_trades_by_fold": {
+      "0": {
+        "normal": 0
+      },
+      "1": {
+        "normal": 0
+      },
+      "2": {
+        "normal": 0
+      },
+      "3": {
+        "normal": 0
+      }
+    },
+    "penalty_folds": 4,
+    "kind": "diagnostic",
+    "trials": 0,
+    "sanity": "WARN",
+    "sanity_verdict": "WARN"
+  }
+}

@@ -1,0 +1,105 @@
+{
+  "git_commit": "584840b0555a888cf5b8b81f28d7bc67ea45b515",
+  "data_snapshot": "data/raw/20261203",
+  "data_end": 20260529,
+  "data_scope": "research",
+  "cost": "base",
+  "seed": 0,
+  "command": "C:\\Users\\32837\\Desktop\\tqsdk-python-master\\tqsdk-python-master\\future\\backtest\\run.py --round diag --strategies DUMMY --scale normal --mode wf --strategy-module tests.fixtures.dummy_strategy",
+  "fee_source": "broker_rule",
+  "margin_source": "broker_rule",
+  "kind": "diagnostic",
+  "trials": 0,
+  "mode": "wf",
+  "scale": "normal",
+  "selected_scale": "normal",
+  "fold_scales": {
+    "0": "normal",
+    "1": "normal",
+    "2": "normal",
+    "3": "normal"
+  },
+  "products": [
+    "c",
+    "m"
+  ],
+  "no_universe": false,
+  "holdout": false,
+  "monte_carlo": {
+    "independent": {
+      "mean": 0.13068130356569124,
+      "p95": 0.18463322771660584,
+      "max": 0.23065721724251453,
+      "prob_over": 0.0,
+      "draws": 1000
+    },
+    "stationary": {
+      "mean": 0.13080394627925387,
+      "p95": 0.17914806429664276,
+      "max": 0.2037824758895832,
+      "prob_over": 0.0,
+      "draws": 1000
+    },
+    "decision": {
+      "p95": 0.18463322771660584,
+      "prob_over": 0.0,
+      "threshold": 0.25,
+      "passed": true
+    },
+    "average_block": 10,
+    "seed": 0,
+    "last_block_lengths": [
+      1,
+      17,
+      3,
+      4,
+      3
+    ],
+    "trades": 28
+  },
+  "sanity": "FAIL",
+  "flatten_events": [],
+  "scale_usage": {
+    "DUMMY": {
+      "normal": 16,
+      "conservative": 10
+    }
+  },
+  "is_trades_by_fold": {
+    "0": {
+      "normal": 44
+    },
+    "1": {
+      "normal": 10
+    },
+    "2": {
+      "normal": 95
+    },
+    "3": {
+      "normal": 72
+    }
+  },
+  "penalty_folds": 4,
+  "folds": [
+    {
+      "index": 0,
+      "start": 20240301,
+      "end": 20240830
+    },
+    {
+      "index": 1,
+      "start": 20240902,
+      "end": 20250228
+    },
+    {
+      "index": 2,
+      "start": 20250303,
+      "end": 20250829
+    },
+    {
+      "index": 3,
+      "start": 20250901,
+      "end": 20260227
+    }
+  ]
+}

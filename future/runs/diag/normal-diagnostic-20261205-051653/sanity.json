@@ -1,0 +1,40 @@
+{
+  "verdict": "FAIL",
+  "data_end": 20260529,
+  "trades": 28,
+  "expected_trades": null,
+  "items": {
+    "S1": {
+      "status": "PASS",
+      "detail": "覆盖率正常（2 个品种，最长无效连续交易日 < 20）"
+    },
+    "S2": {
+      "status": "PASS",
+      "detail": "各折前半 / 后半 TRIGGERED 未出现单侧为 0 而另一侧 ≥ 10"
+    },
+    "S3": {
+      "status": "PASS",
+      "detail": "各折首笔 TRIGGERED 距折起点均在 40 个交易日内（或同期 ACTIVE < 3）"
+    },
+    "S4": {
+      "status": "PASS",
+      "detail": "状态机未停滞（最长非 NORMAL 436 个交易日，最长暂停 340 个交易日）"
+    },
+    "S5": {
+      "status": "WARN",
+      "detail": "单一拒绝原因 IGNORE_OTHER_OWNER 占 87%（共 802 条）"
+    },
+    "S6": {
+      "status": "PASS",
+      "detail": "实际最大 K 线交易日 20260227 ≤ data_end 20260529"
+    },
+    "S7": {
+      "status": "FAIL",
+      "detail": "fold 缓存键与当前不一致仍被复用：fold_0.json，fold_1.json，fold_2.json，fold_3.json"
+    },
+    "S8": {
+      "status": "PASS",
+      "detail": "无预登记预期笔数，跳过 S8（诊断运行）"
+    }
+  }
+}

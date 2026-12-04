@@ -1,0 +1,50 @@
+{
+  "git_commit": "2cdf1a81ac407ba0472f0be415c484dc2cf661f9",
+  "data_snapshot": "",
+  "data_end": 20260529,
+  "data_scope": "research",
+  "cost": "base",
+  "seed": 0,
+  "command": "C:\\Users\\32837\\Desktop\\tqsdk-python-master\\tqsdk-python-master\\future\\backtest\\run.py --round diag --strategies DUMMY --scale normal --mode wf --strategy-module tests.fixtures.dummy_strategy",
+  "fee_source": "broker_rule",
+  "margin_source": "broker_rule",
+  "kind": "diagnostic",
+  "trials": 0,
+  "mode": "wf",
+  "scale": "normal",
+  "selected_scale": "normal",
+  "fold_scales": {
+    "0": "normal",
+    "1": "normal",
+    "2": "normal",
+    "3": "normal"
+  },
+  "products": [
+    "c",
+    "m"
+  ],
+  "no_universe": false,
+  "holdout": false,
+  "monte_carlo": {
+    "trades": 0,
+    "skipped": true
+  },
+  "sanity": "WARN",
+  "flatten_events": [],
+  "scale_usage": {},
+  "is_trades_by_fold": {
+    "0": {
+      "normal": 0
+    },
+    "1": {
+      "normal": 0
+    },
+    "2": {
+      "normal": 0
+    },
+    "3": {
+      "normal": 0
+    }
+  },
+  "penalty_folds": 4
+}

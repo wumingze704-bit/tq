@@ -60,6 +60,8 @@ class DailySnapshot:
     data_clean: bool = True
     lock_exclude_days: int = 0
     price: float | None = None
+    exchange: str = ""          # 归属交易所（规则 9）
+    warmed: bool = True         # 该品种全部启用策略的指标已有效（规则 10，05 §7.1）
 
     def mean_volume(self, window: int) -> float:
         """前 `window` 个交易日日线成交量均值；样本为空为 NaN。"""
@@ -91,31 +93,49 @@ class MarginSource(ABC):
 
 
 class BacktestMarginSource(MarginSource):
-    """回测：真实价格 × 乘数 × broker_margin_rate × margin_markup（禁止复权价）。"""
+    """回测：前一日真实收盘价 × 乘数 × broker_margin_rate（禁止复权价，设计 §4.2）。
 
-    def __init__(self, costs: CostsConfig) -> None:
+    `broker_margin_rate` 已含 `[broker].margin_add`（05 §7.2）；`margin_add_stress` 用于压力情景。
+    """
+
+    def __init__(self, costs: CostsConfig, *, margin_add_stress: float = 0.0) -> None:
         self._costs = costs
+        self._stress = float(margin_add_stress)
 
     def estimate(self, product: str, price: float, multiplier: float) -> MarginEstimate:
         item = self._costs.products.get(product)
         rate = math.nan if item is None else float(item.broker_margin_rate)
-        markup = float(self._costs.default.margin_markup)
-        if math.isnan(rate) or math.isnan(markup):
+        if math.isnan(rate):
             return MarginEstimate(math.nan, MARGIN_MISSING, f"{product} 缺少 broker_margin_rate")
-        return MarginEstimate(price * multiplier * rate * markup, MARGIN_CONFIG)
+        return MarginEstimate(price * multiplier * (rate + self._stress), MARGIN_CONFIG)
 
 
 class QuoteMarginSource(MarginSource):
-    """回退：`quote.margin` 是每手保证金金额，不是比率（设计 §4.2 回退行）。"""
+    """回退：`quote.margin` 是每手保证金金额，不是比率（设计 §4.2 回退行）。
 
-    def __init__(self, quote_margin: Callable[[str], float | None]) -> None:
+    账户实际保证金 = `quote.margin × (1 + margin_add / 交易所保证金率)`；交易所保证金率由
+    `quote.margin / (price × multiplier)` 反算（不适用时退化为 `quote.margin`）。
+    """
+
+    def __init__(
+        self,
+        quote_margin: Callable[[str], float | None],
+        *,
+        margin_add: float = 0.0,
+    ) -> None:
         self._quote_margin = quote_margin
+        self._margin_add = float(margin_add)
 
     def estimate(self, product: str, price: float, multiplier: float) -> MarginEstimate:
         value = self._quote_margin(product)
         if value is None or math.isnan(float(value)) or float(value) <= 0.0:
             return MarginEstimate(math.nan, MARGIN_MISSING, f"{product} quote.margin 不可用")
-        return MarginEstimate(float(value), MARGIN_QUOTE)
+        margin = float(value)
+        if self._margin_add > 0 and price > 0 and multiplier > 0:
+            rate = margin / (float(price) * float(multiplier))
+            if rate > 0:
+                margin = margin * (1.0 + self._margin_add / rate)
+        return MarginEstimate(margin, MARGIN_QUOTE)
 
 
 class ScenarioMarginSource(MarginSource):
@@ -158,6 +178,8 @@ class ProductDecision:
     margin_est: float = math.nan
     margin_source: str = MARGIN_MISSING
     warning: str = ""
+    exit_days: int = 0          # 规则 2 滞回：margin_est 连续超限的交易日数
+    equity_ref: float = math.nan
 
     @property
     def tradable(self) -> bool:
@@ -170,14 +192,16 @@ def is_limit_locked(
     price_tick: float,
     upper_limit: float | None = None,
     lower_limit: float | None = None,
+    tol_ticks: float = 2.0,
 ) -> bool:
-    """封板判定（设计 §4.2 口径）：一根 1H 的 high == low 且该价与涨跌停价相差 ≤ 1 跳。"""
+    """封板判定（设计 §4.2 口径）：一根 1H 的 high == low 且该价与涨跌停价相差 ≤ `tol_ticks` 跳。"""
     if not (math.isfinite(high) and math.isfinite(low)) or high != low:
         return False
+    tolerance = float(tol_ticks) * float(price_tick) + 1e-9
     for limit in (upper_limit, lower_limit):
         if limit is None or not math.isfinite(float(limit)):
             continue
-        if abs(high - float(limit)) <= price_tick + 1e-9:
+        if abs(high - float(limit)) <= tolerance:
             return True
     return False
 
@@ -194,13 +218,27 @@ def evaluate_snapshot(
     cfg: Config,
     margin: MarginSource,
     trading_day: int,
+    *,
+    equity_ref: float,
+    prev_status: str | None = None,
+    prev_exit_days: int = 0,
 ) -> ProductDecision:
-    """按设计 §4.2 的 8 条规则判定单品种状态（EXCLUDED > WATCH > ACTIVE）。"""
+    """按设计 §4.2 的 10 条规则判定单品种状态（EXCLUDED > WATCH > ACTIVE）。
+
+    规则 2 用 `L = per_lot_margin_pct × E_ref`；已在池品种（前一日 ACTIVE / WATCH）需
+    `margin_est > pool_margin_exit_mult × L` 连续 `pool_exit_days` 日才出池；规则 4 用
+    `pool_feasible_ratio × R_max`（`R_max = per_trade_pct × E_ref`）。
+    """
     rules = cfg.universe.rules
     risk = cfg.settings.risk
+    pool = cfg.universe.pool
+    eq = float(equity_ref)
+    lot_cap = float(risk.per_lot_margin_pct) * eq
+    r_max = float(risk.per_trade_pct) * eq
     verdicts: dict[str, str] = {}
     excluded = False
     watch = False
+    exit_days = 0
 
     # 规则 1：主力合约可交易（非交割月前一个月，距最后交易日 > min_days_to_expiry 自然日）
     if snap.main_contract is None:
@@ -217,17 +255,32 @@ def evaluate_snapshot(
         else:
             verdicts["1_expiry"] = PASS
 
-    # 规则 2：单手保证金预估（真实价格，回测按 broker_margin_rate）
+    # 规则 2：单手保证金安全线（真实价格；L = per_lot_margin_pct × E_ref，含滞回）
     price = snap.price
     if price is None or not math.isfinite(float(price)) or not math.isfinite(snap.multiplier):
         estimate = MarginEstimate(math.nan, MARGIN_MISSING, f"{snap.product} 缺少真实价格或乘数")
     else:
         estimate = margin.estimate(snap.product, float(price), float(snap.multiplier))
+    in_pool = prev_status in (ACTIVE, WATCH)
     if not estimate.usable:
         verdicts["2_margin"] = f"missing_margin({estimate.source})"
         excluded = True
-    elif estimate.margin_per_lot > risk.per_lot_margin_cap:
-        verdicts["2_margin"] = f"margin_{estimate.margin_per_lot:.0f}>cap_{risk.per_lot_margin_cap:.0f}"
+    elif in_pool:
+        exit_line = float(risk.pool_margin_exit_mult) * lot_cap
+        if estimate.margin_per_lot <= exit_line:
+            verdicts["2_margin"] = PASS
+            exit_days = 0
+        else:
+            exit_days = int(prev_exit_days) + 1
+            if exit_days >= int(risk.pool_exit_days):
+                verdicts["2_margin"] = (
+                    f"margin_{estimate.margin_per_lot:.0f}>exit_{exit_line:.0f}_{exit_days}d"
+                )
+                excluded = True
+            else:
+                verdicts["2_margin"] = f"hysteresis_{exit_days}d<{int(risk.pool_exit_days)}"
+    elif estimate.margin_per_lot > lot_cap:
+        verdicts["2_margin"] = f"margin_{estimate.margin_per_lot:.0f}>cap_{lot_cap:.0f}"
         excluded = True
     else:
         verdicts["2_margin"] = PASS
@@ -247,8 +300,9 @@ def evaluate_snapshot(
         verdicts["3_liquidity"] = "watch_range"
         watch = True
 
-    # 规则 4：风险可行性（2 × ATR + 2 跳）× 乘数 + roundtrip_fee ≤ pool_feasible_risk
+    # 规则 4：风险可行性（2 × ATR + 2 跳）× 乘数 + roundtrip_fee ≤ pool_feasible_ratio × R_max
     atr = float(snap.atr_1h)
+    feasible_cap = float(risk.pool_feasible_ratio) * r_max
     if math.isnan(atr) or math.isnan(snap.price_tick) or math.isnan(snap.multiplier):
         verdicts["4_feasibility"] = "missing_atr_or_tick"
         watch = True
@@ -258,8 +312,8 @@ def evaluate_snapshot(
             * float(snap.multiplier)
             + float(snap.roundtrip_fee)
         )
-        if feasible > risk.pool_feasible_risk:
-            verdicts["4_feasibility"] = f"risk_{feasible:.0f}>cap_{risk.pool_feasible_risk:.0f}"
+        if feasible > feasible_cap:
+            verdicts["4_feasibility"] = f"risk_{feasible:.0f}>cap_{feasible_cap:.0f}"
             watch = True
         else:
             verdicts["4_feasibility"] = PASS
@@ -300,6 +354,26 @@ def evaluate_snapshot(
     else:
         verdicts["8_min_volume"] = PASS
 
+    # 规则 9：账户权限（交易所 ∈ permitted_exchanges，品种不在排除 / 禁用列表）
+    if not snap.exchange:
+        verdicts["9_permission"] = "missing_exchange"
+        excluded = True
+    elif snap.exchange not in pool.permitted_exchanges:
+        verdicts["9_permission"] = f"exchange_{snap.exchange}"
+        excluded = True
+    elif snap.product in pool.excluded_products or snap.product in pool.disable_products:
+        verdicts["9_permission"] = "excluded_product"
+        excluded = True
+    else:
+        verdicts["9_permission"] = PASS
+
+    # 规则 10：预热完成（由数据与 warmup_bars 决定，与 trade_start 无关，05 §7.1）
+    if snap.warmed:
+        verdicts["10_warmup"] = PASS
+    else:
+        verdicts["10_warmup"] = "WARMUP"
+        excluded = True
+
     status = EXCLUDED if excluded else (WATCH if watch else ACTIVE)
     return ProductDecision(
         product=snap.product,
@@ -308,6 +382,8 @@ def evaluate_snapshot(
         margin_est=estimate.margin_per_lot,
         margin_source=estimate.source,
         warning=estimate.warning,
+        exit_days=exit_days,
+        equity_ref=eq,
     )
 
 
@@ -330,18 +406,22 @@ def check_group_limits(
     held: Sequence[tuple[str, int]],
     products: Mapping[str, ProductCfg],
     merged: Mapping[str, str] | None = None,
+    pairs: Iterable[tuple[str, str]] = (),
 ) -> tuple[bool, str]:
-    """板块与相关性限额（设计 §4.3）：簇 ≤ 1、板块 ≤ 2、板块同向 ≤ 2 且不同簇。"""
+    """板块与相关性限额（设计 §4.3）：簇 ≤ 1、板块 ≤ 2、板块同向 ≤ 2 且不同簇、相关对 ≤ 1。"""
     cfg = products.get(product)
     if cfg is None:
         return False, "unknown_product"
     clusters = cluster_map(products, merged)
     cluster = clusters[product]
+    related = {frozenset((left, right)) for left, right in pairs}
     for other, _ in held:
         if other == product:
             return False, f"product_held:{other}"
         if clusters.get(other) == cluster:
             return False, f"cluster_limit:{other}"
+        if frozenset((product, other)) in related:
+            return False, f"corr_pair:{other}"
     sector_held = [(other, other_dir) for other, other_dir in held
                    if (products.get(other) is not None and products[other].sector == cfg.sector)]
     if len(sector_held) >= 2:
@@ -352,47 +432,31 @@ def check_group_limits(
     return True, PASS
 
 
-def correlation_clusters(
+def correlation_pairs(
     returns: pd.DataFrame | Mapping[str, Sequence[float]],
     *,
     window: int = 60,
     threshold: float = 0.7,
-) -> dict[str, str]:
-    """月度相关性复核（设计 §4.3）：60 日日收益相关 > `threshold` 的品种并入同一簇。
+) -> frozenset[frozenset[str]]:
+    """月度相关性复核（设计 §4.3）：60 日日收益相关 > `threshold` 的品种对记为相关对。
 
-    簇名取该簇内按名称排序的第一个品种，便于回测按时点滚动复算。
+    只做两两限制、不做传递合并（A~B、B~C 不推出 A~C），避免全市场时把整条产业链连成一簇。
     """
     frame = returns if isinstance(returns, pd.DataFrame) else pd.DataFrame(
         {name: pd.Series(list(values), dtype="float64") for name, values in returns.items()}
     )
-    if frame.empty:
-        return {}
+    if frame.empty or len(frame.columns) < 2:
+        return frozenset()
     tail = frame.tail(int(window))
     names = [str(column) for column in tail.columns]
-    parent = {name: name for name in names}
-
-    def find(name: str) -> str:
-        while parent[name] != name:
-            parent[name] = parent[parent[name]]
-            name = parent[name]
-        return name
-
-    def union(left: str, right: str) -> None:
-        left_root, right_root = find(left), find(right)
-        if left_root != right_root:
-            parent[max(left_root, right_root)] = min(left_root, right_root)
-
-    if len(names) > 1:
-        corr = tail.corr()
-        for i, left in enumerate(names):
-            for right in names[i + 1:]:
-                value = corr.loc[left, right]
-                if pd.notna(value) and float(value) > float(threshold):
-                    union(left, right)
-    groups: dict[str, list[str]] = {}
-    for name in names:
-        groups.setdefault(find(name), []).append(name)
-    return {name: min(groups[find(name)]) for name in names}
+    corr = tail.corr()
+    out: set[frozenset[str]] = set()
+    for i, left in enumerate(names):
+        for right in names[i + 1:]:
+            value = corr.loc[left, right]
+            if pd.notna(value) and float(value) > float(threshold):
+                out.add(frozenset((left, right)))
+    return frozenset(out)
 
 
 class UniverseFilter:
@@ -403,21 +467,35 @@ class UniverseFilter:
         self._margin = margin
         self._decisions: dict[str, ProductDecision] = {}
         self.effective_day: int = 0
+        self.equity_ref_value: float = math.nan
 
     @property
     def decisions(self) -> dict[str, ProductDecision]:
         return dict(self._decisions)
 
     def evaluate(
-        self, trading_day: int, snapshots: Mapping[str, DailySnapshot]
+        self,
+        trading_day: int,
+        snapshots: Mapping[str, DailySnapshot],
+        equity_ref: float | None = None,
     ) -> dict[str, ProductDecision]:
-        """用当日可得数据重算全部品种，返回并保存结论。"""
-        decisions = {
-            name: evaluate_snapshot(snap, self._cfg, self._margin, trading_day)
-            for name, snap in snapshots.items()
-        }
+        """用当日可得数据与 `E_ref` 重算全部品种，返回并保存结论（作用于下一交易日）。"""
+        eq = math.nan if equity_ref is None else float(equity_ref)
+        if math.isnan(eq):
+            eq = self._cfg.settings.position.max_products_tiers[0][0] or 0.0
+        previous = self._decisions
+        decisions: dict[str, ProductDecision] = {}
+        for name, snap in snapshots.items():
+            prev = previous.get(name)
+            decisions[name] = evaluate_snapshot(
+                snap, self._cfg, self._margin, trading_day,
+                equity_ref=eq,
+                prev_status=None if prev is None else prev.status,
+                prev_exit_days=0 if prev is None else prev.exit_days,
+            )
         self._decisions = decisions
         self.effective_day = int(trading_day)
+        self.equity_ref_value = eq
         return decisions
 
     def status(self, product: str) -> str:

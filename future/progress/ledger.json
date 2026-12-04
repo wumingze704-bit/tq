@@ -70,7 +70,7 @@
       "SR",
       "cs"
     ],
-    "research_start": 0,
+    "research_start": 20180116,
     "research_end": 20260529,
     "holdout_min_start": 0,
     "holdout_retry_after": 0,
@@ -398,7 +398,7 @@
   "tasks": {
     "1": {
       "name": "基础与数据层",
-      "status": "in_progress",
+      "status": "done",
       "checks": {
         "c1": "pass",
         "c2": "pass",
@@ -409,8 +409,8 @@
         "c7": "pass",
         "c8": "pass",
         "c9": "pass",
-        "c10": "pending",
-        "c11": "pending"
+        "c10": "pass",
+        "c11": "pass"
       }
     },
     "2": {

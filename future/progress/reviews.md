@@ -667,3 +667,46 @@ scope = kline_and_signal；成交级偏差需任务 5 的 `cta/broker/tq.py`，�
 | §3.10 第 3 条：exchange/sector/cluster/limit_pct 写入 [products.*] | `config/universe.toml` 77 个品种；`tests/test_config.py::test_all_discovered_products_present` |
 | §4.1 表外品种归类 | decisions.md「表外品种归类」13 个品种 |
 
+
+## 任务1 c10/c11 复核（2026-12-04）
+
+| 命令 | 结果 |
+| --- | --- |
+| `scripts/guard_run.py --timeout 900 -- .venv/Scripts/python.exe -m pytest tests -q` | `311 passed, 59 xfailed, 23 xpassed`（exit 0） |
+| `.venv/Scripts/python.exe scripts/check_rules.py` | `违规 0 条，PENDING 3 条（R18），警告 0 条`（exit 0） |
+| `.venv/Scripts/python.exe scripts/verify_progress.py` | `V1–V23 全 PASS，FAILURES 0`（exit 0） |
+
+- **c10**：后台作业 `sync_c10b`（`scripts/sync_data.py --from-raw data/raw/20261201 data/raw/20261203 --date 20261203`，`exit_code = 0`），
+  数据报告 `progress/data_manifest/report_20261203.json`。
+  合并统计（设计 §3.4）：20261201 快照 1023 个文件、新增 1,187,760 行；20261203 快照 5309 个文件、新增 4,598,115 行；
+  重叠差异 0 行、缺口 0；本地库合计 5309 个序列、5,785,620 行。质量门禁拒绝 2 项
+  （`DCE.b1901` 1H/1D：快照内 `low = 0.0`，按 §3.7"拒绝写入并记录"），异常失败 0，`core_missing = []`。
+  基准 10 品种（c、m、RM、MA、TA、v、bu、rb、FG、SA）：复权 1H 行数 11,651–16,539，
+  `max_error_ticks = 0.0`、`KQ.i@` 日收益相关系数 0.9764–0.9950（≥ 0.95，无 WATCH）→ **c5 条件仍满足**。
+  `research_start = 20180116`（基准品种复权 1H 起点中位数所在交易日，§3.10 第 6 条），`research_end = 20260529`
+  → 2027 个交易日、Walk-Forward 12 折（末折样本外 20250701–20251231）。每个品种的 `start`/`end`/`rows`/
+  `roll_gap_fallback` 已写入报告 `adjusted` 节；`roll_gap_fallback` 只出现在不活跃品种
+  （JR 18、PM 18、RI 18、LR 16、WH 14、ZC 14、bb 31、RS 8、wr 8、fb 3、CY 2、b 1），基准品种全部为 0。
+- **c11**：报告 `next_main_check` 抽查 10 个（品种, 交易日），全部 `ok`（次主力到期日晚于主力、前一交易日 `close_oi`
+  在全部候选合约中最大）。样本：FG 20230223 FG305→FG309、MA 20241216 MA505→MA509、MA 20260615 MA609→MA701、
+  SA 20240731 SA409→SA501、SA 20241129 SA501→SA505、TA 20220823 TA301→TA305、c 20240221 c2405→c2407、
+  c 20250813 c2509→c2511、m 20221026 m2301→m2305、v 20231218 v2405→v2409。
+- **设计一致性**：§3.5 第 3 条换月价差改为"d 之前 5 个交易日内两合约都有成交的最近同一根 1H"，找不到时回退到各自
+  最后一根有成交 1H 并把该换月计入 `roll_gap_fallback`（`RollMap.gap_between_detail` / `roll_gap_events` /
+  `roll_gap_stats`）；§3.2、§3.10 第 4 条次主力与 `next_main(product, day)`（`cta/data/term.py`）；
+  §3.4 多快照合并（`merge_snapshot`）；§3.10 第 5~7 条数据可用起点、`research_start` 与折数入报告。
+- **TqSdk 口径**：本次改动全离线，无新增联网调用；`next_main` 只读本地库（K6/K7：不用 `expired=False`），
+  到期日由 `contracts.json` 的 `expire_datetime`（Unix 秒）按北京时间换算（K5）。
+- **量化口径**：Q2 研究边界不变（`store.load(..., end=)` 与 `RollMap.adjusted(..., end=)` 仍由调用方传 `research_end`）；
+  Q3 本次无回测运行、无 sanity；Q1 相关条目为换月价差与次主力选取口径，均按设计收紧，未触及收益/风险判据。
+- 新缺陷：无。设计变更：无。作废研究判定：无。
+
+### 任务1 对照表（c10/c11 补充）
+
+| 设计条目 | 测试函数 |
+| --- | --- |
+| §3.5 第 3 条 换月价差取"同一根 1H"与回退统计 | `tests/test_roll.py::test_gap_prefers_same_1h_bar`、`test_gap_ignores_bar_outside_lookback_window`、`test_roll_gap_fallback_counted` |
+| §3.2、§5.8 次主力与 `next_main`（到期晚于主力、前一日 `close_oi` 最大、并列确定性） | `tests/test_term.py::test_next_main_requires_later_expiry_and_largest_prev_oi`、`test_next_main_tie_breaks_by_later_expiry`、`test_next_main_none_without_later_contract`、`test_expiry_day_uses_beijing_date` |
+| §3.10 第 4 条 次主力日线（真实价格） | `tests/test_term.py::test_next_main_daily_uses_picked_contract_daily_bar` |
+| §3.4 多快照合并（较新为准、差异计数） | `tests/test_store_sync.py::test_merge_snapshot_newer_wins_and_counts_diff` |
+

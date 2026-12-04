@@ -386,3 +386,32 @@
 
 
 
+
+## 2026-12-04 任务1 c10/c11（0-总控调度）
+
+- 开场：环境 ready（Python 3.11.9 / TqSdk 3.10.6）；schema 2、migration.done = true；工作区仅有上一会话遗留的
+  未跟踪文件 `_g7.txt` → 提交 `future: 接收未提交改动`（6a8f829）；`git pull --rebase` up to date；
+  凭据 TQ_AUTH_USER / TQ_AUTH_PASSWORD 可用（只检测存在性）；无运行中后台作业；北京时间 22:32 不在 K12 运维时段。
+  全绿基线：pytest 302 passed / 59 xfailed / 23 xpassed、check_rules 违规 0 / PENDING 3 / 警告 0、verify FAILURES 0；
+  `last_green_commit` 更新为 6a8f829。
+- 交付（ce15454）：
+  - `cta/data/term.py`：`expiry_day`、`local_contracts`、`prev_day_daily`、`next_main(product, day)`
+    （到期晚于主力、前一交易日 `close_oi` 最大；并列按到期更晚、再按代码确定性）、`next_main_daily`（次主力日线，真实价格）。
+  - `cta/data/roll.py`：换月价差改为 §3.5 第 3 条"d 之前 5 个交易日内两合约都有成交的最近同一根 1H"，
+    找不到时回退并计入 `roll_gap_fallback`；新增 `gap_between_detail`、`roll_gap_events`、`roll_gap_stats`。
+  - `cta/data/sync.py`：新增 `merge_snapshot`（较新快照为准、新增行数与重叠差异计数）。
+  - `scripts/sync_data.py`：`--from-raw` 接受多个快照（按日期升序合并），交易日历/合约元数据/换月表/K 线同样合并；
+    报告新增 `merge`、`research`（research_start 与 12 折区间）、`next_main_check` 与每品种
+    `start`/`end`/`data_start`/`roll_gap_fallback`；质量门禁拒绝与异常失败分开统计（拒绝按 §3.7 记录且不算运行失败）；
+    `--research-end` 默认取 ledger.data.research_end。
+  - 测试：`test_term` 新增 5 项、`test_roll` 新增 3 项、`test_store_sync` 新增 1 项（302 → 311 passed）。
+- c10：后台作业 `sync_c10b`（exit 0）合并两个快照（5309 个序列 / 5,785,620 行，重叠差异 0、缺口 0），
+  质量门禁拒绝 2 项（`DCE.b1901` 快照内 `low = 0.0`）；基准 10 品种 `max_error_ticks = 0.0`、
+  `KQ.i@` 相关系数 0.9764–0.9950；`research_start = 20180116`、`research_end = 20260529`、12 折。
+  `ledger.data.research_start` 已写入。
+- c11：`next_main_check` 随机抽查 10 个（品种, 交易日）全部通过（到期晚于主力且前一日 `close_oi` 最大）。
+- 复核：pytest 311 passed / 59 xfailed / 23 xpassed、check_rules 违规 0 / PENDING 3 / 警告 0、verify FAILURES 0；
+  无新缺陷、无设计变更、未作废研究判定。
+- ledger：tasks."1" 11 项全部 pass、status = done；stage 保持 build，下一项为任务 2（c5~c9 与 59 项测试改写）。
+- 本会话上下文预算接近上限，按第七节报告后停止。
+

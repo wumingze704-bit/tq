@@ -101,14 +101,16 @@ def _import_raw_klines(
     store: KlineStore,
     calendar: TradingCalendar,
     cfg: Config,
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
     """把全部原始快照的 1H / 1D 文件合并写入本地库并做质量校验（设计 §3.4、§3.7）。
 
     `sources` 按快照日期升序；同一序列出现在多个快照中时以较新快照为准，新增行数与重叠差异行数
     逐文件记入数据报告（`--from-raw` 接受 ledger.data.snapshot_dirs 中的全部快照）。
+    返回 (文件统计, 异常失败, 质量门禁拒绝)：后者按设计 §3.7"拒绝写入并记录"，不算运行失败。
     """
     entries: dict[tuple[str, str], dict[str, Any]] = {}
     failures: list[dict[str, Any]] = []
+    rejected: list[dict[str, Any]] = []
     for raw_dir in sources:
         for period in ("1h", "1d"):
             directory = raw_dir / "kline" / period
@@ -142,12 +144,12 @@ def _import_raw_klines(
                         limit_pct=None if pd.isna(limit_pct) else float(limit_pct),
                     )
                     if quality.rejected:
-                        failures.append(
+                        rejected.append(
                             {
                                 "snapshot": raw_dir.name,
                                 "symbol": symbol,
                                 "period": period,
-                                "error": "质量校验未通过",
+                                "error": "质量校验未通过（拒绝写入）",
                                 "issues": [
                                     {"rule": issue.rule, "level": issue.level, "detail": issue.detail}
                                     for issue in quality.issues
@@ -201,7 +203,7 @@ def _import_raw_klines(
                             "error": f"{type(exc).__name__}: {exc}",
                         }
                     )
-    return [entries[key] for key in sorted(entries)], failures
+    return [entries[key] for key in sorted(entries)], failures, rejected
 
 
 def _import_rolls(sources: Sequence[Path], store: KlineStore) -> list[dict[str, Any]]:
@@ -535,7 +537,7 @@ def build_from_raw(
     calendar = _load_calendar(sources, store)
     contracts = _load_contracts(sources, store)
     rolls = _import_rolls(sources, store)
-    klines, kline_failures = _import_raw_klines(sources, store, calendar, cfg)
+    klines, kline_failures, kline_rejected = _import_raw_klines(sources, store, calendar, cfg)
     adjusted, adjusted_failures = _build_adjusted(store, cfg, calendar)
     end = int(research_end) if research_end else int(max(calendar.days))
     research = _folds_report(calendar, _research_start(cfg, adjusted), end)
@@ -572,6 +574,7 @@ def build_from_raw(
         "core_coverage": coverage,
         "slot_checks": slot_checks,
         "failures": kline_failures + adjusted_failures,
+        "rejected": kline_rejected,
         "watch_products": sorted(name for name, item in adjusted.items() if item.get("status") == "WATCH"),
     }
     _write_report(report, data_dir, manifest_dir, snapshot_date)
@@ -688,6 +691,7 @@ def main(argv: list[str] | None = None) -> int:
                 "raw_dirs": report["raw_dirs"],
                 "klines": len(report["klines"]),
                 "failures": len(report["failures"]),
+                "rejected": len(report.get("rejected", [])),
                 "core_missing": core_missing,
                 "watch_products": report["watch_products"],
                 "research_start": report["research"]["research_start"],

@@ -52,6 +52,13 @@ class AccountGuard:
         self.strategy_paused: set[str] = set()
         self.strategy_demoted: set[str] = set()
         self.reduce_queue: list[str] = []
+        # 设计 §4.4 / §4.7：参考权益、风控峰值、回测复位
+        self.equity_eod: list[float] = []
+        self.equity_ref_value: float = float(capital)
+        self.guard_peak_nav: float = 1.0
+        self.guard_dd: float = 0.0
+        self.locked_days = 0
+        self.flatten_events: list[dict[str, object]] = []
 
     # -- 查询 ---------------------------------------------------------------
     def nav_value(self) -> float:
@@ -59,6 +66,24 @@ class AccountGuard:
 
     def drawdown(self) -> float:
         return self.dd
+
+    def equity_ref(self) -> float:
+        """最近一次日终计算的参考权益 `E_ref`（设计 §4.4），作用于下一交易日。"""
+        return float(self.equity_ref_value if self.equity_ref_value > 0 else self.equity)
+
+    def on_day_close(self, equity: float, *, trading_day: int = 0) -> float:
+        """日终盯市：记录 `equity_eod` 并计算 `E_ref = min(当日, 近 N 日均值)`（设计 §4.4）。"""
+        value = float(equity)
+        self.equity_eod.append(value)
+        days = max(1, int(self._cfg.settings.risk.equity_ref_days))
+        if len(self.equity_eod) > days * 2:
+            self.equity_eod = self.equity_eod[-days:]
+        window = self.equity_eod[-days:]
+        mean = sum(window) / len(window)
+        self.equity_ref_value = min(value, mean)
+        if trading_day:
+            self.trading_day = int(trading_day)
+        return self.equity_ref_value
 
     def forced_scale(self, default: str) -> str:
         """CAUTION 或策略降档时强制保守尺度（设计 §5.11）。"""
@@ -101,12 +126,19 @@ class AccountGuard:
         return self.units
 
     def on_equity(self, equity: float, *, available: float | None = None) -> str:
-        """更新权益 → nav → 回撤 → 状态迁移（设计 §4.4、§4.7）。"""
+        """更新权益 → nav → 回撤 → 状态迁移（设计 §4.4、§4.7）。
+
+        状态机与 FLATTEN 一律按风控峰值 `guard_peak_nav` 计算的回撤判定；绩效统计用 `peak_nav`。
+        """
         del available  # 可用资金只用于风控第 15 项，不参与净值
         self.equity = float(equity)
         self.nav = float(equity) / self.units if self.units > 0 else 0.0
         self.peak_nav = max(self.peak_nav, self.nav)
         self.dd = 0.0 if self.peak_nav <= 0 else max(0.0, 1.0 - self.nav / self.peak_nav)
+        self.guard_peak_nav = max(self.guard_peak_nav, self.nav)
+        self.guard_dd = (
+            0.0 if self.guard_peak_nav <= 0 else max(0.0, 1.0 - self.nav / self.guard_peak_nav)
+        )
         self._check_day_loss(float(equity))
         self._transition()
         return self.state
@@ -123,7 +155,7 @@ class AccountGuard:
     # -- 状态迁移（§4.7） ---------------------------------------------------
     def _transition(self) -> None:
         guard = self._cfg.settings.guard
-        dd = self.dd
+        dd = self.guard_dd
         if self.state in (FLATTEN, LOCKED):
             return
         if dd >= float(guard.flatten_dd):  # 18% 始终按峰值绝对计算
@@ -149,9 +181,9 @@ class AccountGuard:
         """HALT_NEW → CAUTION：记录 dd_resume 并抬高 halt_trigger（重新武装）。"""
         guard = self._cfg.settings.guard
         self.state = CAUTION
-        self.dd_resume = self.dd
+        self.dd_resume = self.guard_dd
         self.halt_trigger = max(
-            float(guard.halt_dd), self.dd + float(guard.halt_rearm_extra_dd)
+            float(guard.halt_dd), self.guard_dd + float(guard.halt_rearm_extra_dd)
         )
         self.halt_days = 0
         self.shadow_r_since_halt = 0.0
@@ -174,19 +206,39 @@ class AccountGuard:
         return self.state
 
     def manual_reset(self) -> str:
-        """人工复位：LOCKED → CAUTION（回到影子盘阶段验证）。"""
+        """人工复位：LOCKED → CAUTION；风控峰值置为当时净值（设计 §4.7）。"""
         if self.state == LOCKED:
             self.state = CAUTION
             self.halt_trigger = float(self._cfg.settings.guard.halt_dd)
+            self.guard_peak_nav = self.nav
+            self.guard_dd = 0.0
+            self.locked_days = 0
+        return self.state
+
+    def _sim_reset(self) -> str:
+        """回测模拟人工复位：LOCKED 持续 `bt_lock_days` 后回到 CAUTION（设计 §4.7）。"""
+        self.state = CAUTION
+        self.guard_peak_nav = self.nav
+        self.guard_dd = 0.0
+        self.halt_trigger = float(self._cfg.settings.guard.halt_dd)
+        self.dd_resume = 0.0
+        self.locked_days = 0
+        self.flatten_events.append(
+            {"trading_day": int(self.trading_day), "nav": float(self.nav), "reason": "SIM_RESET"}
+        )
         return self.state
 
     def on_new_day(self, pre_balance: float, *, trading_day: int = 0) -> None:
-        """交易日切换（夜盘开始）：重置当日出入金与单日亏损锁定；HALT_NEW 冷却累加。"""
+        """交易日切换（夜盘开始）：重置当日出入金与单日亏损锁定；冷却与 LOCKED 计时累加。"""
         self.pre_balance = float(pre_balance)
         self.day_flows = 0.0
         self.day_loss_locked = False
         if trading_day:
             self.trading_day = int(trading_day)
+        if self.state == LOCKED:
+            self.locked_days += 1
+            if self.locked_days >= int(self._cfg.settings.guard.bt_lock_days):
+                self._sim_reset()
         if self.state == HALT_NEW:
             self.halt_days += 1
 
@@ -246,6 +298,10 @@ class AccountGuard:
             self.strategy_demoted.clear()
 
     # -- 持久化 -------------------------------------------------------------
+    def shadow_r_total(self, strategy: str) -> float:
+        """策略暂停期间影子账本累计 R（设计 §4.7 的恢复口径）。"""
+        return float(self.strategy_shadow_r.get(strategy, 0.0))
+
     def snapshot(self) -> dict[str, object]:
         """写入 state.json 的字段（设计 §6.3）。"""
         return {
@@ -253,9 +309,13 @@ class AccountGuard:
             "nav": self.nav,
             "peak_nav": self.peak_nav,
             "dd": self.dd,
+            "guard_peak_nav": self.guard_peak_nav,
+            "guard_dd": self.guard_dd,
+            "equity_ref": self.equity_ref(),
             "halt_trigger": self.halt_trigger,
             "dd_resume": self.dd_resume,
             "halt_days": self.halt_days,
+            "locked_days": self.locked_days,
             "units": self.units,
             "capital": self.capital,
             "risk_ratio": self.risk_ratio,
@@ -263,6 +323,7 @@ class AccountGuard:
             "strategy_losses": dict(self.strategy_losses),
             "strategy_paused": sorted(self.strategy_paused),
             "strategy_demoted": sorted(self.strategy_demoted),
+            "flatten_events": list(self.flatten_events),
         }
 
 

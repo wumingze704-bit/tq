@@ -37,9 +37,9 @@ stage: build
 
 ## 复核基线（2026-12-05）
 
-- pytest：409 passed / 12 xpassed（无 xfail；xpass 为 c8 待改写的 test_sim_broker 项）。
-- check_rules：违规 0 / PENDING 0 / 警告 0（R18 已通过）。
-- verify_progress：FAILURES 0（pending_checks 8 项，owner_check = c8）。
+- pytest：428 passed（guard_run 900 s，68.48 s；无 xfail、无 xpass）。
+- check_rules：违规 0 / PENDING 0 / 警告 0。
+- verify_progress：V1~V23 全 PASS，FAILURES 0。
 
 ## 待办与 blocker
 

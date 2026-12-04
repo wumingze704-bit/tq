@@ -6,7 +6,7 @@
   "stage": "build",
   "halt_reason": "",
   "capital_cny": 30000,
-  "last_green_commit": "03e2512",
+  "last_green_commit": "1528c15",
   "env": {
     "python": "C:/Users/32837/Desktop/tqsdk-python-master/tqsdk-python-master/future/.venv/Scripts/python.exe",
     "python_version": "3.11.9",
@@ -146,7 +146,7 @@
     },
     "4": {
       "name": "策略实现",
-      "status": "pending",
+      "status": "in_progress",
       "checks": {
         "c1": "pending",
         "c2": "pending",

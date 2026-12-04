@@ -450,7 +450,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     meta = {
         "git_commit": _git_commit(),
-        "data_snapshot": (ledger.get("data") or {}).get("snapshot_dir", ""),
+        "data_snapshot": ((ledger.get("data") or {}).get("snapshot_dirs") or [""])[-1],
         "data_end": int(data_end),
         "data_scope": scope,
         "cost": args.cost,
@@ -473,6 +473,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "scale_usage": dict(stats.get("scale_usage") or {}),
         "is_trades_by_fold": dict(stats.get("is_trades_by_fold") or {}),
         "penalty_folds": int(stats.get("penalty_folds", 0) or 0),
+        "folds": fold_ranges,
     }
     _write_run(run_dir, metrics=metrics, trades=trades, equity=equity, meta=meta, config_dir=config_dir)
     (run_dir / "sanity.json").write_text(

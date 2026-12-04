@@ -598,16 +598,27 @@ class BacktestEngine:
             strategy.set_scale(chosen)
 
     def _funnel_count(self, strategy: str, day: int, state: str, signals: Sequence) -> None:
-        """信号漏斗按（交易日, 策略）累计，供 sanity S2 使用（设计 §7.3）。"""
+        """信号漏斗按（交易日, 策略）累计，供 sanity S2/S3 使用（设计 §7.3）。
+
+        `TRIGGERED` 按「仲裁前的 ENTRY 信号数」累计（与设计 §7.3 的口径一致），而不是读取
+        策略状态机的当前状态：状态机在成交后才进入 `IN_POSITION`，且部分策略不经过
+        `TRIGGERED` 中间态，按状态计会恒为 0，使 S2/S3 形同虚设（D-27）。
+        """
         bucket = self.funnel.setdefault(
             (int(day), str(strategy)),
             {**{name: 0 for name in FUNNEL_STATES}, "ENTRY": 0, "EXIT": 0, "PRE_TRADE": 0},
         )
-        bucket[state] = int(bucket.get(state, 0)) + 1
+        if state in FUNNEL_STATES and str(state) != "TRIGGERED":
+            bucket[state] = int(bucket.get(state, 0)) + 1
+        entries = 0
         for signal in signals:
             kind = str(getattr(signal, "kind", ""))
             if kind:
                 bucket[kind] = int(bucket.get(kind, 0)) + 1
+                if kind == "ENTRY":
+                    entries += 1
+        if entries:
+            bucket["TRIGGERED"] = int(bucket.get("TRIGGERED", 0)) + int(entries)
 
     def _drop_pre_trade(self, signals: Sequence) -> None:
         """trade_start 之前的信号在进入仲裁前丢弃，计入漏斗 PRE_TRADE（设计 §7.1）。"""
@@ -1459,7 +1470,7 @@ class BacktestEngine:
         """日终重算交易池，作用于下一交易日（设计 §4.2、§7.1「资金与交易池」）。"""
         if self.no_universe:
             return
-        margin_source = BacktestMarginSource(self.cfg.costs)
+        margin_source = BacktestMarginSource(self.cfg.costs, contracts=self.store.load_contracts())
         status: dict[str, str] = {}
         lock_days: dict[str, int] = dict(self._lock_days)
         rules = self.cfg.universe.rules

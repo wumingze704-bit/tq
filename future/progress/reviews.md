@@ -919,6 +919,18 @@ scope = kline_and_signal；成交级偏差需任务 5 的 `cta/broker/tq.py`，�
   该缺陷位于 `backtest/`（决策范围），研究闸门尚未审查（audit = none），不产生作废判定。
   修复后复核：pytest `446 passed in 84.96s`（guard_run 900 s，exit 0）；check_rules 违规 0 /
   PENDING 0 / 警告 0；verify_progress FAILURES 0。
+- D-26（CLOSED）：c11 第二次运行出现「861 条信号全部 `REJECT_RISK:UNIVERSE:EXCLUDED`、样本外 0 笔成交、
+  sanity S5 WARN」。按规则页 Q4 先排查：`BacktestMarginSource` 只读 `costs.toml [products.<品种>].broker_margin_rate`，
+  而 `costs.toml` 按设计 §7.2 只列 [broker] 规则、无品种覆盖 → 保证金率恒为 nan → 入池规则 2
+  `missing_margin` → 全部品种 EXCLUDED。复现：`tests/test_universe.py::test_backtest_margin_falls_back_to_snapshot_when_no_override`。
+  修复（设计 §4.2、§7.2）：`BacktestMarginSource` 增加 `contracts` 参数，未配置覆盖时用快照中该品种当前
+  上市合约反算 `margin / (pre_settlement × 乘数) + [broker].margin_add`（压力情景再加 `margin_add_stress`）；
+  `backtest/engine.py` 注入 `store.load_contracts()`。
+- D-27（CLOSED）：c11 第三次运行的 `funnel` 中 `TRIGGERED` 恒为 0（S2/S3 形同虚设）。根因：
+  `BacktestEngine._funnel_count` 以 `strategy.machine.state` 计数，哑策略（及多数策略）在产生
+  ENTRY 信号时状态为 `IDLE/ARMED`，成交后才进入 `IN_POSITION`，从不经过 `TRIGGERED`。修复：
+  `TRIGGERED` 改为按仲裁前 `ENTRY` 信号数累计（与设计 §7.3 口径一致），其余状态仍按状态机计数；
+  复现测试 `tests/test_engine.py::test_funnel_counts_triggered_entries`。
 
 ### 设计一致性 / TqSdk 口径 / 量化口径
 

@@ -283,6 +283,33 @@ def test_backtest_margin_uses_real_price_not_adjusted() -> None:
     assert stress.estimate("FG", 1400.0, 20.0).margin_per_lot == pytest.approx(3640.0)
 
 
+def test_backtest_margin_falls_back_to_snapshot_when_no_override() -> None:
+    """D-26 回归：品种无 [products] 覆盖时按快照当前上市合约反算（设计 §7.2）。"""
+    costs = replace(CFG.costs, products={})
+    contracts = {
+        "CZCE.FG509": {
+            "expired": False,
+            "margin": 2800.0,
+            "pre_settlement": 1400.0,
+            "volume_multiple": 20.0,
+            "expire_datetime": 1790000000.0,
+        },
+        "CZCE.FG601": {
+            "expired": True,
+            "margin": None,
+            "pre_settlement": 1500.0,
+            "volume_multiple": 20.0,
+            "expire_datetime": 1600000000.0,
+        },
+    }
+    source = BacktestMarginSource(costs, contracts=contracts)
+    estimate = source.estimate("FG", 1400.0, 20.0)
+    expected_rate = 2800.0 / (1400.0 * 20.0) + float(costs.broker.margin_add)
+    assert estimate.margin_per_lot == pytest.approx(1400.0 * 20.0 * expected_rate)
+    assert estimate.source == MARGIN_QUOTE
+    assert math.isfinite(estimate.margin_per_lot)
+
+
 def test_universe_filter_effective_day_status_and_hysteresis() -> None:
     flt = UniverseFilter(CFG, BacktestMarginSource(make_costs(0.12)))
     assert flt.status("FG") == EXCLUDED  # 未计算时按不可交易处理

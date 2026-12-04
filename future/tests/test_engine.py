@@ -552,3 +552,23 @@ def test_suspicious_jump_blocks_entries_on_that_day(tmp_path: Path) -> None:
     engine.current_day = days_int[2]
     assert PRODUCT not in engine._spike_products()
 
+
+
+def test_funnel_counts_triggered_entries(tmp_path: Path) -> None:
+    """D-27 回归：漏斗的 TRIGGERED 按仲裁前 ENTRY 信号数累计（设计 §7.3 S2/S3）。"""
+    days = trading_days(count=12)
+    days_int = [day_int(day) for day in days]
+    frame = bars_frame(days, OLD)
+    store = make_store(tmp_path, {OLD: frame}, rolls_frame(days))
+    script = {(days_int[5], "09:00"): "ENTRY", (days_int[6], "09:00"): "ENTRY"}
+    strategy = ScriptedStrategy(CFG, script=script)
+    result = run_backtest(
+        CFG, store, [strategy], cost=CostModel(CFG.costs, "base", store.load_contracts()),
+        data_end=days_int[-1], no_universe=True,
+    )
+    funnel = result.stats.get("funnel") or []
+    triggered = sum(int((item.get("counts") or {}).get("TRIGGERED", 0)) for item in funnel)
+    entries = sum(int((item.get("counts") or {}).get("ENTRY", 0)) for item in funnel)
+    assert triggered >= 1
+    assert triggered == entries  # ENTRY 与 TRIGGERED 同口径
+

@@ -95,19 +95,82 @@ class MarginSource(ABC):
 class BacktestMarginSource(MarginSource):
     """回测：前一日真实收盘价 × 乘数 × broker_margin_rate（禁止复权价，设计 §4.2）。
 
-    `broker_margin_rate` 已含 `[broker].margin_add`（05 §7.2）；`margin_add_stress` 用于压力情景。
+    `broker_margin_rate` 优先取 `costs.toml [products.<品种>]` 的覆盖值；未配置时按设计 §7.2
+    用快照中该品种当前上市合约反算 `margin / (pre_settlement × 乘数) + [broker].margin_add`。
+    `margin_add_stress` 用于压力情景。
     """
 
-    def __init__(self, costs: CostsConfig, *, margin_add_stress: float = 0.0) -> None:
+    def __init__(
+        self,
+        costs: CostsConfig,
+        *,
+        margin_add_stress: float = 0.0,
+        contracts: Mapping[str, Mapping[str, object]] | None = None,
+    ) -> None:
         self._costs = costs
         self._stress = float(margin_add_stress)
+        self._contracts = dict(contracts or {})
+        self._cache: dict[str, float] = {}
+
+    @staticmethod
+    def _product_of(symbol: str) -> str:
+        text = str(symbol)
+        if "." not in text:
+            return ""
+        letters = ""
+        for char in text.split(".", 1)[1]:
+            if not char.isalpha():
+                break
+            letters += char
+        return letters
+
+    def _snapshot_rate(self, product: str) -> float:
+        """按快照当前上市合约反算交易所保证金率（设计 §7.2）。"""
+        key = str(product).lower()
+        if key in self._cache:
+            return self._cache[key]
+        best, best_expire = None, math.inf
+        for name, item in self._contracts.items():
+            if self._product_of(name).lower() != key or not isinstance(item, Mapping):
+                continue
+            if bool(item.get("expired")):
+                continue
+            margin = item.get("margin")
+            settlement = item.get("pre_settlement")
+            multiple = item.get("volume_multiple")
+            if margin is None or settlement is None or multiple is None:
+                continue
+            try:
+                margin_value = float(margin)  # type: ignore[arg-type]
+                settlement_value = float(settlement)  # type: ignore[arg-type]
+                multiple_value = float(multiple)  # type: ignore[arg-type]
+            except (TypeError, ValueError):
+                continue
+            if not all(math.isfinite(value) and value > 0 for value in (margin_value, settlement_value, multiple_value)):
+                continue
+            expire = item.get("expire_datetime")
+            try:
+                expire_value = math.inf if expire is None else float(expire)  # type: ignore[arg-type]
+            except (TypeError, ValueError):
+                expire_value = math.inf
+            if expire_value < best_expire:
+                best, best_expire = (margin_value, settlement_value, multiple_value), expire_value
+        rate = math.nan
+        if best is not None:
+            rate = best[0] / (best[1] * best[2]) + float(self._costs.broker.margin_add)
+        self._cache[key] = rate
+        return rate
 
     def estimate(self, product: str, price: float, multiplier: float) -> MarginEstimate:
         item = self._costs.products.get(product)
         rate = math.nan if item is None else float(item.broker_margin_rate)
+        source = MARGIN_CONFIG
         if math.isnan(rate):
-            return MarginEstimate(math.nan, MARGIN_MISSING, f"{product} 缺少 broker_margin_rate")
-        return MarginEstimate(price * multiplier * (rate + self._stress), MARGIN_CONFIG)
+            rate = self._snapshot_rate(product)
+            source = MARGIN_QUOTE if math.isfinite(rate) else MARGIN_MISSING
+        if not math.isfinite(rate):
+            return MarginEstimate(math.nan, MARGIN_MISSING, f"{product} 缺少 broker_margin_rate 与快照保证金")
+        return MarginEstimate(price * multiplier * (rate + self._stress), source)
 
 
 class QuoteMarginSource(MarginSource):

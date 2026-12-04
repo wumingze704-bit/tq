@@ -6,10 +6,6 @@ from pathlib import Path
 
 import pytest
 
-# GEN2 迁移：风控断言第二代比例风险上限（C4），由任务 2 c6 改写。
-pytestmark = pytest.mark.xfail(strict=False, reason="GEN2: 任务2 c6 改写（比例风险上限）")
-
-
 from cta.config import load_research
 from cta.models import OrderIntent
 from cta.risk import (
@@ -39,7 +35,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CFG = load_research(ROOT / "config")
 ENGINE = RiskEngine(CFG)
 
-UNIVERSE = {name: "ACTIVE" for name in ("FG", "SA", "MA", "TA", "rb", "c", "m", "SR")}
+UNIVERSE = {name: "ACTIVE" for name in ("FG", "SA", "MA", "TA", "rb", "c", "m", "SR", "y")}
 
 
 def intent(product: str = "FG", direction: int = 1, intent_id: str = "A:FG:1:1:ENTRY") -> OrderIntent:
@@ -167,15 +163,29 @@ def test_check6_sector_and_cluster_limits() -> None:
     state = RiskState(equity=30000.0)
     state.held["c"] = held("c")
     state.held["m"] = held("m")
-    sr = OrderIntent("B:SR:1:1:ENTRY", "SR", "CZCE.SR509", "OPEN", 1, 5600.0, 12.0,
-                     strategy="B", scale="normal", risk_period="1h", risk_atr=12.0,
-                     ladder_step=None, reason="test")
-    assert ENGINE.check(sr, facts(product="SR", strategy="B"), context(state)).reason == f"{R_SECTOR}:sector_limit"
+    y = OrderIntent("B:y:1:1:ENTRY", "y", "DCE.y2601", "OPEN", 1, 9200.0, 12.0,
+                    strategy="B", scale="normal", risk_period="1h", risk_atr=12.0,
+                    ladder_step=None, reason="test")
+    assert ENGINE.check(y, facts(product="y", strategy="B"), context(state)).reason == f"{R_SECTOR}:sector_limit"
+
+
+def test_check6_correlation_pair_blocks() -> None:
+    # FG 与 MA 是相关对：持有 MA 时 FG 不能再开（只做两两限制）
+    state = RiskState(equity=30000.0)
+    state.held["MA"] = held("MA", strategy="B")
+    state.strategy_slots["B"] = 1
+    ctx = context(state, correlation_pairs=frozenset({frozenset(("FG", "MA"))}))
+    result = ENGINE.check(intent(), facts(), ctx)
+    assert result.reason.startswith(f"{R_SECTOR}:corr_pair")
 
 
 def test_check7_per_lot_margin_cap() -> None:
-    result = ENGINE.check(intent(), facts(margin_est=5000.5), context())
-    assert result.reason == R_LOT_MARGIN
+    # L = per_lot_margin_pct × E_ref = 0.1667 × 30000 = 5001
+    assert ENGINE.check(intent(), facts(margin_est=5001.5), context()).reason == R_LOT_MARGIN
+    assert ENGINE.check(intent(), facts(margin_est=5000.0), context()).ok is True
+    # E_ref 60,000 → L = 10,002
+    wide = context(equity_ref=60000.0)
+    assert ENGINE.check(intent(), facts(margin_est=9000.0), wide).ok is True
 
 
 def test_check8_total_margin_target_and_hard() -> None:
@@ -200,9 +210,15 @@ def test_check10_heat_cap() -> None:
 
 
 def test_check11_stop_distance_floor() -> None:
-    # 下限 = max(5 跳, 1.0 × ATR=6) = 6
-    assert ENGINE.check(intent(), facts(stop_dist=5.9), context()).reason == R_STOP_DIST
-    assert ENGINE.check(intent(), facts(stop_dist=6.0), context()).ok is True
+    # 下限 = 5 跳（ATR 下限由 StopManager 的 clip 按 ATR(risk_period) 保证）
+    assert ENGINE.check(intent(), facts(stop_dist=4.9), context()).reason == R_STOP_DIST
+    assert ENGINE.check(intent(), facts(stop_dist=5.0), context()).ok is True
+    # risk_period = h4 的策略：第 11 条仍只看跳数，ATR_r 只用于 StopManager 的 clip
+    h4 = facts(stop_dist=5.0, atr_1h=40.0)
+    h4_intent = OrderIntent("G:FG:1:1:ENTRY", "FG", "CZCE.FG509", "OPEN", 1, 1400.0, 5.0,
+                            strategy="A", scale="normal", risk_period="h4", risk_atr=40.0,
+                            ladder_step=None, reason="test")
+    assert ENGINE.check(h4_intent, h4, context()).ok is True
 
 
 def test_check12_market_state() -> None:
@@ -258,10 +274,14 @@ def test_batch_accumulates_margin_and_heat() -> None:
 def test_caution_tightens_slots_risk_and_heat() -> None:
     ctx = context(guard_state="CAUTION")
     assert ENGINE.max_products(ctx) == 2
-    assert ENGINE.r_max(ctx) == pytest.approx(400.0)
+    # caution_r_pct × E_ref = 0.0133 × 30000 = 399
+    assert ENGINE.r_max(ctx) == pytest.approx(399.0)
     assert ENGINE.heat_cap(ctx) == pytest.approx(1500.0)
-    # CAUTION 的 R_max=400：(18 + 2) × 20 + 4 = 404 > 400
+    # CAUTION 的 R_max=399：(18 + 2) × 20 + 4 = 404 > 399
     assert ENGINE.check(intent(), facts(stop_dist=18.0), ctx).reason == R_RISK_MONEY
+    # 比例化：E_ref 缩到 20,000 时 R_max = 266
+    small = context(RiskState(equity=20000.0), guard_state="CAUTION")
+    assert ENGINE.r_max(small) == pytest.approx(266.0)
 
 
 def test_conditional_and_overlay_slots() -> None:
@@ -295,5 +315,20 @@ def test_release_restores_capacity() -> None:
     ENGINE.release(ctx.state, order.intent_id)
     assert ctx.state.pending == {} and ctx.state.heat_money == pytest.approx(0.0)
     assert ENGINE.check(order, facts(), ctx).ok is True  # 释放后同品种可再次通过
+
+
+def test_tier_uses_equity_ref_not_dynamic_equity() -> None:
+    # 动态权益 30,000 但 E_ref 36,000 → 档位 4（比例限额统一用 E_ref，02 §4.4）
+    ctx = context(RiskState(equity=30000.0), equity_ref=36000.0)
+    assert ENGINE.max_products(ctx) == 4
+    assert ENGINE.r_max(ctx) == pytest.approx(720.0)
+
+
+def test_margin_over_cap_after_fill_warns_only() -> None:
+    # 成交后实际单手保证金 > L：WARN + margin_over_cap，不平仓（02 §4.5 成交后核对）
+    assert ENGINE.margin_over_cap(context(), 4200.0) is None
+    warning = ENGINE.margin_over_cap(context(), 5400.0)
+    assert warning is not None and warning.startswith("WARN margin_over_cap")
+
 
 

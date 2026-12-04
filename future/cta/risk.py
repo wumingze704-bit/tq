@@ -139,10 +139,17 @@ class RiskContext:
     strategy_allow_open: Mapping[str, bool] = field(default_factory=dict)
     strategy_max_slots: Mapping[str, int] = field(default_factory=dict)
     cluster_overrides: Mapping[str, str] | None = None
+    equity_ref: float | None = None                 # E_ref（02 §4.4）；None 时退化为动态权益
+    correlation_pairs: frozenset[frozenset[str]] = frozenset()  # 月度相关对（02 §4.3）
 
     @property
     def caution(self) -> bool:
         return self.guard_state == "CAUTION"
+
+    @property
+    def ref_equity(self) -> float:
+        """参考权益 `E_ref`：比例限额（规则 7、9 与档位）一律用它（02 §4.4）。"""
+        return float(self.state.equity if self.equity_ref is None else self.equity_ref)
 
 
 class RiskEngine:
@@ -164,7 +171,7 @@ class RiskEngine:
     def max_products(self, ctx: RiskContext) -> int:
         """实际上限 = min(档位, CAUTION, conditional, overlay)（设计 §4.4 末尾）。"""
         position = self._cfg.settings.position
-        limits = [self.tier_limit(ctx.state.equity)]
+        limits = [self.tier_limit(ctx.ref_equity)]
         if ctx.caution:
             limits.append(int(position.caution_max_products))
         if ctx.conditional:
@@ -174,16 +181,26 @@ class RiskEngine:
         return min(limits)
 
     def r_max(self, ctx: RiskContext) -> float:
-        """单笔风险上限：NORMAL 为 min(600, 2%E)，CAUTION 为 caution_r_max。"""
+        """单笔风险上限：NORMAL 为 per_trade_pct × E_ref，CAUTION 为 caution_r_pct × E_ref。"""
         risk = self._cfg.settings.risk
-        if ctx.caution:
-            return float(risk.caution_r_max)
-        return float(min(risk.per_trade_cap, risk.per_trade_pct * ctx.state.equity))
+        pct = risk.caution_r_pct if ctx.caution else risk.per_trade_pct
+        return float(pct) * ctx.ref_equity
+
+    def lot_margin_cap(self, ctx: RiskContext) -> float:
+        """单手保证金安全线 L = per_lot_margin_pct × E_ref（设计 §4.4、§4.5 第 7 条）。"""
+        return float(self._cfg.settings.risk.per_lot_margin_pct) * ctx.ref_equity
 
     def heat_cap(self, ctx: RiskContext) -> float:
         risk = self._cfg.settings.risk
         pct = risk.caution_heat_pct if ctx.caution else risk.heat_pct
         return float(pct) * float(ctx.state.equity)
+
+    def margin_over_cap(self, ctx: RiskContext, actual_margin: float) -> str | None:
+        """成交后核对实际单手保证金 > L：发 WARN 并记录 `margin_over_cap`，不强制平仓（§4.5）。"""
+        cap = self.lot_margin_cap(ctx)
+        if float(actual_margin) > cap:
+            return f"WARN margin_over_cap {float(actual_margin):.0f}>{cap:.0f}"
+        return None
 
     def risk_money(self, facts: OrderFacts) -> float:
         """(stop_dist + slip_stop_ticks × tick) × multiplier + roundtrip_fee（设计 §4.5）。"""
@@ -244,16 +261,16 @@ class RiskEngine:
         if max_slots is not None and state.strategy_slots.get(strategy, 0) >= int(max_slots):
             return fail(R_STRATEGY_SLOTS)
 
-        # 6 板块限额（§4.3）
+        # 6 板块与相关对限额（§4.3）
         ok, reason = check_group_limits(
             facts.product, facts.direction, state.held_products,
-            self._cfg.universe.products, ctx.cluster_overrides,
+            self._cfg.universe.products, ctx.cluster_overrides, ctx.correlation_pairs,
         )
         if not ok:
             return fail(f"{R_SECTOR}:{reason}")
 
-        # 7 单手保证金红线
-        if margin > float(risk_cfg.per_lot_margin_cap):
+        # 7 单手保证金安全线 margin_est ≤ L = per_lot_margin_pct × E_ref
+        if margin > self.lot_margin_cap(ctx):
             return fail(R_LOT_MARGIN)
 
         # 8 总保证金（目标 45%，硬上限 50%）
@@ -273,11 +290,8 @@ class RiskEngine:
         if state.heat_money + risk_money > self.heat_cap(ctx):
             return fail(R_HEAT)
 
-        # 11 止损距离下限（≥ 5 跳且 ≥ 1.0 × ATR(1H,20)）
-        min_stop = max(
-            float(risk_cfg.min_stop_ticks) * float(facts.price_tick),
-            float(risk_cfg.min_stop_atr) * float(facts.atr_1h),
-        )
+        # 11 止损距离下限（≥ min_stop_ticks 跳；ATR 下限由 §4.6 的 clip 按 ATR(risk_period) 保证）
+        min_stop = float(risk_cfg.min_stop_ticks) * float(facts.price_tick)
         if float(facts.stop_dist) < min_stop:
             return fail(R_STOP_DIST)
 

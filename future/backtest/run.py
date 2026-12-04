@@ -309,8 +309,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         no_universe=bool(args.no_universe),
     )
     trials = resolve_trials(kind, args.scale)
-    cost = CostModel(cfg.costs, args.cost, store.load_contracts())
     store = KlineStore(ROOT / "data")
+    cost = CostModel(cfg.costs, args.cost, store.load_contracts())
     products = sorted(
         {product for strategy in build_strategies(cfg, names, "normal", args.strategy_module)
          for product in getattr(strategy, "PRODUCTS", ())}
@@ -322,6 +322,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         fixed_scales = load_fold_scales(Path(args.fold_scales_from))
     selected = ""
     fold_scales: dict[int, str] = {}
+    fold_ranges: list[dict] = []
+    trading_days: list[int] = []
     if args.mode == "wf":
         from cta.clock import TradingCalendar
         from cta.data.roll import RollMap
@@ -359,6 +361,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         metrics = outcome["metrics"]
         selected = str(outcome["selected_scale"])
         fold_scales = {int(item["index"]): str(item["selected_scale"]) for item in outcome["folds"]}
+        fold_ranges = [
+            {"index": int(item["index"]), "start": int(item["oos_start"]), "end": int(item["oos_end"])}
+            for item in outcome["folds"]
+        ]
+        trading_days = list(days)
         if kind == KIND_WF:
             trials = int(outcome["trials"])
     else:
@@ -381,6 +388,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         trades, equity, stats = result.trades, result.equity_daily, result.stats
         metrics = build_metrics(trades, equity, cfg=cfg, stats=stats)
         selected = str(scale)
+        from cta.clock import TradingCalendar
+
+        all_days = list(TradingCalendar.load(store.calendar_path).days)
+        trading_days = [day for day in all_days if (not trade_start or day >= int(trade_start)) and day <= int(data_end)]
+        if trading_days:
+            fold_ranges = [{"index": 0, "start": int(trading_days[0]), "end": int(trading_days[-1])}]
     r_values = r_series(trades, equity)
     mc = (
         monte_carlo(r_values, seed=int(args.seed))
@@ -388,6 +401,53 @@ def main(argv: Sequence[str] | None = None) -> int:
         else {"trades": len(r_values), "skipped": True}
     )
     metrics.setdefault("meta", {}).update({"kind": kind, "trials": int(trials)})
+
+    # 设计 §7.3 S1~S8：每次运行必须生成 sanity.json；S8 读取预登记文件的「预期笔数」。
+    from backtest.sanity import evaluate_run, expected_trades_from_text
+
+    expected: int | None = None
+    if str(args.round) != "diag":
+        prereg = ROOT / "progress" / "rounds" / f"{args.round}.md"
+        if prereg.is_file():
+            expected = expected_trades_from_text(prereg.read_text(encoding="utf-8"))
+    fold_cache: list[dict] = []
+    fold_dir = run_dir / "folds"
+    if fold_dir.is_dir():
+        from backtest.walkforward import compute_cache_key
+
+        expected_key = compute_cache_key(cfg, store, products)
+        for path in sorted(fold_dir.glob("fold_*.json")):
+            try:
+                body = json.loads(path.read_text(encoding="utf-8"))
+            except json.JSONDecodeError:
+                continue
+            fold_cache.append(
+                {
+                    "file": path.name,
+                    "cache_key": str(body.get("cache_key", "")),
+                    "expected": expected_key,
+                }
+            )
+    sanity = evaluate_run(
+        data_end=int(data_end),
+        trades=trades,
+        equity_daily=equity,
+        stats=stats,
+        fold_ranges=fold_ranges,
+        trading_days=trading_days or None,
+        expected_trades=expected,
+        fold_cache=fold_cache,
+    )
+    metrics["meta"].update(
+        {
+            "sanity": sanity["verdict"],
+            "flatten_events": list(stats.get("flatten_events") or []),
+            "scale_usage": dict(stats.get("scale_usage") or {}),
+            "is_trades_by_fold": dict(stats.get("is_trades_by_fold") or {}),
+            "penalty_folds": int(stats.get("penalty_folds", 0) or 0),
+            "sanity_verdict": sanity["verdict"],
+        }
+    )
     meta = {
         "git_commit": _git_commit(),
         "data_snapshot": (ledger.get("data") or {}).get("snapshot_dir", ""),
@@ -408,11 +468,25 @@ def main(argv: Sequence[str] | None = None) -> int:
         "no_universe": bool(args.no_universe),
         "holdout": scope == "holdout",
         "monte_carlo": mc,
+        "sanity": sanity["verdict"],
+        "flatten_events": list(stats.get("flatten_events") or []),
+        "scale_usage": dict(stats.get("scale_usage") or {}),
+        "is_trades_by_fold": dict(stats.get("is_trades_by_fold") or {}),
+        "penalty_folds": int(stats.get("penalty_folds", 0) or 0),
     }
     _write_run(run_dir, metrics=metrics, trades=trades, equity=equity, meta=meta, config_dir=config_dir)
+    (run_dir / "sanity.json").write_text(
+        json.dumps(sanity, ensure_ascii=False, indent=2, default=float), encoding="utf-8"
+    )
     print(
         json.dumps(
-            {"run_dir": str(run_dir), "kind": kind, "trials": trials, "selected_scale": selected},
+            {
+                "run_dir": str(run_dir),
+                "kind": kind,
+                "trials": trials,
+                "selected_scale": selected,
+                "sanity": sanity["verdict"],
+            },
             ensure_ascii=False,
         )
     )

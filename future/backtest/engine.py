@@ -16,6 +16,7 @@ import numpy as np
 import pandas as pd
 
 from backtest.costs import CostModel
+from backtest.shadow import ShadowLedger
 from cta import indicators
 from cta.broker.base import ContractSpec
 from cta.broker.sim import SimBroker, limit_prices
@@ -427,6 +428,8 @@ class BacktestEngine:
         self.guard = AccountGuard(cfg, capital=capital)
         self.state = RiskState(equity=float(capital))
         self.broker = SimBroker(cfg, cost)
+        #: 影子账本（设计 §4.7）：HALT_NEW / 策略暂停 / WATCH / 被拒 ENTRY 的撮合与 R 记账。
+        self.shadow = ShadowLedger(cfg, cost, self.guard, self.market.spec)
         self.cash = float(capital)
         self.equity = float(capital)
         self.prev_equity = float(capital)
@@ -722,7 +725,106 @@ class BacktestEngine:
             self._step(int(dt))
         if self.current_day:
             self._end_day()
+        self._close_shadow_tail()
+        self._finalize_stats()
         return BacktestResult(self.trades, self.equity_daily, dict(self.stats))
+
+    def _shadow_market(self, pairs: Sequence[tuple[str, str]]) -> tuple[dict, dict]:
+        """为影子账本取该根真实 K 线与涨跌停价（设计 §4.7、§7.1）。"""
+        bars: dict[str, Bar] = {}
+        limits: dict[str, tuple[float | None, float | None]] = {}
+        for product, symbol in pairs:
+            bar = self.market.bar_at(str(symbol), int(self.current_dt))
+            if bar is None:
+                continue
+            bars[str(symbol)] = bar
+            limits[str(symbol)] = self._limit_of(str(symbol), int(self.current_day), str(product))
+        return bars, limits
+
+    def _run_shadow(self) -> None:
+        """影子账本在同一根开盘撮合并逐根检查止损（设计 §4.7）。"""
+        pairs = list(self.shadow.pending_items()) + [
+            (pos.product, pos.symbol) for pos in self.shadow.positions.values()
+        ]
+        if not pairs and not self.shadow.pending_exits:
+            return
+        bars, limits = self._shadow_market(pairs)
+        session_open = {product: self._is_session_open(product, int(self.current_dt), int(self.current_day)) for product, _ in pairs}
+        self.shadow.on_open(
+            bars, limits=limits, session_open=session_open, dt=int(self.current_dt)
+        )
+        self.shadow.on_open_exits(bars, limits=limits, dt=int(self.current_dt))
+        for product, pos in list(self.shadow.positions.items()):
+            self.shadow.on_bar(
+                product,
+                bars.get(pos.symbol),
+                limits.get(pos.symbol, (None, None)),
+                dt=int(self.current_dt),
+            )
+
+    def _close_shadow_tail(self) -> None:
+        """运行结束按最后已知收盘价结清影子仓位（设计 §4.7 恢复口径）。"""
+
+        def price_of(symbol: str) -> float | None:
+            bar = self.market.bar_at(str(symbol), int(self.current_dt))
+            return None if bar is None else float(bar.close)
+
+        self.shadow.close_remaining(price_of, dt=int(self.current_dt))
+
+    def _finalize_stats(self) -> None:
+        """汇总 sanity 所需的诊断数据（设计 §7.3 S1~S8）。"""
+        self.stats["flatten_events"] = list(self.guard.flatten_events)
+        self.stats["scale_usage"] = {name: dict(usage) for name, usage in self.portfolio.scale_usage.items()}
+        self.stats["shadow_trades"] = list(self.shadow.trades)
+        self.stats["shadow_summary"] = self.shadow.summary()
+        reasons: dict[str, int] = {}
+        for record in self.portfolio.shadow:
+            reasons[record.reason] = int(reasons.get(record.reason, 0)) + 1
+        self.stats["reject_reasons"] = reasons
+        self.stats["funnel"] = [
+            {"day": int(day), "strategy": str(name), "counts": dict(counts)}
+            for (day, name), counts in sorted(self.funnel.items())
+        ]
+        self.stats["max_data_day"] = max(
+            (int(frame["trading_day"].max()) for frame in self._frames.values() if not frame.empty),
+            default=0,
+        )
+        self.stats["coverage"] = self._coverage_stats()
+
+    def _coverage_stats(self) -> dict:
+        """覆盖率统计（设计 §7.3 S1）：可交易区间内按品种统计指标无效的连续交易日。"""
+        out: dict[str, dict] = {}
+        for product, frame in self._frames.items():
+            if frame.empty:
+                continue
+            begin = max(int(self.trade_start or 0), int(self._warmup_day.get(product, 0) or 0))
+            body = frame[frame["trading_day"].ge(begin)]
+            if body.empty:
+                continue
+            valid = body["atr"].notna() & body["vol_ratio"].notna()
+            grouped = body.assign(valid=valid).groupby("trading_day", sort=True)
+            run = 0
+            worst = 0
+            months: dict[str, dict] = {}
+            for day, group in grouped:
+                bars = int(len(group))
+                good = int(group["valid"].sum())
+                key = f"{int(day) // 10000}-{(int(day) // 100) % 100:02d}"
+                bucket = months.setdefault(key, {"bars": 0, "valid": 0})
+                bucket["bars"] += bars
+                bucket["valid"] += good
+                if bars > 0 and good == 0:
+                    run += 1
+                    worst = max(worst, run)
+                else:
+                    run = 0
+            out[str(product)] = {
+                "first": int(body["trading_day"].min()),
+                "last": int(body["trading_day"].max()),
+                "max_invalid_run": int(worst),
+                "months": months,
+            }
+        return out
 
     def _step(self, dt: int) -> None:
         rows = self._timeline[dt]
@@ -774,6 +876,7 @@ class BacktestEngine:
             self._handle_roll_rejects()
             self._check_stop(product, real_bar, limits)
             signals.extend(self._settle(product, adj_bar))
+        self._run_shadow()
         if self._trading():
             # 设计 §7.1「时序」：每根 1H 结算按收盘价盯市，回撤与状态迁移在该时刻判定，先于仲裁。
             self._mark()
@@ -1142,7 +1245,11 @@ class BacktestEngine:
             overlay_max_products=self.cfg.settings.position.max_products_cap,
             fuse_blocked_products=frozenset(self._spike_products()),
         )
-        for intent in self.portfolio.arbitrate(signals, context):
+        self._shadow_signals(signals)
+        recorded = len(self.portfolio.shadow)
+        intents = self.portfolio.arbitrate(signals, context)
+        self._shadow_rejections(signals, self.portfolio.shadow[recorded:], symbols, adj_of)
+        for intent in intents:
             adj = adj_of.get(intent.product, 0.0)
             real = OrderIntent(
                 intent_id=intent.intent_id,
@@ -1160,6 +1267,52 @@ class BacktestEngine:
                 reason=intent.reason,
             )
             self._register(real, atr=self.atr_value(intent.product, "1h"))
+
+    def _shadow_signals(self, signals: Sequence) -> None:
+        """影子仓位的离场信号（设计 §4.7、§5.10 第 4 条：反向信号不反手）。"""
+        for signal in signals:
+            kind = str(getattr(signal, "kind", ""))
+            pos = self.shadow.position_of(str(signal.product))
+            if pos is None:
+                continue
+            if kind == "EXIT" and int(signal.direction) == int(pos.direction):
+                self.shadow.request_exit(str(signal.strategy), str(signal.product), int(signal.direction))
+            elif kind == "ENTRY" and int(signal.direction) != int(pos.direction):
+                self.shadow.request_exit(str(signal.strategy), str(signal.product), int(pos.direction))
+
+    def _shadow_rejections(self, signals: Sequence, records: Sequence, symbols: Mapping[str, str], adj_of: Mapping[str, float]) -> None:
+        """被风控拒绝 / 策略暂停 / WATCH / 守卫禁止开仓的 ENTRY 写入影子账本（设计 §4.7）。"""
+        reasons = {str(record.signal_id): str(record.reason) for record in records}
+        for signal in signals:
+            if str(getattr(signal, "kind", "")) != "ENTRY":
+                continue
+            reason = reasons.get(str(signal.signal_id))
+            if reason is None:
+                continue
+            allowed = reason.startswith("REJECT_RISK:") or (
+                reason == "IGNORE_OTHER_OWNER" and not self._allow_open(signal.strategy)
+            )
+            if not allowed:
+                continue
+            product = str(signal.product)
+            held = self.stops.positions.get(product)
+            if (held is not None and held.phase in OPEN_PHASES) or product in self.state.pending_products:
+                continue
+            symbol = str(symbols.get(product, ""))
+            stop_dist = float(signal.stop_dist or 0.0)
+            if not symbol or not math.isfinite(stop_dist) or stop_dist <= 0.0:
+                continue
+            self.shadow.submit(
+                strategy=str(signal.strategy),
+                product=product,
+                symbol=symbol,
+                direction=int(signal.direction),
+                ref_price=float(signal.ref_price) - float(adj_of.get(product, 0.0)),
+                stop_dist=stop_dist,
+                atr=float(signal.atr),
+                bar_datetime=int(signal.bar_datetime),
+                reason=reason,
+            )
 
     def _facts(self, product: str, contract: str, row) -> OrderFacts:
         spec = self.market.spec(contract)
@@ -1290,6 +1443,11 @@ class BacktestEngine:
                 "dd": float(self.guard.dd),
                 "margin": float(margin),
                 "positions": int(positions),
+                # 设计 §7.3 S4：状态机停滞检查读取每日风控状态与策略暂停集合。
+                "guard_state": str(self.guard.state),
+                "paused": sorted(self.guard.strategy_paused),
+                "shadow_trades": int(len(self.shadow.trades)),
+                "active": int(len(self.active_products_value())),
             }
         )
         self.stats["margin_sum"] = float(self.stats["margin_sum"]) + margin

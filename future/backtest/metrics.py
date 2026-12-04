@@ -31,7 +31,7 @@ SUMMARY_KEYS: tuple[str, ...] = (
 )
 
 #: 分组维度（设计 §7.3「分解」）。
-GROUP_DIMS: tuple[str, ...] = ("strategy", "product", "sector", "year", "regime")
+GROUP_DIMS: tuple[str, ...] = ("strategy", "product", "sector", "year", "regime", "fold")
 
 #: 年化常数：日频（§7.3 风险调整行）。
 PERIODS_PER_YEAR = 252
@@ -156,5 +156,15 @@ def build_metrics(
     body_meta.setdefault("days", len(nav))
     body_meta.setdefault("equity_start", float(nav[0]) if nav else None)
     body_meta.setdefault("equity_end", float(nav[-1]) if nav else None)
+    # 设计 §7.3：`meta` 另含 `flatten_events`、`scale_usage`、`is_trades_by_fold`、`penalty_folds`。
+    if stats:
+        defaults = {
+            "flatten_events": list(stats.get("flatten_events") or []),
+            "scale_usage": dict(stats.get("scale_usage") or {}),
+            "is_trades_by_fold": dict(stats.get("is_trades_by_fold") or {}),
+            "penalty_folds": int(stats.get("penalty_folds", 0) or 0),
+        }
+        for key, value in defaults.items():
+            body_meta.setdefault(key, value)
     return {"summary": summary, "groups": groups, "meta": body_meta}
 

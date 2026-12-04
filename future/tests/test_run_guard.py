@@ -143,3 +143,35 @@ def test_perturb_config_keeps_d_rsi_linkage() -> None:
     # 未扰动参数不受影响
     assert [up["strategies"]["D"]["params"][scale]["sigma"] for scale in SCALES] == [2.2, 2.2, 2.2]
 
+
+
+def test_run_main_builds_store_before_cost() -> None:
+    """回归 D-23：`backtest.run` 必须先构造 KlineStore 再构造 CostModel（设计 §7.2）。"""
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "backtest.run",
+            "--round",
+            "diag",
+            "--strategies",
+            "Z",
+            "--scale",
+            "normal",
+            "--mode",
+            "single",
+        ],
+        cwd=str(root),
+        capture_output=True,
+        text=True,
+        timeout=180,
+    )
+    output = (proc.stdout or "") + (proc.stderr or "")
+    assert "UnboundLocalError" not in output, output
+    assert "NameError" not in output, output
+

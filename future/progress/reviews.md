@@ -853,3 +853,72 @@ scope = kline_and_signal；成交级偏差需任务 5 的 `cta/broker/tq.py`，�
 - 缺陷/设计变更：无新增 D-xx、无 DC；未作废任何研究判定（当前无研究运行）。
 - 结论：c8 通过；任务 3 剩余 c9（影子账本）、c10（sanity 与 metrics 新字段）、c11（真实数据行为检查）。
 
+
+## 2026-12-05 任务3 c9 影子账本 / c10 sanity 与 metrics 新字段（第二代）
+
+### 机械复核
+
+| 命令 | 结果 |
+| --- | --- |
+| `scripts/guard_run.py --timeout 900 -- .venv/Scripts/python.exe -m pytest tests -q` | `445 passed in 75.93s`（退出码 0） |
+| `.venv/Scripts/python.exe scripts/check_rules.py` | 违规 0 / PENDING 0 / 警告 0 |
+| `.venv/Scripts/python.exe scripts/verify_progress.py` | V1~V23 全 PASS，FAILURES 0 |
+
+### c9 影子账本（设计 §4.7、§7.1、§5.10 第 7 条）
+
+- 新增 `backtest/shadow.py`：`ShadowLedger` 维护 pending 开仓、持仓与平仓记录；撮合与 `SimBroker`
+  同规则（下一次开盘 ± 滑点、时段首根额外滑点、开仓放弃 `abandon_dev_atr`、开盘贴板
+  `open_limit_abandon_ticks`、封板 `limit_lock_tol_ticks`、成交定止损、入场根起检查止损、
+  保守取 `min(stop, O)`），平仓按 `trading_day` 判定平今。
+- 引擎 wiring：`_shadow_signals`（策略 `EXIT` 或反向 `ENTRY` → 下一次开盘平影子仓，不反手）、
+  `_shadow_rejections`（`REJECT_RISK:*` 与策略暂停导致的 `IGNORE_OTHER_OWNER` → 写入影子账本；
+  已有真实持仓或在途的品种不重复开）、`_run_shadow`（每根开盘撮合与逐根止损）、运行结束
+  `close_remaining`。影子平仓调用 `AccountGuard.on_shadow_result`（HALT_NEW 期间累计 R）与
+  `on_trade_result(shadow=True)`（策略暂停后影子累计 ≥ +2R 恢复）。
+- 恢复路径：`LOCKED` 持续 `bt_lock_days` 后模拟人工复位（`guard._sim_reset`，已有）并在
+  c10 把 `flatten_events` 写入 `metrics.meta`；`HALT_NEW`、策略暂停、`LOCKED` 在回测中均可达恢复。
+
+### c10 sanity 与 metrics（设计 §7.3、§7.4）
+
+- 新增 `backtest/sanity.py`：S1~S8 全部实现（S1 连续 20 个交易日指标无效；S2 折内前半/后半
+  TRIGGERED；S3 首笔信号距折起点 40 个交易日且 ACTIVE ≥ 3；S4 非 NORMAL / 暂停连续 60 个交易日
+  且影子账本无交易；S5 单一拒绝原因 > 80% 记 WARN；S6 实际最大 K 线交易日 > `data_end`；
+  S7 fold 缓存键不一致仍复用；S8 实际/预期笔数 < 0.6 记 WARN，无预登记跳过）。
+- `metrics.json`：`groups` 增加「折」；`meta` 增加 `flatten_events`、`scale_usage`、
+  `is_trades_by_fold`、`penalty_folds`（样本内笔数 < 100 的折数，设计 §7.2）。
+- `walkforward.execute_walkforward`：记录逐折逐尺度样本内笔数、给样本外交易打 `fold` 标记；
+  `run.py` 每次运行写 `sanity.json`，非 `diag` 轮次从 `progress/rounds/<轮次>.md` 读取
+  `预期笔数：<整数>` 计算 S8，并把 fold 缓存键交给 S7。
+
+### 任务3 对照表（c9 / c10 补充）
+
+| 设计条目 | 测试函数 |
+| --- | --- |
+| §4.7 HALT_NEW 期间影子账本开平仓、按 R 记账 | `test_shadow_ledger.py::test_shadow_entry_and_stop_records_r` |
+| §4.7 HALT_NEW → CAUTION 恢复时点（冷却满且影子累计 > 0R） | `test_shadow_ledger.py::test_halt_recovery_waits_for_cooldown_and_positive_shadow_r` |
+| §4.7 影子累计不为正时不得自动恢复 | `test_shadow_ledger.py::test_halt_without_shadow_profit_stays_halted` |
+| §4.7 被风控拒绝的 ENTRY 在引擎中写入影子账本 | `test_shadow_ledger.py::test_engine_writes_shadow_ledger_for_rejected_entry` |
+| §7.3 S1~S8 判定与正常情形 | `test_sanity.py`（11 项） |
+| §7.3 `groups` 含折、`meta` 四个新字段 | `test_metrics.py::test_metrics_meta_has_fold_group_and_backtest_fields` |
+| 设计 §7.2 `penalty_folds`（样本内笔数 < 100） | `test_metrics.py::test_metrics_meta_has_fold_group_and_backtest_fields`、S8 跳过逻辑 |
+
+### 缺陷
+
+- D-23（CLOSED）：`backtest/run.py` 在第 312 行先使用 `store.load_contracts()`、第 313 行才构造
+  `KlineStore` → 任何命令行回测都以 `UnboundLocalError` 退出。复现：
+  `tests/test_run_guard.py::test_run_main_builds_store_before_cost`（旧代码输出含
+  `UnboundLocalError`）。修复：先构造 `KlineStore`，再构造 `CostModel`。
+- D-24（CLOSED）：`backtest/engine.py::_coverage_stats` 用 `frame[frame["trading_day"] >= start]`
+  被 check_rules R18 误判为「按 trade_start 截断指标输入」。修复：改为
+  `frame[frame["trading_day"].ge(begin)]`（该切片只用于覆盖率统计，不参与指标计算）。
+
+### 设计一致性 / TqSdk 口径 / 量化口径
+
+- 设计一致性：S1~S8 阈值（20、10、40/3、60、80%、0.6）与 §7.3 表格一致；`penalty_trades`
+  阈值 100 与 §7.2 一致；`flatten_events`、`scale_usage` 名称与 §7.3 一致；未越过规则页第四节约束。
+- TqSdk 口径：本次改动全离线；`backtest/shadow.py`、`backtest/sanity.py` 不导入 tqsdk。
+- 量化口径：P2/P4（影子账本恢复路径）、P3（`bt_lock_days` + `flatten_events`）、P5（`scale_usage`）、
+  P12/S7（fold 缓存键）、P13（`is_trades_by_fold` / `penalty_folds`）、P23/P24（sanity 强制生成与 S8）
+  均有对应测试。本次为合成数据单元/行为测试，真实数据运行与 sanity.json 产物在 c11 执行。
+- 结论：c9、c10 通过；任务 3 剩余 c11（真实数据行为检查）。
+

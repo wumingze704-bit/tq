@@ -29,6 +29,9 @@ SCALES: tuple[str, ...] = ("conservative", "normal", "aggressive")
 #: 设计 §7.4 第 3 条：扰动幅度 ±20%。
 PERTURB = 0.2
 
+#: 设计 §7.2 目标函数：单策略全池样本内交易笔数低于该值时 `penalty_trades = 0.5`。
+PENALTY_TRADES_MIN = 100
+
 
 @dataclass(frozen=True)
 class Fold:
@@ -249,6 +252,7 @@ def execute_walkforward(
     key = compute_cache_key(cfg, store, products or ()) if cache_key is None else str(cache_key)
     decisions: list[str] = []
     is_records: list[dict] = []
+    is_trades_by_fold: dict[str, dict[str, int]] = {}
 
     for fold in ordered:
         cache = None if fold_dir is None else fold_dir / f"fold_{fold.index}.json"
@@ -266,9 +270,14 @@ def execute_walkforward(
                     "is_trades": int(cached.get("is_trades") or 0),
                 }
             )
+            is_trades_by_fold[str(fold.index)] = {
+                str(name): int(value)
+                for name, value in (cached.get("is_trades_by_scale") or {}).items()
+            }
             continue
         is_calmar: dict[str, float] = {}
         is_trades = 0
+        trades_by_scale: dict[str, int] = {}
         if fixed is None:
             for scale in scales:
                 result = run_backtest(
@@ -283,6 +292,7 @@ def execute_walkforward(
                 metrics = build_metrics(result.trades, result.equity_daily, cfg=cfg, stats=result.stats)
                 summary = metrics["summary"]
                 is_calmar[scale] = float(summary["calmar"]) if summary["calmar"] is not None else math.nan
+                trades_by_scale[scale] = int(summary["trades"] or 0)
                 is_trades = max(is_trades, int(summary["trades"] or 0))
             chosen = pick_scale(is_calmar, trades=is_trades, sensitivity_value=0.0)
         else:
@@ -290,6 +300,7 @@ def execute_walkforward(
             chosen = str(fixed)
         decisions.append(chosen)
         is_records.append({"is_calmar": is_calmar, "is_trades": is_trades})
+        is_trades_by_fold[str(fold.index)] = trades_by_scale
         if cache is not None:
             cache.write_text(
                 json.dumps(
@@ -298,6 +309,7 @@ def execute_walkforward(
                         "index": fold.index,
                         "is_calmar": {name: (None if value != value else value) for name, value in is_calmar.items()},
                         "is_trades": is_trades,
+                        "is_trades_by_scale": trades_by_scale,
                         "selected_scale": chosen,
                     },
                     ensure_ascii=False,
@@ -370,14 +382,35 @@ def execute_walkforward(
                 "stats": {},
             }
         )
+    tagged: list[dict] = []
+    for trade in trades_all:
+        row = dict(trade)
+        day = int(row.get("entry_trading_day", 0))
+        label = "UNKNOWN"
+        for fold in ordered:
+            if int(fold.oos_start) <= day <= int(fold.oos_end):
+                label = str(fold.index)
+                break
+        row.setdefault("fold", label)
+        tagged.append(row)
+    penalty_folds = sum(
+        1
+        for counts in is_trades_by_fold.values()
+        if max(counts.values(), default=0) < PENALTY_TRADES_MIN
+    )
+    stats = dict(stats)
+    stats["is_trades_by_fold"] = is_trades_by_fold
+    stats["penalty_folds"] = int(penalty_folds)
     return {
         "folds": records,
         "equity_daily": equity_all,
-        "trades": trades_all,
+        "trades": tagged,
         "stats": stats,
         "trials": len(scales),
         "selected_scale": records[-1]["selected_scale"] if records else "",
-        "metrics": build_metrics(trades_all, equity_all, cfg=cfg, stats=stats),
+        "is_trades_by_fold": is_trades_by_fold,
+        "penalty_folds": int(penalty_folds),
+        "metrics": build_metrics(tagged, equity_all, cfg=cfg, stats=stats),
     }
 
 

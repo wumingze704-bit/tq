@@ -82,7 +82,7 @@ class XSMomStrategy(Strategy):
         self._rank_day = 0
 
     def warmup_bars(self) -> dict[str, int]:
-        return {"1h": WARMUP_1H, "1d": WARMUP_1D}
+        return {"1h": WARMUP_1H, "h4": 60, "1d": WARMUP_1D}
 
 
     # -- 日终排名（设计 §5.7 第 1~2 条） --------------------------------------

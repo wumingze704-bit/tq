@@ -893,6 +893,7 @@ class StrategyContext(Protocol):
     def contract_series(self, contract: str, period: str, n: int) -> pd.DataFrame: ...  # 具体合约真实价格
     def price_tick(self, product: str) -> float: ...                         # 当前所交易具体合约的最小变动价位
     def position(self, strategy: str, product: str) -> PositionState | None: ...
+    def next_trading_day(self) -> int: ...                                 # 当前交易日之后第一个交易日（周排名边界、候选有效期）
     def term(self, product: str) -> float | None: ...                        # 年化展期收益（前一交易日日终），流动性保护不满足或不可用为 None
     def active_products(self) -> list[str]: ...                              # 当日 ACTIVE 品种（交易池，前一交易日日终结果）
     def risk_atr(self, product: str, period: str) -> float: ...              # 风险标尺 ATR(period,20)，period ∈ {"1h","h4"}

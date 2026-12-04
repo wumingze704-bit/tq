@@ -1000,3 +1000,54 @@ python -m backtest.run --round diag --strategies DUMMY --scale normal --mode wf 
   均有对应测试。本次为合成数据单元/行为测试，真实数据运行与 sanity.json 产物在 c11 执行。
 - 结论：c9、c10 通过；任务 3 剩余 c11（真实数据行为检查）。
 
+
+## 2026-12-05 任务4 策略实现（第二代）复核
+
+- 机械复核：`pytest tests -q` 490 passed（guard_run 900 s）；`check_rules` 违规 0 / PENDING 0 / 警告 0；
+  `verify_progress` V1~V23 全 PASS，FAILURES 0。
+- 缺陷：
+  - **D-28 CLOSED**：`BacktestEngine._products_of` 读取 `StrategyCfg.products`（该字段不存在），真实策略一构造即
+    `AttributeError`；任务 3 c11 用哑策略（自带 `PRODUCTS`）未覆盖。修复：无白名单时返回
+    `cfg.universe.candidate_products()`；`backtest/run.py` 的真实策略运行默认全池。提交 `879c1d3`。
+  - **D-29 CLOSED**：`_contracts_of` 只取主连序列出现过的合约，次主力不在换月表时永远无法选到，期限结构 ry 恒 None。
+    修复：候选合约取本地库中该品种全部有 1d/1h 文件的合约（与 `cta.data.term.next_main` 同一候选集）。提交 `f066342`。
+  - **D-30 CLOSED**：`Strategy` 缺少默认 `on_day_end`，引擎新增日终调用后全部测试替身报错。修复：基类默认无操作（设计 §5.1 接口）。
+    提交 `f066342`。
+- 设计变更：**DC-10**（`StrategyContext.next_trading_day()` 与 `on_day_end` 的日终读取时点、期限结构口径），已更新
+  00 §2.6、03 §5.1/§5.7/§5.9。
+- TqSdk 口径：本次改动全离线，无新增联网调用；未使用付费接口；`check_rules` R1~R18 全通过。
+- 量化口径（Q1）：涉及 P1（预热/切片）、P5（尺度切换不重置状态）、P19（盯市时点）、P25（T 恒为 1H 根数）、
+  P26（日终输入次日生效）、P27（尺度切换）、P30（无未来函数）；对应测试见下表。
+
+### 任务4 c4 warmup_bars 与窗口逐项核对
+
+| 策略 | warmup_bars（1h/h4/1d） | 用到的窗口 | 结论 |
+| --- | --- | --- | --- |
+| A | 300 / 200 / 120 | 通道 N≤40；ATR SMA atr_sma_len=100；ATR(1H,20)；ΔOI 回看 3 + SMA20；vol_ratio 20 个交易日；日线 EMA60+斜率5+ATR_d20 | 300 ≥ 100+40；120 ≥ 65 且 ≥ 20 交易日；200 ≥ H4 通道 + ATR20 |
+| B | 300 / — / 120 | EMA60、swing_lookback 20、W≤6、ATR20；日线 EMA60+斜率5 | 300 ≥ 60+20+2；120 ≥ 65 |
+| C | 300 / — / 120 | BBW 分位 250 + BOLL20 = 270；ATR20；vol_ratio 20 日；日线 EMA60+斜率5 | 300 ≥ 270；120 ≥ 65 |
+| D | 300 / — / 120 | BOLL20 + RSI14 + ATR20 + trigger 3；ADX_d 14；日线 EMA60+斜率5 | 300 ≥ 20+2；120 ≥ 65 |
+| E | 300 / 60 / 120 | 日线 L≤60 + 1；EMA60_d；1H EMA20；风险 ATR(H4,20) | 120 ≥ 61；300 = 60 根 H4 ≥ 20 |
+| G | 300 / 200 / 120 | 信号周期 s≤60、f+斜率回看≤25、cross_window≤6；风险 ATR(H4,20)；日线 EMA60+斜率5 | 300 ≥ 60+5+2；200 ≥ 20 |
+| I | 300 / 60 / 120 | 日线 EMA60+斜率5、确认 2 日；1H EMA20；风险 ATR(H4,20) | 120 ≥ 65；60 根 H4 ≥ 20 |
+| K | 300 / — / 120 | Keltner 20 + ATR20、N≤30、W≤3；日线 ADX14 + EMA60+斜率5 | 300 ≥ 30+20+3；120 ≥ 65 |
+
+### 任务4 对照表
+
+| 设计条目 | 代码位置 | 测试函数 |
+| --- | --- | --- |
+| §5.1 接口、warmup_bars、默认 on_day_end | `cta/strategies/base.py` | `tests/test_strategy_base.py`、`tests/test_engine_day_end.py` |
+| §5.1 无品种白名单、warmed、全池 | `backtest/engine.py::_products_of/_owns`、`backtest/run.py` | `tests/test_engine_day_end.py::test_products_of_has_no_whitelist` |
+| §5.1/§5.9 日终时点（term/regime 次日生效） | `backtest/engine.py::_run_day_end/_compute_term/term_value/regime_value` | `tests/test_engine_day_end.py::test_day_end_term_and_regime_apply_next_day`、`test_next_trading_day_matches_calendar` |
+| §5.2 Regime/ADX | `cta/regime.py` | `tests/test_regime.py` |
+| §5.3 策略 A | `cta/strategies/a_breakout.py` | `tests/test_strategy_a.py`（闸门、突破、量能/持仓、止损、冷却、H4 结算、截断/平移不变性） |
+| §5.4 策略 B | `cta/strategies/b_pullback.py` | `tests/test_strategy_b.py` |
+| §5.5 策略 C | `cta/strategies/c_squeeze.py` | `tests/test_strategy_c.py` |
+| §5.6 策略 D | `cta/strategies/d_meanrev.py` | `tests/test_strategy_d.py` |
+| §5.7 策略 E | `cta/strategies/e_xsmom.py` | `tests/test_strategy_e.py`（周排名、min_active、K 与绝对动量、换月日收益、1H 择时、2K 退出、截断/平移） |
+| §5.8 策略 G + 阶梯止损 | `cta/strategies/g_ma_ladder.py`、`cta/stops.py` | `tests/test_strategy_g.py`（交叉窗口、动量门槛、ladder_step、平今延后、H4 边界、截断/平移）、`tests/test_stops.py::test_ladder_*` |
+| §5.9 策略 I | `cta/strategies/i_carry.py` | `tests/test_strategy_i.py`（连击、有效期、回踩收回、ry/Regime 退出、截断/平移） |
+| §5.10 策略 K | `cta/strategies/k_keltner_fade.py` | `tests/test_strategy_k.py`（假突破、收回、W 失效、env 两值、止盈/环境退出、平移） |
+| §5.11 期限结构 F | `cta/data/term.py` | `tests/test_term.py` |
+| §7.1 预热与样本边界 | `backtest/engine.py::_warmup_completion_day`、`_prepare` | `tests/test_warmup_boundary.py` |
+

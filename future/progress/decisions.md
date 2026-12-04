@@ -173,3 +173,23 @@ P1 71.5s、P2 61.8s、P4 5.8s、P5 223.2s、P6 6.6s、P7 10.7s、P8 9.5s、P9 57
 - 影响：`plan/0-总控-每次发这个.txt` 第七节第 6、7 条与第八节；规则页不变。
 
 
+
+## DC-10 策略日终读取口径：`next_trading_day` 与 `on_day_end` 的时点（2026-12-05）
+
+- 问题：设计 §5.7 要求 E 在"每周最后一个交易日日终"排名、§5.9 要求 I 在日终判定 ry 与
+  候选有效期，但 `StrategyContext` 没有提供"下一交易日"，策略无法区分本周最后一个交易日；
+  同时 §5.1 规定 `on_day_end` 中 `ctx.regime()/ctx.adx_d()/ctx.term()` 返回"包含交易日 d 的
+  日终结果"，而原引擎没有 `on_day_end` 调用与期限结构读取路径（`term()` 恒为 None）。
+- 证据：任务 3 的引擎只调用 `strategy.on_bar`；`StrategyContextView.term` 直接返回 None；
+  任务 4 需要 `next_main` 与 `term` 口径（规则页 Q6：日终类输入作用于下一交易日）。
+- 改法：
+  1) `StrategyContext` 增加 `next_trading_day() -> int`；回测引擎用交易日历实现。
+  2) 引擎在每个交易日最后一根 1H 结算后调用各策略 `on_day_end(ctx, d)`；调用期间
+     `ctx.regime()/ctx.adx_d()` 返回包含 d 的日终结果，`ctx.term()` 返回按 d 及之前最近日线
+     计算的 ry；这些结果按 §5.2 作用于 d 之后第一个交易日，`on_bar` 中读取的仍是前一交易日
+     日终结果。
+  3) 期限结构 ry 用主力与次主力当日日线收盘价（次主力选取复用 `select_next_contract`，与任务 1
+     的 `next_main` 同一规则），流动性保护不满足或不可用时为 None。
+- 影响的设计章节：`00-overview.md` §2.6、`03-strategy.md` §5.1、§5.7、§5.9。
+- 不涉及规则页第四节的不可变约束。
+

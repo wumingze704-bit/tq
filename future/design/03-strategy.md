@@ -38,6 +38,8 @@ class Strategy(ABC):
 - 价格比较均在复权序列上进行；比率类分母用真实价格（`01-data.md` §3.5 第 7 条）。
 - Regime 读取的是前一交易日日终结果（`01-data.md` §3.6），参数 `regime` 的取值：`same` = 多头要求 `UP`、空头要求 `DOWN`；`not_against` = 多头要求 ≠ `DOWN`、空头要求 ≠ `UP`；`off` = 不过滤。
 - 日终类输入（Regime、ADX_d、展期收益 ry、E 的排名、交易池）一律在交易日 d 最后一根 1H 结算后计算，作用于 d 之后第一个交易日（含其夜盘）的全部 K 线。
+  周排名边界用 `ctx.next_trading_day()` 判断：下一交易日属于不同 ISO 周时，交易日 d 即本周最后一个交易日。
+  `on_day_end(ctx, d)` 中 `ctx.regime()`、`ctx.adx_d()`、`ctx.term()` 返回包含交易日 d 的日终结果，`on_bar` 中返回前一交易日日终结果。
 
 通用信号状态机（各策略在此基础上细化）：
 
@@ -187,7 +189,7 @@ FLAT  : 其他
 
 逻辑：
 
-1. 排名：每周最后一个交易日日终计算 `mom = ret(L 日) / (std(日收益, L 日) × √L)`（L 日收益的 z 值，量纲不随 L 变化）（日收益用真实价格，换月日用新合约当日相对新合约前一日），只对当日 `ACTIVE` 品种排名。
+1. 排名：每周最后一个交易日（下一交易日属于不同 ISO 周）日终计算 `mom = ret(L 日) / (std(日收益, L 日) × √L)`（L 日收益的 z 值，量纲不随 L 变化）（日收益用真实价格，换月日用新合约当日相对新合约前一日），只对当日 `ACTIVE` 品种排名。
 2. 候选：多头取排名前 K 且 `mom > mom_min`、`close_d > EMA60_d`；空头取排名后 K 且 `mom < −mom_min`、`close_d < EMA60_d`。候选在下一周有效。
 3. 入场：候选有效期内出现首根 1H 收盘位于 `EMA20_1h` 顺势一侧且收阳（多）/收阴（空）时触发。
 4. 原始止损：`stop_raw = ref ∓ initial_atr_mult × ATR_r`，再按 §5.1 统一约束。
@@ -238,7 +240,7 @@ FLAT  : 其他
 
 逻辑（多头为例，空头对称）：
 
-1. 日终判定（`on_day_end`）：按 §5.11 计算 `ry`；流动性保护不满足时当日无候选。`ry ≥ θ_c` 连续 `confirm_days`（2）个交易日 → 多头候选，有效期 `entry_window` 个交易日。
+1. 日终判定（`on_day_end`）：按 §5.11 计算 `ry`（`ctx.term()`，包含当日收盘）；流动性保护不满足时当日无候选。`ry ≥ θ_c` 连续 `confirm_days`（2）个交易日 → 多头候选，有效期 `entry_window` 个交易日（按 `ctx.next_trading_day()` 后的交易日计数）。
 2. 日线方向：按参数 `regime` 与 θ 过滤。
 3. 1H 择时：候选有效期内，`low[t] ≤ EMA20_1h + pullback_upper_atr × ATR` 之后出现 `close > EMA20_1h` 且 `close > open` → `TRIGGERED`；有效期内未触发则候选失效。
 4. 原始止损：`stop_raw = ref − initial_atr_mult × ATR_r`，再按 §5.1 统一约束。

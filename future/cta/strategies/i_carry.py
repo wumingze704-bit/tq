@@ -75,7 +75,7 @@ class CarryStrategy(Strategy):
         self._states: dict[str, _ProductState] = {}
 
     def warmup_bars(self) -> dict[str, int]:
-        return {"1h": WARMUP_1H, "1d": WARMUP_1D}
+        return {"1h": WARMUP_1H, "h4": 60, "1d": WARMUP_1D}
 
     # -- 日终判定（设计 §5.9 第 1 条） ----------------------------------------
     def on_day_end(self, ctx: StrategyContext, trading_day: int) -> None:

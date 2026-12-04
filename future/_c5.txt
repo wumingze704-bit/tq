@@ -1,0 +1,23 @@
+﻿
+  scripts\check_rules.py:371:        for number, line in enumerate(text.splitlines(), start=1):
+  scripts\check_rules.py:372:            if "pd.to_datetime(" in line and 'unit="ns"' not in line and "unit='
+ns'" not in line:
+> scripts\check_rules.py:373:                rep.warn("R16", rel, number, "pd.to_datetime( 没有 unit=\"ns\"")
+  scripts\check_rules.py:374:    if rel.startswith("cta/data/") or rel.startswith("scripts/"):
+  scripts\check_rules.py:375:        for number, line in enumerate(text.splitlines(), start=1):
+  scripts\check_rules.py:376:            if "expired=False" in line:
+> scripts\check_rules.py:377:                rep.warn("R16", rel, number, "出现 expired=False")
+  scripts\check_rules.py:378:
+  scripts\check_rules.py:379:
+  scripts\check_rules.py:380:def scan(root: Path) -> Report:
+  scripts\check_rules.py:381:    rep = Report()
+  scripts\check_rules.py:382:    for path, rel in iter_py_files(root):
+  scripts\check_rules.py:383:        text = read_source(path)
+  scripts\check_rules.py:384:        tree = parse_ast(path)
+  scripts\check_rules.py:385:        check_identifiers(rep, rel, tree)
+  scripts\check_rules.py:386:        check_trading_status(rep, rel, text)
+  scripts\check_rules.py:387:        check_data_length(rep, rel, tree)
+  scripts\check_rules.py:388:        check_sleep(rep, rel, text, tree)
+  scripts\check_rules.py:389:        check_credentials(rep, rel, tree)
+
+

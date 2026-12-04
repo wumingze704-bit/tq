@@ -166,3 +166,21 @@ def test_rolls_roundtrip(tmp_path) -> None:
     assert list(loaded["trading_day"]) == [20261201, 20261202]
     assert store.load_rolls("missing").empty
 
+
+def test_merge_snapshot_newer_wins_and_counts_diff() -> None:
+    """多快照合并（设计 §3.4）：较新快照为准，新增行数与重叠差异行数入报告。"""
+    from cta.data.sync import merge_snapshot
+
+    older = bars_frame([("2026-11-30 09:00", 10, 11, 9, 10.5, 100), ("2026-11-30 10:00", 10.5, 11.5, 10, 11.0, 50)])
+    older["trading_day"] = [20261130, 20261130]
+    newer = bars_frame([("2026-11-30 10:00", 10.5, 11.5, 10, 11.4, 55), ("2026-11-30 11:00", 11, 12, 10.5, 11.8, 70)])
+    newer["trading_day"] = [20261130, 20261130]
+    result = merge_snapshot(older, newer)
+    assert result.added_rows == 1
+    assert result.overlap_diff == 1
+    assert result.gaps == []
+    kept = result.merged[result.merged["datetime"] == ns("2026-11-30 10:00")]
+    assert kept["close"].iloc[0] == pytest.approx(11.4)  # 较新快照覆盖旧值
+    assert len(result.merged) == 3
+
+

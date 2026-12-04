@@ -21,6 +21,9 @@ SPLICED_COLUMNS: tuple[str, ...] = BAR_COLUMNS + ("contract",)
 #: 换月表与 `KQ.m` 拼接日核对时允许的价差（跳）。
 ROLL_ALIGN_TOLERANCE_TICKS = 2.0
 
+#: 设计 §3.5 第 3 条：换月价差优先在同成交根的最近 N 个交易日内查找。
+GAP_SEARCH_DAYS = 5
+
 
 @dataclass(frozen=True)
 class RollConfig:
@@ -110,25 +113,78 @@ class RollMap:
             return None
         return float(usable["close"].iloc[-1])
 
-    def gap_between(self, old: str, new: str, trading_day: int, period: str = "1h") -> float:
-        """换月日价差 `gap = close_Y − close_X`，两者均取 d 的前一交易日及之前最后一根有成交 1H。"""
-        old_close = self.last_close_before(old, trading_day, period)
-        new_close = self.last_close_before(new, trading_day, period)
-        if old_close is None or new_close is None:
-            return 0.0
-        return float(new_close - old_close)
+    def gap_between_detail(
+        self,
+        old: str,
+        new: str,
+        trading_day: int,
+        period: str = "1h",
+        lookback: int = GAP_SEARCH_DAYS,
+    ) -> tuple[float, bool]:
+        """换月日 d 的价差 `gap = close_Y − close_X`（设计 §3.5 第 3 条）。
 
-    def _roll_gaps(self, product: str, end: int | None, period: str) -> list[tuple[int, float]]:
-        """返回 [(换月交易日, gap)]，只用 `trading_day ≤ end` 的记录（锚点性质由此保证）。"""
+        优先取 d 之前 `lookback` 个交易日内 X 与 Y 都有成交的最近**同一根** 1H（起点相同）的收盘价；
+        找不到时退回各自最后一根有成交 1H 的收盘价，第二个返回值为 True（计入数据报告
+        `roll_gap_fallback`）。缺数据时返回 `(0.0, True)`。
+        """
+        day = int(trading_day)
+        old_traded = self._traded(old, period)
+        new_traded = self._traded(new, period)
+        if old_traded.empty or new_traded.empty:
+            return 0.0, True
+        days = sorted(
+            {int(value) for value in old_traded["trading_day"]}
+            | {int(value) for value in new_traded["trading_day"]}
+        )
+        window = set([value for value in days if value < day][-max(int(lookback), 1):])
+        left = old_traded[old_traded["trading_day"].isin(window)].loc[:, ["datetime", "close"]]
+        right = new_traded[new_traded["trading_day"].isin(window)].loc[:, ["datetime", "close"]]
+        if not left.empty and not right.empty:
+            common = left.merge(right, on="datetime", suffixes=("_old", "_new"))
+            if not common.empty:
+                row = common.sort_values("datetime").iloc[-1]
+                return float(row["close_new"]) - float(row["close_old"]), False
+        old_close = self.last_close_before(old, day, period)
+        new_close = self.last_close_before(new, day, period)
+        if old_close is None or new_close is None:
+            return 0.0, True
+        return float(new_close - old_close), True
+
+    def gap_between(self, old: str, new: str, trading_day: int, period: str = "1h") -> float:
+        """换月日价差（设计 §3.5 第 3 条）；是否回退见 `gap_between_detail`。"""
+        return self.gap_between_detail(old, new, trading_day, period)[0]
+
+    def _traded(self, contract: str, period: str) -> pd.DataFrame:
+        """该合约的有成交行（`volume > 0`）：无成交行的收盘价是占位/陈旧价（规则页 K4）。"""
+        series = self.store.load(contract, period)
+        if series.empty:
+            return series
+        return series[series["volume"] > 0]
+
+    def roll_gap_events(self, product: str, end: int | None = None, period: str = "1h") -> list[dict[str, Any]]:
+        """每次换月的价差与是否回退（设计 §3.5 第 3 条、§3.9 数据报告口径）。"""
         frame = self.rolls(product, end)
-        out: list[tuple[int, float]] = []
+        out: list[dict[str, Any]] = []
         previous: str | None = None
         for _, row in frame.iterrows():
             day, contract = int(row["trading_day"]), str(row["contract"])
             if previous is not None and contract != previous:
-                out.append((day, self.gap_between(previous, contract, day, period)))
+                gap, fallback = self.gap_between_detail(previous, contract, day, period)
+                out.append(
+                    {"trading_day": day, "old": previous, "new": contract, "gap": gap, "fallback": fallback}
+                )
             previous = contract
         return out
+
+    def roll_gap_stats(self, product: str, end: int | None = None, period: str = "1h") -> dict[str, Any]:
+        """`roll_gap_fallback` 统计（设计 §3.10 第 7 条数据报告必含项）。"""
+        events = self.roll_gap_events(product, end, period)
+        fallback_days = [event["trading_day"] for event in events if event["fallback"]]
+        return {
+            "rolls": len(events),
+            "roll_gap_fallback": len(fallback_days),
+            "fallback_days": fallback_days,
+        }
 
 
     def adjusted(self, product: str, period: str = "1h", end: int | None = None) -> pd.DataFrame:
@@ -141,7 +197,7 @@ class RollMap:
         frame = self.spliced(product, period, end)
         if frame.empty:
             return empty_frame(ADJUSTED_COLUMNS)
-        gaps = self._roll_gaps(product, end, period)
+        gaps = [(event["trading_day"], event["gap"]) for event in self.roll_gap_events(product, end, period)]
         out = frame.reset_index(drop=True).copy()
         adj = np.zeros(len(out), dtype=float)
         days = out["trading_day"].to_numpy(dtype="int64")

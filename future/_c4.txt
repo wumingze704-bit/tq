@@ -1,0 +1,18 @@
+﻿
+> cta\clock.py:93:    def days(self) -> tuple[int, ...]:
+  cta\clock.py:94:        return self._days
+  cta\clock.py:95:
+  cta\clock.py:96:    def is_trading_day(self, day: int) -> bool:
+  cta\clock.py:97:        return int(day) in self._set
+  cta\clock.py:98:
+  cta\clock.py:99:    def is_trading_date(self, value: date) -> bool:
+> cta\clock.py:120:    def trading_days_between(self, start: int, end: int) -> tuple[int, ...]:
+  cta\clock.py:121:        """闭区间 [start, end] 内的交易日。"""
+  cta\clock.py:122:        return self._days[bisect_left(self._days, int(start)) : bisect_right(self._days, i
+nt(end))]
+  cta\clock.py:123:
+  cta\clock.py:124:    def holiday_closed_days(self, day: int) -> int:
+  cta\clock.py:125:        """本交易日与下一交易日之间的自然日差 − 1（设计 §4.5 第 14 条）。"""
+  cta\clock.py:126:        next_day = self.next_trading_day(day)
+
+

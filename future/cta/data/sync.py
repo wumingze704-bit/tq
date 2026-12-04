@@ -113,6 +113,28 @@ def product_of(symbol: str) -> str:
     return letters or code
 
 
+@dataclass(frozen=True)
+class SnapshotMerge:
+    """原始快照并入本地库的结果（设计 §3.4：同一文件以较新快照为准，差异计入数据报告）。"""
+
+    merged: pd.DataFrame
+    added_rows: int
+    overlap_diff: int
+    gaps: list[tuple[int, int]]
+
+
+def merge_snapshot(local: pd.DataFrame, incoming: pd.DataFrame) -> SnapshotMerge:
+    """把一个较新快照的同一序列并入本地库（设计 §3.4）。
+
+    返回合并后的序列、新增行数、重叠不一致行数与缺口；重叠部分以 `incoming`（较新快照）为准。
+    原始快照不含正在形成的 K 线，故不做 `iloc[-1]` 剔除。
+    """
+    merged, _dropped, diff_rows, gaps = merge_bars(local, incoming, drop_forming=False)
+    before = 0 if local is None or local.empty else int(len(local))
+    added = max(int(len(merged)) - before, 0)
+    return SnapshotMerge(merged=merged, added_rows=added, overlap_diff=int(diff_rows), gaps=list(gaps))
+
+
 @dataclass
 class DataSync:
     """单序列增量同步（设计 §3.4、§3.9）：校验失败不写入并告警由调用方处理。"""

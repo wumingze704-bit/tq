@@ -62,6 +62,67 @@ def test_gap_uses_last_bar_with_volume(store: KlineStore) -> None:
     assert rollmap.gap_between("DCE.c2501", "DCE.c2505", 20261204) == pytest.approx(110.0 - 102.0)
 
 
+def write_intraday(store: KlineStore, symbol: str, rows: list[tuple[int, str, float]]) -> None:
+    """rows = (trading_day, "HH:MM", close)，volume 恒为 1；用于验证"同一根 1H"价差口径。"""
+    frame = pd.DataFrame(
+        [
+            {
+                "datetime": ns(f"{str(day)[:4]}-{str(day)[4:6]}-{str(day)[6:]} {clock}"),
+                "trading_day": day,
+                "open": close,
+                "high": close,
+                "low": close,
+                "close": close,
+                "volume": 1,
+                "open_oi": 10,
+                "close_oi": 10,
+            }
+            for day, clock, close in rows
+        ]
+    )
+    store.save_atomic(symbol, "1h", frame)
+
+
+def test_gap_prefers_same_1h_bar(tmp_path) -> None:
+    """设计 §3.5 第 3 条：两合约都有成交的最近同一根 1H 的收盘价之差。"""
+    store = KlineStore(tmp_path)
+    store.save_contracts({"DCE.c2501": {"price_tick": 1.0}, "DCE.c2505": {"price_tick": 1.0}})
+    store.save_rolls(
+        "c", pd.DataFrame({"trading_day": [20261201, 20261203], "contract": ["DCE.c2501", "DCE.c2505"]})
+    )
+    write_intraday(store, "DCE.c2501", [(20261202, "09:00", 100.0), (20261202, "10:00", 101.0)])
+    write_intraday(store, "DCE.c2505", [(20261202, "09:00", 106.0), (20261202, "10:00", 107.0)])
+    rollmap = RollMap(store)
+    gap, fallback = rollmap.gap_between_detail("DCE.c2501", "DCE.c2505", 20261203)
+    assert gap == pytest.approx(6.0)  # 最近同一根 10:00：107 − 101
+    assert fallback is False
+    assert rollmap.roll_gap_stats("c")["roll_gap_fallback"] == 0
+
+
+def test_gap_ignores_bar_outside_lookback_window(tmp_path) -> None:
+    """超出 d 之前 N 个交易日的同一根不算，回退到各自最后一根有成交 1H 并计入 roll_gap_fallback。"""
+    store = KlineStore(tmp_path)
+    store.save_contracts({"DCE.c2501": {"price_tick": 1.0}, "DCE.c2505": {"price_tick": 1.0}})
+    store.save_rolls(
+        "c", pd.DataFrame({"trading_day": [20261201, 20261210], "contract": ["DCE.c2501", "DCE.c2505"]})
+    )
+    # 很久以前的同一根（价差 20）放在窗口外；窗口内两合约没有同一根成交
+    write_intraday(store, "DCE.c2501", [(20261101, "09:00", 100.0), (20261208, "09:00", 103.0)])
+    write_intraday(store, "DCE.c2505", [(20261101, "09:00", 120.0), (20261208, "10:00", 108.0)])
+    rollmap = RollMap(store)
+    gap, fallback = rollmap.gap_between_detail("DCE.c2501", "DCE.c2505", 20261210, lookback=1)
+    assert fallback is True
+    assert gap == pytest.approx(108.0 - 103.0)  # 回退口径，不是窗口外那根的 20
+
+
+def test_roll_gap_fallback_counted(store: KlineStore) -> None:
+    """无同一根成交时回退，并计入数据报告的 roll_gap_fallback（设计 §3.10 第 7 条）。"""
+    stats = RollMap(store).roll_gap_stats("c")
+    assert stats["rolls"] == 1
+    assert stats["roll_gap_fallback"] == 1
+
+
+
 def test_adjusted_series(store: KlineStore) -> None:
     rollmap = RollMap(store)
     adjusted = rollmap.adjusted("c", "1h")

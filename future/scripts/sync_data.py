@@ -1,9 +1,12 @@
 """由原始快照构建本地 K 线库；短会话增量同步。
 
-设计 §3.3 存储布局、§3.4 增量更新机制、§3.5 前复权、§3.7 质量校验、§3.9 数据层接口。
-默认模式只读原始快照（`data/raw/<YYYYMMDD>/`），不联网；`--live-pull` 才建立短会话增量拉取（规则页 K16：
-单一会话、串行、每个请求带 deadline、失败重试 ≤ 3 次，且先跑 net_preflight）。
-报告写出 `data/meta/report_<日期>.json` 并复制到 `progress/data_manifest/report_<日期>.json`，只含数据统计。
+设计 §3.3 存储布局、§3.4 增量更新机制、§3.5 前复权、§3.7 质量校验、§3.9 数据层接口、§3.10 数据可用性。
+默认模式只读原始快照（`data/raw/<YYYYMMDD>/`，可传多个，按日期升序合并、较新快照为准），不联网；
+`--live-pull` 才建立短会话增量拉取（规则页 K16：单一会话、串行、每个请求带 deadline、失败重试 ≤ 3 次，
+且先跑 net_preflight）。
+报告写出 `data/meta/report_<日期>.json` 并复制到 `progress/data_manifest/report_<日期>.json`，只含数据统计：
+每个品种的起止、行数、缺口、`roll_gap_fallback`，`research_start` 与 Walk-Forward 折数（§3.10 第 7 条），
+以及次主力 `next_main` 的真实数据抽查（§3.2、§5.8）。
 """
 
 from __future__ import annotations
@@ -14,7 +17,7 @@ import random
 import sys
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 
 import pandas as pd
 
@@ -22,15 +25,18 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:  # 以 future/ 为导入根，避免依赖当前工作目录
     sys.path.insert(0, str(ROOT))
 
+from backtest.walkforward import make_folds  # noqa: E402
 from cta.clock import TradingCalendar, from_ns  # noqa: E402
 from cta.config import Config, load_research  # noqa: E402
 from cta.data import bars as bars_module  # noqa: E402
 from cta.data.roll import RollMap, index_symbol  # noqa: E402
 from cta.data.store import BAR_COLUMNS, KlineStore, atomic_write_text  # noqa: E402
-from cta.data.sync import assign_trading_day, product_of, sanitize_remote  # noqa: E402
+from cta.data.sync import assign_trading_day, merge_snapshot, product_of, sanitize_remote  # noqa: E402
+from cta.data.term import expiry_day, local_contracts, next_main, prev_day_daily  # noqa: E402
 
 CORR_WATCH_THRESHOLD = 0.95
 MAX_ERROR_TICKS = 0.5
+NEXT_MAIN_SAMPLE = 10
 
 
 def _read_csv(path: Path) -> pd.DataFrame:
@@ -39,25 +45,47 @@ def _read_csv(path: Path) -> pd.DataFrame:
     return pd.read_csv(path, encoding="utf-8")
 
 
-def _load_calendar(raw_dir: Path, store: KlineStore) -> TradingCalendar:
-    source = raw_dir / "calendar.csv"
-    frame = _read_csv(source)
-    if frame.empty:
-        raise FileNotFoundError(f"原始快照缺少交易日历：{source}")
-    if "trading" not in frame.columns:
-        frame = frame.assign(trading=True)
-    store.save_calendar(frame)
-    return TradingCalendar.from_rows([(row["date"], row["trading"]) for _, row in frame.iterrows()])
+def _research_end_from_ledger() -> int:
+    """研究区间终点：读 ledger.data.research_end（脚本层可读 progress/，cta/ 内不读）。"""
+    path = ROOT / "progress" / "ledger.json"
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+        return int(payload.get("data", {}).get("research_end") or 0)
+    except Exception:  # noqa: BLE001 - 缺失时由调用方回退到日历最后一天
+        return 0
 
 
-def _load_contracts(raw_dir: Path, store: KlineStore) -> dict[str, Any]:
-    source = raw_dir / "contracts.json"
-    if not source.is_file():
-        return {}
-    with source.open("r", encoding="utf-8") as handle:
-        data = json.load(handle)
-    store.save_contracts(data)
-    return data
+def _load_calendar(sources: Sequence[Path], store: KlineStore) -> TradingCalendar:
+    """交易日历合并：同一个日期以较新快照为准（设计 §3.4、§3.6）。"""
+    frames: list[pd.DataFrame] = []
+    for raw_dir in sources:
+        frame = _read_csv(raw_dir / "calendar.csv")
+        if frame.empty:
+            continue
+        if "trading" not in frame.columns:
+            frame = frame.assign(trading=True)
+        frames.append(frame.loc[:, ["date", "trading"]])
+    if not frames:
+        raise FileNotFoundError(f"原始快照缺少交易日历：{[str(path) for path in sources]}")
+    merged = pd.concat(frames, ignore_index=True)
+    merged["date"] = merged["date"].astype(str).str.replace("/", "-", regex=False).str.slice(0, 10)
+    merged = merged.drop_duplicates("date", keep="last").sort_values("date").reset_index(drop=True)
+    store.save_calendar(merged)
+    return TradingCalendar.from_rows([(row["date"], row["trading"]) for _, row in merged.iterrows()])
+
+
+def _load_contracts(sources: Sequence[Path], store: KlineStore) -> dict[str, Any]:
+    """合约元数据合并：较新快照覆盖旧值（设计 §3.3、§3.4）。"""
+    merged: dict[str, Any] = {}
+    for raw_dir in sources:
+        source = raw_dir / "contracts.json"
+        if not source.is_file():
+            continue
+        with source.open("r", encoding="utf-8") as handle:
+            merged.update(json.load(handle))
+    if merged:
+        store.save_contracts(merged)
+    return merged
 
 
 def _exchange_of(store: KlineStore, product: str) -> str:
@@ -69,82 +97,142 @@ def _exchange_of(store: KlineStore, product: str) -> str:
 
 
 def _import_raw_klines(
-    raw_dir: Path,
+    sources: Sequence[Path],
     store: KlineStore,
     calendar: TradingCalendar,
     cfg: Config,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """把原始快照的 1H / 1D 文件写入本地库并做质量校验（设计 §3.4、§3.7）。"""
-    reports: list[dict[str, Any]] = []
+    """把全部原始快照的 1H / 1D 文件合并写入本地库并做质量校验（设计 §3.4、§3.7）。
+
+    `sources` 按快照日期升序；同一序列出现在多个快照中时以较新快照为准，新增行数与重叠差异行数
+    逐文件记入数据报告（`--from-raw` 接受 ledger.data.snapshot_dirs 中的全部快照）。
+    """
+    entries: dict[tuple[str, str], dict[str, Any]] = {}
     failures: list[dict[str, Any]] = []
-    for period in ("1h", "1d"):
-        directory = raw_dir / "kline" / period
-        if not directory.is_dir():
-            continue
-        for path in sorted(directory.glob("*.csv")):
-            symbol = path.stem
-            product = product_of(symbol)
-            limit_pct = cfg.universe.products[product].limit_pct if product in cfg.universe.products else float("nan")
-            try:
-                frame = _read_csv(path)
-                clean, dropped = sanitize_remote(frame, drop_forming=False)
-                if clean.empty:
-                    failures.append({"symbol": symbol, "period": period, "error": "空文件"})
-                    continue
-                clean = assign_trading_day(clean, calendar.trading_day_of)
-                clean = clean.loc[:, [col for col in BAR_COLUMNS if col in clean.columns]]
-                quality = bars_module.validate_bars(
-                    clean,
-                    is_adjusted=False,
-                    limit_pct=None if pd.isna(limit_pct) else float(limit_pct),
+    for raw_dir in sources:
+        for period in ("1h", "1d"):
+            directory = raw_dir / "kline" / period
+            if not directory.is_dir():
+                continue
+            for path in sorted(directory.glob("*.csv")):
+                symbol = path.stem
+                product = product_of(symbol)
+                limit_pct = (
+                    cfg.universe.products[product].limit_pct if product in cfg.universe.products else float("nan")
                 )
-                if quality.rejected:
-                    failures.append(
+                try:
+                    frame = _read_csv(path)
+                    clean, dropped = sanitize_remote(frame, drop_forming=False)
+                    if clean.empty:
+                        failures.append(
+                            {"snapshot": raw_dir.name, "symbol": symbol, "period": period, "error": "空文件"}
+                        )
+                        continue
+                    clean = assign_trading_day(clean, calendar.trading_day_of)
+                    clean = clean.loc[:, [col for col in BAR_COLUMNS if col in clean.columns]]
+                    merge = merge_snapshot(store.load(symbol, period), clean)
+                    if merge.merged.empty:
+                        failures.append(
+                            {"snapshot": raw_dir.name, "symbol": symbol, "period": period, "error": "合并后为空"}
+                        )
+                        continue
+                    quality = bars_module.validate_bars(
+                        merge.merged,
+                        is_adjusted=False,
+                        limit_pct=None if pd.isna(limit_pct) else float(limit_pct),
+                    )
+                    if quality.rejected:
+                        failures.append(
+                            {
+                                "snapshot": raw_dir.name,
+                                "symbol": symbol,
+                                "period": period,
+                                "error": "质量校验未通过",
+                                "issues": [
+                                    {"rule": issue.rule, "level": issue.level, "detail": issue.detail}
+                                    for issue in quality.issues
+                                ],
+                            }
+                        )
+                        continue
+                    store.save_atomic(symbol, period, merge.merged)
+                    entry = entries.setdefault(
+                        (symbol, period),
                         {
                             "symbol": symbol,
                             "period": period,
-                            "error": "质量校验未通过",
-                            "issues": [
-                                {"rule": issue.rule, "level": issue.level, "detail": issue.detail}
-                                for issue in quality.issues
-                            ],
+                            "product": product,
+                            "rows": 0,
+                            "first": 0,
+                            "last": 0,
+                            "dropped_nan": 0,
+                            "added_rows": 0,
+                            "overlap_diff": 0,
+                            "snapshots": [],
+                            "issues": [],
+                        },
+                    )
+                    entry["rows"] = int(len(merge.merged))
+                    entry["first"] = int(merge.merged["datetime"].min())
+                    entry["last"] = int(merge.merged["datetime"].max())
+                    entry["dropped_nan"] += int(dropped)
+                    entry["added_rows"] += int(merge.added_rows)
+                    entry["overlap_diff"] = max(int(entry["overlap_diff"]), int(merge.overlap_diff))
+                    entry["snapshots"].append(
+                        {
+                            "snapshot": raw_dir.name,
+                            "rows": int(len(clean)),
+                            "added_rows": int(merge.added_rows),
+                            "overlap_diff": int(merge.overlap_diff),
+                            "gaps": [[int(a), int(b)] for a, b in merge.gaps],
+                            "dropped_nan": int(dropped),
                         }
                     )
-                    continue
-                store.save_atomic(symbol, period, clean)
-                reports.append(
-                    {
-                        "symbol": symbol,
-                        "period": period,
-                        "product": product,
-                        "rows": int(len(clean)),
-                        "first": int(clean["datetime"].iloc[0]),
-                        "last": int(clean["datetime"].iloc[-1]),
-                        "dropped_nan": int(dropped),
-                        "issues": [
-                            {"rule": issue.rule, "level": issue.level, "count": len(issue.rows)}
-                            for issue in quality.issues
-                        ],
-                    }
-                )
-            except Exception as exc:  # noqa: BLE001 - 单项失败不影响其他文件
-                failures.append({"symbol": symbol, "period": period, "error": f"{type(exc).__name__}: {exc}"})
-    return reports, failures
+                    entry["issues"] = [
+                        {"rule": issue.rule, "level": issue.level, "count": len(issue.rows)}
+                        for issue in quality.issues
+                    ]
+                except Exception as exc:  # noqa: BLE001 - 单项失败不影响其他文件
+                    failures.append(
+                        {
+                            "snapshot": raw_dir.name,
+                            "symbol": symbol,
+                            "period": period,
+                            "error": f"{type(exc).__name__}: {exc}",
+                        }
+                    )
+    return [entries[key] for key in sorted(entries)], failures
 
 
-def _import_rolls(raw_dir: Path, store: KlineStore) -> list[dict[str, Any]]:
-    """换月表入本地库（设计 §3.5 第 1 条）。"""
-    reports: list[dict[str, Any]] = []
-    directory = raw_dir / "rolls"
-    if not directory.is_dir():
-        return reports
-    for path in sorted(directory.glob("*.csv")):
-        frame = _read_csv(path)
-        if frame.empty or not {"trading_day", "contract"}.issubset(frame.columns):
+def _import_rolls(sources: Sequence[Path], store: KlineStore) -> list[dict[str, Any]]:
+    """换月表合并入本地库：同一交易日以较新快照为准（设计 §3.5 第 1 条、§3.4）。"""
+    reports: dict[str, dict[str, Any]] = {}
+    for raw_dir in sources:
+        directory = raw_dir / "rolls"
+        if not directory.is_dir():
             continue
-        store.save_rolls(path.stem, frame)
-        reports.append({"product": path.stem, "rolls": int(len(frame))})
-    return reports
+        for path in sorted(directory.glob("*.csv")):
+            frame = _read_csv(path)
+            if frame.empty or not {"trading_day", "contract"}.issubset(frame.columns):
+                continue
+            product = path.stem
+            local = store.load_rolls(product)
+            incoming = frame.loc[:, ["trading_day", "contract"]].copy()
+            incoming["trading_day"] = incoming["trading_day"].astype("int64")
+            incoming["contract"] = incoming["contract"].astype(str)
+            merged = pd.concat([local, incoming], ignore_index=True)
+            merged = (
+                merged.drop_duplicates("trading_day", keep="last")
+                .sort_values("trading_day")
+                .reset_index(drop=True)
+            )
+            store.save_rolls(product, merged)
+            reports[product] = {
+                "product": product,
+                "rolls": int(len(merged)),
+                "added_rows": int(len(merged) - len(local)),
+            }
+    return [reports[key] for key in sorted(reports)]
 
 
 
@@ -190,8 +278,12 @@ def _build_adjusted(store: KlineStore, cfg: Config, calendar: TradingCalendar) -
             status = "OK"
             if error_ticks > MAX_ERROR_TICKS or (corr is not None and corr < CORR_WATCH_THRESHOLD):
                 status = "WATCH"
+            gap_stats = rollmap.roll_gap_stats(product, end=None)
             stats[product] = {
                 "rows": int(len(adjusted)),
+                "start": int(first_day),
+                "end": int(last_day),
+                "data_start": int(first_day),
                 "max_error_ticks": None if error_ticks == float("inf") else round(float(error_ticks), 6),
                 "corr_index": None if corr is None else round(float(corr), 6),
                 "status": status,
@@ -202,6 +294,9 @@ def _build_adjusted(store: KlineStore, cfg: Config, calendar: TradingCalendar) -
                 "gap_missing_slots": int(diagnostics["gap_missing_slots"]),
                 "missing_days": len(missing_days),
                 "missing_days_sample": missing_days[:10],
+                "rolls": int(gap_stats["rolls"]),
+                "roll_gap_fallback": int(gap_stats["roll_gap_fallback"]),
+                "roll_gap_fallback_days": gap_stats["fallback_days"],
                 "roll_events_checked": len(comparable),
                 "roll_alignment_mismatch": mismatch,
             }
@@ -278,21 +373,173 @@ def _slot_check(
 CORE_PRODUCTS: tuple[str, ...] = ("c", "m", "RM", "MA", "TA", "v", "bu", "rb", "FG", "SA")
 
 
+def _research_start(cfg: Config, adjusted: Mapping[str, Any]) -> int:
+    """研究起点 = 基准品种复权 1H 起点（首个交易日）的中位数所在交易日（设计 §3.10 第 6 条）。
+
+    偶数个基准品种时取中间两个中较晚的交易日，保证结果是交易日。
+    """
+    starts = sorted(
+        int(adjusted[name]["start"])
+        for name in cfg.universe.pool.benchmark
+        if name in adjusted and adjusted[name].get("start")
+    )
+    if not starts:
+        return 0
+    return starts[len(starts) // 2]
+
+
+def _folds_report(calendar: TradingCalendar, research_start: int, research_end: int) -> dict[str, Any]:
+    """Walk-Forward 折数与各折区间（设计 §3.10 第 7 条、§7.4 第 2 条）。"""
+    days = (
+        calendar.trading_days_between(int(research_start), int(research_end))
+        if research_start and research_end
+        else []
+    )
+    folds = make_folds(days) if days else []
+    return {
+        "research_start": int(research_start),
+        "research_end": int(research_end),
+        "trading_days": len(days),
+        "fold_count": len(folds),
+        "folds": [
+            {
+                "index": fold.index,
+                "is_start": fold.is_start,
+                "is_end": fold.is_end,
+                "oos_start": fold.oos_start,
+                "oos_end": fold.oos_end,
+            }
+            for fold in folds
+        ],
+    }
+
+
+def _merge_summary(klines: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """多快照合并统计（设计 §3.4：同一文件以较新快照为准，差异计数入报告）。"""
+    per_snapshot: dict[str, dict[str, int]] = {}
+    for item in klines:
+        for snap in item.get("snapshots", []):
+            name = str(snap["snapshot"])
+            bucket = per_snapshot.setdefault(
+                name, {"files": 0, "rows": 0, "added_rows": 0, "overlap_diff": 0, "gaps": 0}
+            )
+            bucket["files"] += 1
+            bucket["rows"] += int(snap["rows"])
+            bucket["added_rows"] += int(snap["added_rows"])
+            bucket["overlap_diff"] += int(snap["overlap_diff"])
+            bucket["gaps"] += len(snap["gaps"])
+    return {
+        "files": len(klines),
+        "added_rows": sum(int(item.get("added_rows", 0)) for item in klines),
+        "overlap_diff": sum(int(item.get("overlap_diff", 0)) for item in klines),
+        "per_snapshot": per_snapshot,
+    }
+
+
+
+def _next_main_spot_check(
+    store: KlineStore,
+    cfg: Config,
+    adjusted: Mapping[str, Any],
+    calendar: TradingCalendar,
+    sample: int = NEXT_MAIN_SAMPLE,
+    seed: int = 20261204,
+) -> dict[str, Any]:
+    """c11：随机抽 (品种, 交易日) 核对次主力（设计 §3.2、§5.8、§3.10 第 4 条）。
+
+    校验两条：次主力到期日晚于主力；其前一交易日 `close_oi` 在本地库中全部"到期晚于主力"的
+    候选合约里最大（候选 = 该品种全部具体合约，不依赖已下市合约列表）。
+    """
+    meta = store.load_contracts()
+    pool_by_product: dict[str, list[str]] = {}
+    candidates: list[tuple[str, int]] = []
+    for product in sorted(cfg.universe.pool.benchmark):
+        stats = adjusted.get(product)
+        if not stats or not stats.get("start"):
+            continue
+        pool_by_product[product] = local_contracts(store, product, meta)
+        days = calendar.trading_days_between(int(stats["start"]), int(stats["end"]))
+        window = days[len(days) // 2:] if len(days) > 1 else days
+        candidates.extend((product, int(day)) for day in window[::40])
+    rng = random.Random(seed)
+    chosen = sorted(rng.sample(candidates, min(int(sample), len(candidates)))) if candidates else []
+    samples: list[dict[str, Any]] = []
+    failures = 0
+    for product, day in chosen:
+        main = RollMap(store).main_contract(product, day)
+        pool = pool_by_product[product]
+        picked = next_main(product, day, store, main_contract=main, contracts=meta, candidates=pool)
+        main_expiry = expiry_day(meta, main)
+        comparisons: list[dict[str, Any]] = []
+        for contract in pool:
+            if contract == main:
+                continue
+            expiry = expiry_day(meta, contract)
+            bar = prev_day_daily(store, contract, day)
+            if expiry is None or bar is None:
+                continue
+            if main_expiry is not None and expiry <= main_expiry:
+                continue
+            comparisons.append({"contract": contract, "expiry": expiry, "prev_close_oi": bar[3]})
+        top = (
+            max(comparisons, key=lambda row: (row["prev_close_oi"], row["expiry"], row["contract"]))
+            if comparisons
+            else None
+        )
+        next_expiry = None if picked is None else expiry_day(meta, picked)
+        ok = bool(
+            picked
+            and top is not None
+            and picked == top["contract"]
+            and main_expiry is not None
+            and next_expiry is not None
+            and next_expiry > main_expiry
+        )
+        failures += 0 if ok else 1
+        samples.append(
+            {
+                "product": product,
+                "trading_day": int(day),
+                "main": main,
+                "main_expiry": main_expiry,
+                "next_main": picked,
+                "next_expiry": next_expiry,
+                "eligible_contracts": len(comparisons),
+                "max_prev_close_oi": None if top is None else top["prev_close_oi"],
+                "picked_prev_close_oi": (
+                    None if top is None or picked != top["contract"] else top["prev_close_oi"]
+                ),
+                "ok": ok,
+            }
+        )
+    return {"seed": int(seed), "checked": len(samples), "failures": int(failures), "samples": samples}
+
+
 def build_from_raw(
-    raw_dir: Path,
+    raw_dirs: Sequence[Path],
     data_dir: Path,
     manifest_dir: Path,
     config_dir: Path,
     snapshot_date: str,
+    research_end: int = 0,
 ) -> dict[str, Any]:
-    """只读原始快照，构建 data/kline、data/rolls、data/contracts.json、data/calendar.csv 与 data/adjusted/1h。"""
+    """只读全部原始快照并合并，构建 data/kline、data/rolls、data/contracts.json、data/calendar.csv 与
+    data/adjusted/1h（设计 §3.3–§3.5、§3.10）。
+
+    `raw_dirs` 按快照日期升序合并（较新为准）；数据报告含每个品种的起止、`roll_gap_fallback`、
+    `research_start`、Walk-Forward 折数（§3.10 第 7 条）与次主力抽查结果（c11）。
+    """
+    sources = sorted({Path(path) for path in raw_dirs}, key=lambda path: path.name)
     store = KlineStore(data_dir)
     cfg = load_research(config_dir)
-    calendar = _load_calendar(raw_dir, store)
-    contracts = _load_contracts(raw_dir, store)
-    rolls = _import_rolls(raw_dir, store)
-    klines, kline_failures = _import_raw_klines(raw_dir, store, calendar, cfg)
+    calendar = _load_calendar(sources, store)
+    contracts = _load_contracts(sources, store)
+    rolls = _import_rolls(sources, store)
+    klines, kline_failures = _import_raw_klines(sources, store, calendar, cfg)
     adjusted, adjusted_failures = _build_adjusted(store, cfg, calendar)
+    end = int(research_end) if research_end else int(max(calendar.days))
+    research = _folds_report(calendar, _research_start(cfg, adjusted), end)
+    next_main_check = _next_main_spot_check(store, cfg, adjusted, calendar)
     slot_checks = {}
     for product in CORE_PRODUCTS:
         if product not in cfg.universe.products:
@@ -312,10 +559,13 @@ def build_from_raw(
     report: dict[str, Any] = {
         "date": str(snapshot_date),
         "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        "raw_dir": str(raw_dir),
+        "raw_dirs": [str(path) for path in sources],
         "calendar_days": len(calendar.days),
         "contracts": len(contracts),
         "adjust_mode": "concrete-splice",
+        "merge": _merge_summary(klines),
+        "research": research,
+        "next_main_check": next_main_check,
         "rolls": rolls,
         "klines": klines,
         "adjusted": adjusted,
@@ -397,9 +647,15 @@ def live_pull(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="由原始快照构建本地库 / 短会话增量同步（设计 §3.4、§3.9）")
-    parser.add_argument("--from-raw", default=None, help="原始快照目录 data/raw/<YYYYMMDD>")
+    parser.add_argument(
+        "--from-raw",
+        nargs="+",
+        default=None,
+        help="一个或多个原始快照目录（按日期升序合并，较新为准；通常传 ledger.data.snapshot_dirs）",
+    )
     parser.add_argument("--live-pull", action="store_true", help="短会话增量拉取（需凭据，先跑 net_preflight）")
-    parser.add_argument("--date", default=None, help="报告日期 YYYYMMDD（默认取快照目录名或今天）")
+    parser.add_argument("--date", default=None, help="报告日期 YYYYMMDD（默认取最新快照目录名或今天）")
+    parser.add_argument("--research-end", type=int, default=0, help="研究区间终点 YYYYMMDD（默认取 ledger.data.research_end）")
     parser.add_argument("--config", default=str(ROOT / "config"))
     parser.add_argument("--data", default=str(ROOT / "data"))
     parser.add_argument("--manifest", default=str(ROOT / "progress" / "data_manifest"))
@@ -411,10 +667,17 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if all(item["ok"] for item in reports) else 1
 
     if not args.from_raw:
-        parser.error("必须给出 --from-raw <快照目录> 或 --live-pull")
-    raw_dir = Path(args.from_raw)
-    snapshot_date = args.date or raw_dir.name
-    report = build_from_raw(raw_dir, Path(args.data), Path(args.manifest), Path(args.config), snapshot_date)
+        parser.error("必须给出 --from-raw <快照目录...> 或 --live-pull")
+    raw_dirs = [Path(item) for item in args.from_raw]
+    snapshot_date = args.date or max(path.name for path in raw_dirs)
+    report = build_from_raw(
+        raw_dirs,
+        Path(args.data),
+        Path(args.manifest),
+        Path(args.config),
+        snapshot_date,
+        research_end=args.research_end or _research_end_from_ledger(),
+    )
     core_missing = [
         name for name, item in report["core_coverage"].items() if item.get("1h", 0) == 0 or item.get("1d", 0) == 0
     ]
@@ -422,15 +685,27 @@ def main(argv: list[str] | None = None) -> int:
         json.dumps(
             {
                 "date": report["date"],
+                "raw_dirs": report["raw_dirs"],
                 "klines": len(report["klines"]),
                 "failures": len(report["failures"]),
                 "core_missing": core_missing,
                 "watch_products": report["watch_products"],
+                "research_start": report["research"]["research_start"],
+                "research_end": report["research"]["research_end"],
+                "fold_count": report["research"]["fold_count"],
+                "roll_gap_fallback": {
+                    name: item.get("roll_gap_fallback") for name, item in report["adjusted"].items()
+                },
+                "next_main_check": {
+                    "checked": report["next_main_check"]["checked"],
+                    "failures": report["next_main_check"]["failures"],
+                },
             },
             ensure_ascii=False,
         )
     )
-    return 0 if not core_missing and not report["failures"] else 1
+    ok = not core_missing and not report["failures"] and report["next_main_check"]["failures"] == 0
+    return 0 if ok else 1
 
 
 if __name__ == "__main__":

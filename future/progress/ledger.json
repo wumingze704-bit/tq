@@ -1,12 +1,12 @@
 {
   "project": "cta-futures",
   "schema_version": 2,
-  "updated": "2026-12-03",
+  "updated": "2026-12-04",
   "setup_done": true,
   "stage": "build",
   "halt_reason": "",
   "capital_cny": 30000,
-  "last_green_commit": "6887920",
+  "last_green_commit": "6a8f829",
   "env": {
     "python": "C:/Users/32837/Desktop/tqsdk-python-master/tqsdk-python-master/future/.venv/Scripts/python.exe",
     "python_version": "3.11.9",

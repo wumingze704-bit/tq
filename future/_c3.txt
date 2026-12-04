@@ -1,0 +1,48 @@
+﻿64: PERMITTED_EXCHANGES: tuple[str, ...] = ("SHFE", "DCE", "CZCE", "GFEX")
+209: pool_feasible_ratio: float
+211: pool_margin_exit_mult: float
+212: pool_exit_days: int
+360: class PoolCfg:
+361: """设计 §2.5 [pool]、§4.1 全市场动态交易池（C3a）。"""
+364: permitted_exchanges: tuple[str, ...]
+367: benchmark: tuple[str, ...]
+417: pool: PoolCfg
+424: blocked = set(self.pool.excluded_products) | set(self.pool.disable_products)
+428: if item.exchange in self.pool.permitted_exchanges and name not in blocked
+565: "pool_feasible_ratio": _num,
+567: "pool_margin_exit_mult": _num,
+568: "pool_exit_days": _int,
+702: _POOL = {
+704: "permitted_exchanges": _str_tuple,
+707: "benchmark": _str_tuple,
+741: "pool": lambda p, v: _table(v, _POOL, p),
+760: pool = PoolCfg(**root["pool"])
+761: for exchange in pool.permitted_exchanges:
+762: if exchange not in PERMITTED_EXCHANGES:
+763: _fail("universe.pool.permitted_exchanges", f"C3a：{exchange} 不在 {list(PERMITTED_EXCHANGES)}")
+765: if item.exchange not in pool.permitted_exchanges:
+768: f"C3a：{item.exchange} 不在 permitted_exchanges {list(pool.permitted_exchanges)}",
+770: blocked = set(pool.excluded_products) | set(pool.disable_products)
+773: _fail("universe.pool", f"排除/禁用清单中的品种不在 [products.*]：{unknown}")
+774: if not pool.benchmark:
+775: _fail("universe.pool.benchmark", "至少需要一个基准品种（用于快照截止日与数据报告）")
+776: missing_benchmark = sorted(set(pool.benchmark) - set(products))
+777: if missing_benchmark:
+778: _fail("universe.pool.benchmark", f"基准品种不在 [products.*]：{missing_benchmark}")
+780: pool=pool,
+1118: 0.0 < risk.pool_feasible_ratio <= 1.0,
+1119: f"C4：pool_feasible_ratio 必须在 (0, 1]，实际 {risk.pool_feasible_ratio}",
+1284: [strategies.<X>].allow_open、[strategies.<X>].max_scale、[universe.pool].disable_products。
+1337: if not isinstance(section, dict) or set(section) != {"pool"}:
+1338: _fail(f"{label}.universe", "overlay 只允许 [universe.pool]")
+1339: pool = section["pool"]
+1340: if not isinstance(pool, dict):
+1341: _fail(f"{label}.universe.pool", "需要表")
+1342: bad = sorted(set(pool) - {"disable_products"})
+1344: _fail(f"{label}.universe.pool", f"overlay 不允许的键 {bad}")
+1345: names = _str_tuple(f"{label}.universe.pool.disable_products", pool["disable_products"])
+1348: _fail(f"{label}.universe.pool.disable_products", f"未知品种 {unknown_names}")
+1349: merged = sorted(set(cfg.universe.pool.disable_products) | set(names))
+1350: raw["universe"]["pool"]["disable_products"] = merged
+1353: def load_research(config_dir: str | Path) -> Config:
+1388: return load_research(config_dir)

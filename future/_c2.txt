@@ -1,0 +1,30 @@
+﻿33: def _day_gap(start_day: int, end_day: int) -> int:
+51: expire_day: int | None = None
+64: def mean_volume(self, window: int) -> float:
+81: def usable(self) -> bool:
+89: def estimate(self, product: str, price: float, multiplier: float) -> MarginEstimate:
+96: def __init__(self, costs: CostsConfig) -> None:
+99: def estimate(self, product: str, price: float, multiplier: float) -> MarginEstimate:
+111: def __init__(self, quote_margin: Callable[[str], float | None]) -> None:
+114: def estimate(self, product: str, price: float, multiplier: float) -> MarginEstimate:
+124: def __init__(
+134: def estimate(self, product: str, price: float, multiplier: float) -> MarginEstimate:
+163: def tradable(self) -> bool:
+167: def is_limit_locked(
+185: def next_lock_exclude_days(locked_today: bool, remaining: int, exclude_days: int) -> int:
+192: def evaluate_snapshot(
+209: elif snap.expire_day is None:
+213: gap = _day_gap(trading_day, snap.expire_day)
+215: verdicts["1_expiry"] = f"expires_in_{gap}d"
+314: def cluster_map(
+327: def check_group_limits(
+355: def correlation_clusters(
+374: def find(name: str) -> str:
+380: def union(left: str, right: str) -> None:
+401: def __init__(self, cfg: Config, margin: MarginSource) -> None:
+408: def decisions(self) -> dict[str, ProductDecision]:
+411: def evaluate(
+423: def status(self, product: str) -> str:
+427: def tradable(self, product: str) -> bool:
+430: def active_products(self) -> tuple[str, ...]:
+433: def warnings(self) -> tuple[str, ...]:

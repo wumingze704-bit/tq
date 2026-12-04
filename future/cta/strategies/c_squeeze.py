@@ -104,6 +104,11 @@ class SqueezeStrategy(Strategy):
         elif machine.state == TRIGGERED:
             machine.on_rejected()
 
+        if not self.warmed_entry_allowed(ctx, bar.product):
+            machine.on_context(False)
+            state.run = 0
+            return []
+
         closes = frame["close"].astype(float)
         upper, mid, lower = bollinger(closes, self.boll_len, self.boll_k)
         real_mid = mid - frame["adj"].astype(float)
@@ -154,9 +159,9 @@ class SqueezeStrategy(Strategy):
                 tick = ctx.price_tick(bar.product)
                 if math.isfinite(tick) and tick > 0.0:
                     if direction > 0:
-                        stop_raw = max(state.box_low, close - 2.0 * atr)
+                        stop_raw = max(state.box_low, self.entry_stop_raw(close, 1, atr))
                     else:
-                        stop_raw = min(state.box_high, close + 2.0 * atr)
+                        stop_raw = min(state.box_high, self.entry_stop_raw(close, -1, atr))
                     stop_dist = size_stop_dist(close, stop_raw, atr, tick, self._cfg)
                     stop_price = close - direction * stop_dist
                     extension = (close - state.box_high) if direction > 0 else (state.box_low - close)

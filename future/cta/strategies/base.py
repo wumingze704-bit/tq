@@ -155,6 +155,20 @@ class Strategy(ABC):
     def on_position_closed(self, pos: PositionState) -> None:
         """持仓平仓后的钩子（默认进入 COOLDOWN）。"""
 
+    def warmed_entry_allowed(self, ctx: StrategyContext, product: str) -> bool:
+        """ENTRY 前置（设计 §5.1、§7.1）：品种必须已完成预热。
+
+        交易池的 `ACTIVE` 状态由 `RiskEngine` 规则 2 在每个开仓意图上把关，`WATCH` 品种的
+        信号按 §5.1 写入影子账本，因此策略不重复按 ACTIVE 过滤。
+        """
+        check = getattr(ctx, "warmed", None)
+        return True if check is None else bool(check(product))
+
+    def entry_stop_raw(self, ref_price: float, direction: int, atr: float) -> float:
+        """未给出其它依据时的原始止损 `ref ∓ initial_atr_mult × ATR_r`（设计 §4.6）。"""
+        mult = float(self._cfg.settings.stops.initial_atr_mult)
+        return float(ref_price) - int(direction) * mult * float(atr)
+
     def set_scale(self, scale: str) -> str:
         """尺度切换（设计 §5.14）：只替换参数，不重置信号状态机与策略内部状态。"""
         block = self._cfg.strategies.strategies.get(self.name)

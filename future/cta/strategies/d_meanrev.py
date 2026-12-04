@@ -121,6 +121,11 @@ class MeanRevStrategy(Strategy):
         elif machine.state == TRIGGERED:
             machine.on_rejected()
 
+        if not self.warmed_entry_allowed(ctx, bar.product):
+            machine.on_context(False)
+            state.side = 0
+            return []
+
         gate = label == "FLAT" and math.isfinite(adx_d) and adx_d < adx_max
         machine.on_context(bool(gate))
         if machine.state == GATED:

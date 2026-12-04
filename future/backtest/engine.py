@@ -22,8 +22,14 @@ from cta.broker.base import ContractSpec
 from cta.broker.sim import SimBroker, limit_prices
 from cta.clock import TradingCalendar, from_ns
 from cta.config import Config
-from cta.data.roll import RollConfig, RollMap, roll_plan, shift_price_across_roll
 from cta.data.quality import suspicious_jump_days
+from cta.data.roll import RollConfig, RollMap, roll_plan, shift_price_across_roll
+from cta.data.term import (
+    annualized_roll_yield,
+    expiry_days,
+    liquidity_ok,
+    select_next_contract,
+)
 from cta.data.store import KlineStore
 from cta.guard import FLATTEN, AccountGuard
 from cta.models import Bar, Fill, OrderIntent, PositionState, RollPlan
@@ -117,6 +123,8 @@ class Market:
         self._daily: dict[str, pd.DataFrame] = {}
         self._real: dict[str, dict] = {}
         self._real_daily: dict[str, dict] = {}
+        self._real_daily_days: dict[str, np.ndarray] = {}
+        self._real_daily_frame: dict[str, pd.DataFrame] = {}
         self._specs: dict[str, ContractSpec] = {}
         self._jump: dict[str, set[int]] = {}
 
@@ -225,6 +233,40 @@ class Market:
             }
         self._real_daily[symbol] = out
         return out
+
+    def daily_row_at(self, symbol: str, day: int) -> dict | None:
+        """具体合约在交易日 `day` 及之前最近一根有成交的日线（真实价，设计 §5.8）。
+
+        返回 `{trading_day, close, volume, close_oi, high, low}`；无可用数据返回 None。
+        """
+        symbol = str(symbol)
+        data = self.real_daily(symbol)
+        if not data:
+            return None
+        keys = self._real_daily_days.get(symbol)
+        if keys is None:
+            keys = np.array(sorted(int(item) for item in data), dtype=np.int64)
+            self._real_daily_days[symbol] = keys
+        index = int(np.searchsorted(keys, int(day), side="right")) - 1
+        while index >= 0:
+            key = int(keys[index])
+            row = data[key]
+            if float(row.get("volume", 0.0)) > 0.0:
+                return {**row, "trading_day": key}
+            index -= 1
+        return None
+
+    def real_daily_frame(self, symbol: str) -> pd.DataFrame:
+        """具体合约真实日线（内存聚合，设计 §5.7 E 的日收益口径）。"""
+        symbol = str(symbol)
+        if symbol not in self._real_daily_frame:
+            data = self.real_daily(symbol)
+            rows = [
+                {"trading_day": int(day), **row}
+                for day, row in sorted(data.items())
+            ]
+            self._real_daily_frame[symbol] = pd.DataFrame(rows)
+        return self._real_daily_frame[symbol]
 
     def daily(self, product: str) -> pd.DataFrame:
         """主连日线（由复权 1H 按交易日合成，设计 §3.6）：含封板标记与所属合约。"""
@@ -369,8 +411,7 @@ class StrategyContextView(StrategyContext):
         return self._engine.position_of(strategy, product)
 
     def term(self, product: str) -> float | None:
-        del product
-        return None
+        return self._engine.term_value(str(product))
 
     def active_products(self) -> list[str]:
         return self._engine.active_products_value()
@@ -380,6 +421,10 @@ class StrategyContextView(StrategyContext):
 
     def risk_atr(self, product: str, period: str) -> float:
         return self._engine.atr_value(str(product), str(period))
+
+    def next_trading_day(self) -> int:
+        """当前交易日之后第一个交易日（设计 §5.7 周排名边界、§5.9 候选有效期）。"""
+        return self._engine.next_trading_day_value()
 
 
 class BacktestEngine:
@@ -470,6 +515,10 @@ class BacktestEngine:
         self._day_second: dict[str, dict[int, int]] = {}
         self._regime: dict[tuple[str, float], dict[int, str]] = {}
         self._adx: dict[str, dict[int, float]] = {}
+        self._term_today: dict[str, float | None] = {}
+        self._term_effective: dict[tuple[str, int], float | None] = {}
+        self._day_end_active = False
+        self._scope: dict[str, frozenset[str]] = {}
         self._limits: dict[tuple[str, int], tuple[float | None, float | None]] = {}
         self._t_bars: dict[str, int] = {}
         self._spike_block: dict[str, int] = {}
@@ -483,11 +532,26 @@ class BacktestEngine:
 
     # -- 数据准备 -------------------------------------------------------------
     def _products_of(self, strategy: Strategy) -> tuple[str, ...]:
+        """策略作用范围（设计 §5.1、规则页 C3a）：不设品种白名单。
+
+        测试替身可显式给出 `PRODUCTS`；真实策略一律作用于 `permitted_exchanges` 内的
+        全部候选品种（交易池在日终按 §4.2 重算，开仓前由 RiskEngine 限制为 ACTIVE）。
+        """
         explicit = tuple(getattr(strategy, "PRODUCTS", ()) or ())
         if explicit:
             return explicit
         block = self.cfg.strategies.strategies.get(strategy.name)
-        return () if block is None else tuple(block.products)
+        if block is None:
+            return ()
+        return tuple(self.cfg.universe.candidate_products())
+
+    def _owns(self, strategy: Strategy, product: str) -> bool:
+        """该策略是否作用于该品种（结果缓存，避免逐根 K 线重复展开候选列表）。"""
+        scope = self._scope.get(str(strategy.name))
+        if scope is None:
+            scope = frozenset(self._products_of(strategy))
+            self._scope[str(strategy.name)] = scope
+        return str(product) in scope
 
     def _prepare(self) -> None:
         thetas: set[float] = {0.4}
@@ -541,7 +605,7 @@ class BacktestEngine:
         bars_1h = 0
         bars_1d = 0
         for strategy in self.strategies.values():
-            if product not in self._products_of(strategy):
+            if not self._owns(strategy, product):
                 continue
             need = strategy.warmup_bars()
             bars_1h = max(bars_1h, int(need.get("1h", 0) or 0))
@@ -691,11 +755,32 @@ class BacktestEngine:
         return float(usable["atr"].iloc[-1])
 
     def regime_value(self, product: str, theta: float) -> str | None:
-        """当前交易日的日线方向；预热不足或数据缺口返回 None（策略必须 GATED）。"""
-        return self._regime.get((product, float(theta)), {}).get(int(self.current_day))
+        """当前交易日的日线方向；预热不足或数据缺口返回 None（策略必须 GATED）。
+
+        设计 §5.1：`on_day_end(ctx, d)` 中返回包含交易日 d 的日终结果，`on_bar` 中返回前一
+        交易日日终结果。日终结果按 §5.2 作用于 d 之后第一个交易日，因此日终模式下读取
+        `d + 1` 这一行的值。
+        """
+        table = self._regime.get((product, float(theta)), {})
+        if self._day_end_active:
+            return table.get(self._next_day())
+        return table.get(int(self.current_day))
 
     def adx_value(self, product: str) -> float:
-        return self._adx.get(product, {}).get(int(self.current_day), math.nan)
+        table = self._adx.get(product, {})
+        if self._day_end_active:
+            return float(table.get(self._next_day(), math.nan))
+        return float(table.get(int(self.current_day), math.nan))
+
+    def term_value(self, product: str) -> float | None:
+        """年化展期收益（设计 §5.8、§5.9）：日终模式返回包含当日的结果，`on_bar` 返回前一
+        交易日日终结果（作用于当前交易日）。"""
+        if self._day_end_active:
+            return self._term_today.get(str(product))
+        return self._term_effective.get((str(product), int(self.current_day)))
+
+    def next_trading_day_value(self) -> int:
+        return int(self._next_day())
 
     def vol_ratio_value(self, product: str) -> float:
         frame = self._frames.get(product)
@@ -707,7 +792,11 @@ class BacktestEngine:
         return float(frame["vol_ratio"].iloc[index])
 
     def contract_series(self, contract: str, period: str, n: int) -> pd.DataFrame:
-        frame = self.store.load(str(contract), period, end=self.data_end)
+        if str(period) == "1d":
+            # 设计 §5.7：E 的日收益用真实价格；用内存日线聚合避免逐次读 CSV。
+            frame = self.market.real_daily_frame(str(contract))
+        else:
+            frame = self.store.load(str(contract), period, end=self.data_end)
         if frame.empty:
             return frame
         usable = frame[frame["trading_day"] <= int(self.current_day)]
@@ -938,8 +1027,78 @@ class BacktestEngine:
                 self._finalize(pos, fill, EXIT_HOLIDAY)
         if self._trading():
             self._snapshot()
+        self._run_day_end(day)
         self._update_universe(day)
         self._plan_rolls(day, next_day)
+
+    def _run_day_end(self, day: int) -> None:
+        """策略日终计算（设计 §5.1、§5.7、§5.9）：日终类输入只作用于下一交易日。
+
+        `ctx.term()`、`ctx.regime()`、`ctx.adx_d()` 在 `on_day_end` 中返回包含交易日 d 的
+        日终结果，策略把候选/排名写入自己的状态；这些状态在下一交易日的 `on_bar` 中使用。
+        """
+        self._term_today = self._compute_term(int(day)) if self._term_needed() else {}
+        self._day_end_active = True
+        try:
+            for strategy in self.strategies.values():
+                strategy.on_day_end(self.ctx, int(day))
+        finally:
+            self._day_end_active = False
+        if self._term_today:
+            next_day = self._next_day()
+            for product, value in self._term_today.items():
+                self._term_effective[(str(product), int(next_day))] = value
+
+    def _term_needed(self) -> bool:
+        """只有 I 或开启期限结构过滤的策略才需要每日计算 ry（设计 §5.8、§5.9）。"""
+        for name in self.strategies:
+            block = self.cfg.strategies.strategies.get(str(name))
+            if block is None:
+                continue
+            if str(block.term_filter) != "off" or str(name) == "I":
+                return True
+        return False
+
+    def _compute_term(self, day: int) -> dict[str, float | None]:
+        """日终期限结构 ry（设计 §5.8、§5.9）：主力与次主力当日日线收盘价、流动性保护。
+
+        与 `cta.data.term.term_ry` 同一口径，但用内存日线聚合（次主力选取复用
+        `select_next_contract`，与任务 1 的 `next_main` 同一规则）。
+        """
+        ratio = float(self.cfg.strategies.term.min_next_volume_ratio)
+        expiry = {name: self.market.expire_day(name) for name in self.market.contracts}
+        out: dict[str, float | None] = {}
+        for product in self.products:
+            out[product] = None
+            main = self._main_at(product, int(day))
+            if not main:
+                continue
+            next_contract = select_next_contract(
+                main,
+                self._contracts_of(product),
+                expiry.get,
+                lambda contract: self._oi_at(contract, day),
+            )
+            if not next_contract:
+                continue
+            main_row = self.market.daily_row_at(main, int(day))
+            next_row = self.market.daily_row_at(next_contract, int(day))
+            if main_row is None or next_row is None:
+                continue
+            if not liquidity_ok(main_row["volume"], next_row["volume"], ratio):
+                continue
+            main_expiry = expiry.get(main)
+            next_expiry = expiry.get(next_contract)
+            if main_expiry is None or next_expiry is None:
+                continue
+            out[product] = annualized_roll_yield(
+                main_row["close"], next_row["close"], expiry_days(main_expiry, next_expiry)
+            )
+        return out
+
+    def _oi_at(self, contract: str, day: int) -> int | None:
+        row = self.market.daily_row_at(str(contract), int(day))
+        return None if row is None else int(row["close_oi"])
 
     def _next_day(self) -> int:
         try:
@@ -1170,7 +1329,7 @@ class BacktestEngine:
         out: list = []
         gap = int(adj_bar.trading_day) in self._gap.get(product, set())
         for strategy in self.strategies.values():
-            if product not in self._products_of(strategy) or gap or blocked:
+            if not self._owns(strategy, product) or gap or blocked:
                 continue
             produced = strategy.on_bar(self.ctx, adj_bar)
             for signal in produced:

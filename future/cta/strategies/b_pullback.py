@@ -131,6 +131,11 @@ class PullbackStrategy(Strategy):
         elif machine.state == TRIGGERED:
             machine.on_rejected()
 
+        if not self.warmed_entry_allowed(ctx, bar.product):
+            machine.on_context(False)
+            state.side = 0
+            return []
+
         if state.trend != label:
             # 设计 §5.4 第 6 条：Regime 由 UP（或 DOWN）变为非该方向时入场计数清零；
             # 清零必须发生在 GATED 早退之前，否则经 FLAT 中断后计数不会重置。

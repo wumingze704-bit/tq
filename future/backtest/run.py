@@ -53,6 +53,10 @@ STRATEGY_MODULES: Mapping[str, str] = {
     "B": "cta.strategies.b_pullback",
     "C": "cta.strategies.c_squeeze",
     "D": "cta.strategies.d_meanrev",
+    "E": "cta.strategies.e_xsmom",
+    "G": "cta.strategies.g_ma_ladder",
+    "I": "cta.strategies.i_carry",
+    "K": "cta.strategies.k_keltner_fade",
 }
 
 
@@ -311,9 +315,19 @@ def main(argv: Sequence[str] | None = None) -> int:
     trials = resolve_trials(kind, args.scale)
     store = KlineStore(ROOT / "data")
     cost = CostModel(cfg.costs, args.cost, store.load_contracts())
-    products = sorted(
-        {product for strategy in build_strategies(cfg, names, "normal", args.strategy_module)
-         for product in getattr(strategy, "PRODUCTS", ())}
+    explicit = sorted(
+        {
+            product
+            for strategy in build_strategies(cfg, names, "normal", args.strategy_module)
+            for product in getattr(strategy, "PRODUCTS", ())
+        }
+    )
+    # 规则页 C3a：真实策略不设品种白名单，作用范围为 permitted_exchanges 内的全部候选品种。
+    # 测试替身（--strategy-module 且带 PRODUCTS）只跑它声明的品种。
+    products = (
+        explicit
+        if args.strategy_module
+        else sorted(set(cfg.universe.candidate_products()) | set(explicit))
     )
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     run_dir = ROOT / "runs" / str(args.round) / f"{args.scale}-{kind}-{stamp}"

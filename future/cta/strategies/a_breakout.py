@@ -83,6 +83,10 @@ class BreakoutStrategy(Strategy):
         elif machine.state == TRIGGERED:
             machine.on_rejected()           # 委托被风控或放弃
 
+        if not self.warmed_entry_allowed(ctx, bar.product):
+            machine.on_context(False)
+            return []
+
         params = self.params
         period = str(params.get("period", "1h"))
         frame = ctx.bars(bar.product, period, max(WARMUP_1H, WARMUP_H4))
@@ -153,9 +157,9 @@ class BreakoutStrategy(Strategy):
         if not (math.isfinite(atr_1h) and atr_1h > 0.0 and math.isfinite(tick) and tick > 0.0):
             return []
         if direction > 0:
-            stop_raw = max(close - 2.0 * atr_1h, mid)
+            stop_raw = max(self.entry_stop_raw(close, 1, atr_1h), mid)
         else:
-            stop_raw = min(close + 2.0 * atr_1h, mid)
+            stop_raw = min(self.entry_stop_raw(close, -1, atr_1h), mid)
         stop_dist = size_stop_dist(close, stop_raw, atr_1h, tick, self._cfg)
         stop_price = close - direction * stop_dist
 

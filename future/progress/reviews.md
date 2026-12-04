@@ -1015,7 +1015,7 @@ python -m backtest.run --round diag --strategies DUMMY --scale normal --mode wf 
     提交 `f066342`。
   - **D-31 CLOSED**：`RollMap` 的 `_splice_parts`、换月价差与 `last_close_before` 对同一具体合约反复读 CSV（每个换月两次），
     全池（77 品种 × 约 35 个合约）单次运行在 20 分钟时仍未完成准备阶段，研究诊断不可用。修复：合约序列/有成交行/换月表
-    三级 LRU 缓存（容量 64）；缓存命中不改变任何数值（回归测试比较前后 `adjusted` 帧完全一致）。提交 `待填`。
+    三级 LRU 缓存（容量 64）；缓存命中不改变任何数值（回归测试比较前后 `adjusted` 帧完全一致）。提交 `4e1ac36`。
 - 设计变更：**DC-10**（`StrategyContext.next_trading_day()` 与 `on_day_end` 的日终读取时点、期限结构口径），已更新
   00 §2.6、03 §5.1/§5.7/§5.9。
 - TqSdk 口径：本次改动全离线，无新增联网调用；未使用付费接口；`check_rules` R1~R18 全通过。

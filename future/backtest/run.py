@@ -490,6 +490,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         "folds": fold_ranges,
     }
     _write_run(run_dir, metrics=metrics, trades=trades, equity=equity, meta=meta, config_dir=config_dir)
+    # 设计 §7.3 S2/S3 与任务 4 c5：把信号漏斗按（交易日, 策略）落盘，便于核对每月 TRIGGERED。
+    funnel = stats.get("funnel") or []
+    (run_dir / "funnel.json").write_text(
+        json.dumps(list(funnel), ensure_ascii=False, indent=2, default=float), encoding="utf-8"
+    )
     (run_dir / "sanity.json").write_text(
         json.dumps(sanity, ensure_ascii=False, indent=2, default=float), encoding="utf-8"
     )

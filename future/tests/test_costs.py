@@ -1,53 +1,59 @@
-"""成本模型：情景倍率、按手/按额手续费、平今、缺失回退与目标函数（设计 §7.2）。"""
+"""成本模型：`[broker]` 计费规则、三种情景、平今、保证金与来源标注（设计 §7.2；规则页 Q8）。
+
+第二代口径：单边 = max(交易所标准比率, fee_ratio) × 成交额；平今 × close_today_mult；
+保证金率 = 交易所保证金率 + margin_add + 情景 margin_add_stress；品种覆盖节非 nan 优先。
+"""
 
 from __future__ import annotations
 
+import math
+
 import pytest
 
-# GEN2 迁移：本模块断言第二代 [broker] 计费规则，由任务 3 c2 改写（M 第 6 步第 3 条）。
-pytestmark = pytest.mark.xfail(strict=False, reason="GEN2: 任务3 c2 改写（[broker] 计费规则）")
-
-
 from backtest.costs import (
+    SOURCE_BROKER,
+    SOURCE_BROKER_NO_EXCHANGE,
     SOURCE_CONFIG,
     SOURCE_QUOTE_COMMISSION,
-    SOURCE_QUOTE_MARGIN,
     CostModel,
     objective,
     penalty_trades,
 )
-from cta.config import CostDefaultsCfg, CostProductCfg, CostScenarioCfg, CostsConfig
+from cta.config import BrokerCfg, CostDefaultsCfg, CostProductCfg, CostScenarioCfg, CostsConfig
+
+NAN = float("nan")
 
 
 def make_costs(
     *,
-    fee_type: str = "per_lot",
-    open_fee: float = 2.0,
-    close_fee: float = 2.0,
-    close_today_fee: float = 3.0,
-    margin_rate: float = 0.10,
+    fee_ratio: float = 0.0001,
+    close_today_mult: float = 3.0,
+    margin_add: float = 0.01,
     fee_markup: float = 1.0,
-    margin_markup: float = 1.0,
+    products: dict | None = None,
 ) -> CostsConfig:
-    """构造两项品种（c 按手、TA 按额）的小配置，避免依赖 config/ 文件。"""
+    """构造只依赖内存的 costs 配置（不含任何 config/ 文件）。"""
+    broker = BrokerCfg(
+        name="test",
+        fee_ratio=fee_ratio,
+        fee_floor="exchange",
+        close_today_mult=close_today_mult,
+        margin_add=margin_add,
+        confirmed="test",
+    )
     defaults = CostDefaultsCfg(
         slip_entry_ticks=1,
         slip_exit_ticks=1,
         slip_stop_ticks=2,
         slip_session_open_extra=1,
         fee_markup=fee_markup,
-        margin_markup=margin_markup,
     )
     scenarios = {
-        "base": CostScenarioCfg("base", 1.0, 1.0),
-        "stress": CostScenarioCfg("stress", 2.0, 1.5),
-        "extreme": CostScenarioCfg("extreme", 3.0, 2.0),
+        "base": CostScenarioCfg("base", 1.0, 1.0, 0.0),
+        "stress": CostScenarioCfg("stress", 2.0, 1.5, 0.01),
+        "extreme": CostScenarioCfg("extreme", 3.0, 2.0, 0.02),
     }
-    products = {
-        "c": CostProductCfg("c", fee_type, open_fee, close_fee, close_today_fee, margin_rate),
-        "TA": CostProductCfg("TA", "ratio", 0.0001, 0.0001, 0.0002, margin_rate),
-    }
-    return CostsConfig(default=defaults, scenarios=scenarios, products=products)
+    return CostsConfig(broker=broker, default=defaults, scenarios=scenarios, products=products or {})
 
 
 CONTRACTS = {
@@ -64,9 +70,10 @@ def test_three_scenarios_multiply_slip_and_fee() -> None:
     assert CostModel(cfg, "base").slip_ticks("entry") == pytest.approx(1.0)
     assert CostModel(cfg, "stress").slip_ticks("entry") == pytest.approx(2.0)
     assert CostModel(cfg, "extreme").slip_ticks("entry") == pytest.approx(3.0)
-    assert CostModel(cfg, "base").commission("c", 3000.0, 10.0, "OPEN").commission == pytest.approx(2.0)
-    assert CostModel(cfg, "stress").commission("c", 3000.0, 10.0, "OPEN").commission == pytest.approx(3.0)
-    assert CostModel(cfg, "extreme").commission("c", 3000.0, 10.0, "OPEN").commission == pytest.approx(4.0)
+    for scenario, multiple in (("base", 1.0), ("stress", 1.5), ("extreme", 2.0)):
+        model = CostModel(cfg, scenario, CONTRACTS)
+        fee = model.commission("c", 3000.0, 10.0, "OPEN", symbol="DCE.c2701").commission
+        assert fee == pytest.approx(3.0 * multiple)
     assert CostModel(cfg, "extreme").slip_ticks("stop") == pytest.approx(6.0)
 
 
@@ -88,60 +95,82 @@ def test_fill_price_direction() -> None:
 
 
 
-def test_per_lot_commission_ignores_price() -> None:
-    model = CostModel(make_costs(), "base")
-    low = model.commission("c", 2000.0, 10.0, "OPEN").commission
-    high = model.commission("c", 9000.0, 10.0, "OPEN").commission
-    assert low == pytest.approx(2.0) and high == pytest.approx(low)
+def test_exchange_standard_floor_picks_higher() -> None:
+    """单边费率 = max(交易所标准比率, fee_ratio)（设计 §7.2）。"""
+    model = CostModel(make_costs(), "base", CONTRACTS)
+    # c：交易所 1.1/(3000×10)=0.0000367 < 0.0001 → 取 fee_ratio
+    assert model.commission("c", 3000.0, 10.0, "OPEN", symbol="DCE.c2701").commission == pytest.approx(3.0)
+    # TA：交易所 3.0/(4800×5)=0.000125 > 0.0001 → 取交易所
+    assert model.commission("TA", 6000.0, 5.0, "OPEN", symbol="CZCE.TA701").commission == pytest.approx(
+        0.000125 * 6000.0 * 5.0
+    )
 
 
-def test_ratio_commission_uses_turnover() -> None:
-    """ratio = 费率 × 真实成交价 × 乘数（设计 §7.2）。"""
-    model = CostModel(make_costs(), "base")
-    assert model.commission("TA", 6000.0, 5.0, "OPEN").commission == pytest.approx(0.0001 * 6000.0 * 5.0)
+def test_product_override_fee_wins() -> None:
+    """品种覆盖节非 nan 的值优先于 `[broker]` 规则（设计 §7.2）。"""
+    products = {"c": CostProductCfg("c", open_fee=2.0, close_fee=1.5, close_today_fee=4.0, broker_margin_rate=NAN)}
+    model = CostModel(make_costs(products=products), "base", CONTRACTS)
+    assert model.commission("c", 3000.0, 10.0, "OPEN", symbol="DCE.c2701").commission == pytest.approx(2.0)
+    assert model.commission("c", 3000.0, 10.0, "CLOSE", symbol="DCE.c2701").commission == pytest.approx(1.5)
+    breakdown = model.commission("c", 3000.0, 10.0, "CLOSE", symbol="DCE.c2701", is_close_today=True)
+    assert breakdown.commission == pytest.approx(4.0) and breakdown.fee_source == SOURCE_CONFIG
 
 
-def test_close_today_uses_trading_day_flag() -> None:
-    """平今按交易日判定（设计 §7.2 第 1 条），由调用方传 is_close_today。"""
-    model = CostModel(make_costs(), "base")
-    assert model.commission("c", 3000.0, 10.0, "CLOSE").commission == pytest.approx(2.0)
-    assert model.commission("c", 3000.0, 10.0, "CLOSE", is_close_today=True).commission == pytest.approx(3.0)
+def test_close_today_multiplies_open_fee() -> None:
+    """平今单边 = close_today_mult × 开仓单边（设计 §7.2），按交易日判定由调用方传入。"""
+    model = CostModel(make_costs(), "base", CONTRACTS)
+    open_fee = model.commission("c", 3000.0, 10.0, "OPEN", symbol="DCE.c2701").commission
+    close_fee = model.commission("c", 3000.0, 10.0, "CLOSE", symbol="DCE.c2701").commission
+    close_today = model.commission(
+        "c", 3000.0, 10.0, "CLOSE", symbol="DCE.c2701", is_close_today=True
+    ).commission
+    assert close_fee == pytest.approx(open_fee)
+    assert close_today == pytest.approx(3.0 * open_fee)
 
 
 def test_roundtrip_fee_takes_worst_case() -> None:
-    """设计 §7.2 第 3 条：open + max(close, close_today)。"""
-    model = CostModel(make_costs(open_fee=2.0, close_fee=1.5, close_today_fee=4.0), "base")
-    assert model.roundtrip_fee("c", 3000.0, 10.0) == pytest.approx(2.0 + 4.0)
+    """设计 §7.2：`open + max(close, close_today)`，取最坏。"""
+    model = CostModel(make_costs(), "base", CONTRACTS)
+    open_fee = model.commission("c", 3000.0, 10.0, "OPEN", symbol="DCE.c2701").commission
+    close_today = model.commission(
+        "c", 3000.0, 10.0, "CLOSE", symbol="DCE.c2701", is_close_today=True
+    ).commission
+    assert model.roundtrip_fee("c", 3000.0, 10.0, symbol="DCE.c2701") == pytest.approx(open_fee + close_today)
 
 
 def test_fee_fallback_marks_quote_commission() -> None:
-    """费率 nan 时用快照 commission，并标注 `quote_commission`（设计 §7.2 第 4 条）。"""
-    cfg = make_costs(open_fee=float("nan"), close_fee=float("nan"), close_today_fee=float("nan"))
-    model = CostModel(cfg, "base", CONTRACTS)
+    """快照缺少 pre_settlement 时按快照 commission 反算，并标注 `quote_commission`（设计 §7.2）。"""
+    contracts = {"DCE.c2701": {"volume_multiple": 10.0, "commission": 1.1}}
+    model = CostModel(make_costs(), "base", contracts)
     breakdown = model.commission("c", 3000.0, 10.0, "OPEN", symbol="DCE.c2701")
     assert breakdown.commission == pytest.approx(1.1)
     assert breakdown.fee_source == SOURCE_QUOTE_COMMISSION
-    assert model.fee_source == SOURCE_QUOTE_COMMISSION
 
 
-def test_configured_fee_marks_config() -> None:
-    model = CostModel(make_costs(), "base", CONTRACTS)
-    assert model.commission("c", 3000.0, 10.0, "OPEN", symbol="DCE.c2701").fee_source == SOURCE_CONFIG
-    assert model.fee_source == SOURCE_CONFIG
+def test_broker_rule_without_snapshot() -> None:
+    """无快照时按 fee_ratio 计费并标注 `broker_rule_no_exchange`（不得报错）。"""
+    model = CostModel(make_costs(), "base", {})
+    breakdown = model.commission("c", 3000.0, 10.0, "OPEN", symbol="DCE.c2701")
+    assert breakdown.commission == pytest.approx(3.0)
+    assert breakdown.fee_source == SOURCE_BROKER_NO_EXCHANGE
+    assert model.fee_source == SOURCE_BROKER_NO_EXCHANGE
 
 
-def test_margin_rate_fallback_from_snapshot() -> None:
-    """保证金率缺失时用 margin / (pre_settlement × 乘数)，标注 `quote_margin`。"""
-    model = CostModel(make_costs(margin_rate=float("nan")), "base", CONTRACTS)
-    rate = model.margin_rate("c", symbol="DCE.c2701")
-    assert rate == pytest.approx(2100.0 / (3000.0 * 10.0))
-    assert model.margin_source == SOURCE_QUOTE_MARGIN
+def test_margin_rate_uses_exchange_plus_add_and_stress() -> None:
+    """保证金率 = margin/(前结算×乘数) + margin_add + 情景 stress（设计 §7.2）。"""
+    base = CostModel(make_costs(), "base", CONTRACTS)
+    assert base.margin_rate("c", symbol="DCE.c2701") == pytest.approx(2100.0 / (3000.0 * 10.0) + 0.01)
+    assert base.margin_source == SOURCE_BROKER
+    stress = CostModel(make_costs(), "stress", CONTRACTS)
+    assert stress.margin_rate("c", symbol="DCE.c2701") == pytest.approx(
+        2100.0 / (3000.0 * 10.0) + 0.01 + 0.01
+    )
 
 
-def test_margin_rate_uses_markup() -> None:
-    model = CostModel(make_costs(margin_rate=0.08, margin_markup=1.25), "base", CONTRACTS)
-    assert model.margin_rate("c", symbol="DCE.c2701") == pytest.approx(0.10)
-    assert model.margin_source == SOURCE_CONFIG
+def test_margin_rate_product_override_wins() -> None:
+    products = {"c": CostProductCfg("c", NAN, NAN, NAN, broker_margin_rate=0.12)}
+    model = CostModel(make_costs(products=products), "base", CONTRACTS)
+    assert model.margin_rate("c", symbol="DCE.c2701") == pytest.approx(0.12)
 
 
 def test_unknown_scenario_rejected() -> None:
@@ -156,3 +185,4 @@ def test_objective_and_penalty() -> None:
     assert objective(1.5, 0.2, 50) == pytest.approx(1.5 * 0.8 - 0.5)
     assert objective(1.5, 0.0, 200) == pytest.approx(1.5)
     assert objective(-0.4, 0.3, 10) == pytest.approx(-0.4)
+    assert math.isnan(objective(float("nan"), 0.0, 10))

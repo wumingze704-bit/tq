@@ -8,7 +8,7 @@ stage: build
 任务 1（基础与数据层）11 项检查全 pass，done；
 任务 2（风控与组合）c1~c9 全 pass，done（2026-12-04 完成第二代改写：E_ref 比例安全线、滞回、规则 9/10、
 相关对两两限制、risk_period=h4 与阶梯止损、LOCKED 复位、priority_base=9 与确定性并列）。
-下一个可做项：任务 3（回测引擎 c7~c11）。
+下一个可做项：任务 3（回测引擎 c8~c11）。
 唯一可信状态见 `progress/ledger.json`。
 
 ## 环境
@@ -24,7 +24,7 @@ stage: build
 | --- | --- | --- |
 | 1 基础与数据层 | done | c1~c11 全 pass |
 | 2 风控与组合 | done | c1~c9 全 pass（第二代 c5~c9：Universe / RiskEngine / StopManager / AccountGuard / Portfolio） |
-| 3 回测引擎 | in_progress | c1~c6 pass；c7~c11 pending（R18、成本口径、预热、sanity、Walk-Forward） |
+| 3 回测引擎 | in_progress | c1~c7 pass；c8~c11 pending（撮合补充、影子账本、sanity、真实数据检查） |
 | 4 策略实现 | pending | 第二代新增任务 |
 | 5 实盘工程与本地模拟 | pending | c1~c5 pending |
 
@@ -34,11 +34,11 @@ stage: build
 - 原始快照：data/raw/20261201、data/raw/20261203；17 个基准品种，SHA256 全一致。
 - 研究区间：research_start = 20180116，research_end = 20260529；留出集 20260601–20261201（未使用）。
 
-## 复核基线（2026-12-04）
+## 复核基线（2026-12-05）
 
-- pytest：379 passed / 28 xfailed / 7 xpassed（xfailed 全部是 migration.pending_checks 中 owner_task=3 的项）。
-- check_rules：违规 0 / PENDING 3（R18，owner 任务 3）/ 警告 0。
-- verify_progress：FAILURES 0。
+- pytest：409 passed / 12 xpassed（无 xfail；xpass 为 c8 待改写的 test_sim_broker 项）。
+- check_rules：违规 0 / PENDING 0 / 警告 0（R18 已通过）。
+- verify_progress：FAILURES 0（pending_checks 8 项，owner_check = c8）。
 
 ## 待办与 blocker
 

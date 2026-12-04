@@ -71,9 +71,9 @@ def test_walkforward_never_reads_beyond_fold_bounds(monkeypatch) -> None:
     """每折只读该折样本外结束日及之前的数据，样本内选择只用样本内区间（设计 §7.4 第 2 条）。"""
     calls: list[dict] = []
 
-    def fake_run(cfg, store, strategies, *, cost, data_end, data_start=None, no_universe=False, **kwargs):
-        del cfg, store, strategies, cost, no_universe, kwargs
-        calls.append({"start": data_start, "end": data_end})
+    def fake_run(cfg, store, strategies, *, cost, data_end, history_start=None, trade_start=None, data_start=None, no_universe=False, scale_plan=None, **kwargs):
+        del cfg, store, strategies, cost, history_start, no_universe, data_start, kwargs
+        calls.append({"start": trade_start, "end": data_end, "plan": dict(scale_plan or {})})
         return BacktestResult(
             trades=[],
             equity_daily=[{"trading_day": int(data_end), "nav": 1.0, "equity": 30000.0}],
@@ -86,13 +86,18 @@ def test_walkforward_never_reads_beyond_fold_bounds(monkeypatch) -> None:
         Fold(1, 20200701, 20220630, 20220701, 20221230),
     ]
     execute_walkforward(None, None, lambda scale: [], cost=None, folds=folds, out_dir=None)
-    # 每折：3 个样本内运行（三档尺度）+ 1 个样本外运行
-    assert len(calls) == len(folds) * 4
+    # 每折 3 个样本内运行（三档尺度），外加 1 次整段连续的样本外运行（设计 §7.1）
+    assert len(calls) == len(folds) * 3 + 1
     for fold in folds:
         inside = [call for call in calls if (call["start"], call["end"]) == (fold.is_start, fold.is_end)]
-        outside = [call for call in calls if (call["start"], call["end"]) == (fold.oos_start, fold.oos_end)]
-        assert len(inside) == 3 and len(outside) == 1
-        assert fold.oos_end <= 20221230
+        assert len(inside) == 3
+    outside = [
+        call for call in calls
+        if (call["start"], call["end"]) == (folds[0].oos_start, folds[-1].oos_end)
+    ]
+    assert len(outside) == 1
+    assert set(outside[0]["plan"]) == {fold.oos_start for fold in folds}
+    assert max(call["end"] for call in calls) <= folds[-1].oos_end
 
 
 def test_perturbation_scales_cover_all_when_scale_not_fixed() -> None:

@@ -17,6 +17,8 @@ SCENARIOS: tuple[str, ...] = ("base", "stress", "extreme")
 
 #: 手续费与保证金率的来源标注（写入 run 的 meta.json）。
 SOURCE_CONFIG = "config"
+SOURCE_BROKER = "broker_rule"
+SOURCE_BROKER_NO_EXCHANGE = "broker_rule_no_exchange"
 SOURCE_QUOTE_COMMISSION = "quote_commission"
 SOURCE_QUOTE_MARGIN = "quote_margin"
 
@@ -105,11 +107,9 @@ class CostModel:
         return float(order_price) + float(direction) * sign * slip
 
     # -- 手续费 ---------------------------------------------------------------
-    def _product(self, product: str) -> CostProductCfg:
-        try:
-            return self.cfg.products[product]
-        except KeyError as exc:
-            raise ValueError(f"成本配置缺少品种 {product!r}") from exc
+    def _product(self, product: str) -> CostProductCfg | None:
+        """品种覆盖节（可选）；未列出的品种按 [broker] 规则（设计 §7.2）。"""
+        return self.cfg.products.get(product)
 
     def _quote_value(self, symbol: str, *keys: str) -> float | None:
         item = self.contracts.get(symbol) or {}
@@ -125,14 +125,22 @@ class CostModel:
                 return number
         return None
 
-    def _fee_rate(self, product: str, offset: str) -> tuple[float, str, str]:
-        """返回 (费率, fee_type, 来源)；offset 为 OPEN / CLOSE / CLOSETODAY。"""
+    def _exchange_rate(self, symbol: str) -> float | None:
+        """交易所标准比率 = 每手手续费 / (前结算价 × 乘数)（设计 §7.2）。"""
+        commission = self._quote_value(symbol, "commission")
+        settlement = self._quote_value(symbol, "pre_settlement")
+        multiple = self._quote_value(symbol, "volume_multiple")
+        if commission is None or not settlement or not multiple:
+            return None
+        return float(commission) / (float(settlement) * float(multiple))
+
+    def _override_fee(self, product: str, offset: str) -> float | None:
         cfg = self._product(product)
+        if cfg is None:
+            return None
         field = {"OPEN": "open_fee", "CLOSE": "close_fee", "CLOSETODAY": "close_today_fee"}[offset]
         value = float(getattr(cfg, field))
-        if not _is_nan(value):
-            return value, cfg.fee_type, SOURCE_CONFIG
-        return float("nan"), cfg.fee_type, SOURCE_QUOTE_COMMISSION
+        return None if _is_nan(value) else value
 
     def commission(
         self,
@@ -144,35 +152,39 @@ class CostModel:
         symbol: str = "",
         is_close_today: bool = False,
     ) -> CostBreakdown:
-        """单笔手续费（设计 §7.2 计费口径）。
+        """单笔手续费（设计 §7.2 确定规则）。
 
-        - `offset`：OPEN / CLOSE / CLOSETODAY；`is_close_today=True` 时改用 `close_today_fee`
-          （平今判定按交易日，由调用方按 `exit.trading_day == entry.trading_day` 传入）。
-        - `per_lot` 按元/手；`ratio` = 费率 × 真实成交价 × 乘数；结果再 × `fee_markup` × 情景 `fee_mult`。
-        - 配置为 nan 时用快照 `commission` 作为默认值，并把 `fee_source` 标为 `quote_commission`。
+        - 单边 = `max(交易所标准比率, fee_ratio) × 成交价 × 乘数 × fee_markup × fee_mult`；
+        - 平今单边 = `close_today_mult ×` 开仓单边（平今判定按交易日，由调用方传入 `is_close_today`）；
+        - 品种覆盖节中非 nan 的值（元/手）优先于 `[broker]` 规则。
         """
         resolved = "CLOSETODAY" if (offset == "CLOSE" and is_close_today) else offset
         if resolved not in {"OPEN", "CLOSE", "CLOSETODAY"}:
             raise ValueError(f"未知手续费方向 {offset!r}")
-        if resolved == "CLOSETODAY" and _is_nan(float(self._product(product).close_today_fee)):
-            # 平今费率缺失：按平昨费率计，取最坏由 roundtrip_fee 负责
-            resolved = "CLOSE"
-        rate, fee_type, source = self._fee_rate(product, resolved)
-        if _is_nan(rate):
-            quote_fee = self._quote_value(symbol, "commission")
-            if quote_fee is None:
-                raise ValueError(f"{product} 手续费既未配置也无快照 commission（symbol={symbol!r}）")
-            rate = quote_fee
-            fee_type = "per_lot"
-            source = SOURCE_QUOTE_COMMISSION
-            self._fee_source = SOURCE_QUOTE_COMMISSION
         markup = float(self.cfg.default.fee_markup) * self.fee_mult
-        if fee_type == "per_lot":
-            amount = rate * markup
-        elif fee_type == "ratio":
-            amount = rate * float(price) * float(multiplier) * markup
-        else:  # pragma: no cover - 配置校验已限制取值
-            raise ValueError(f"{product} 的 fee_type 非法：{fee_type!r}")
+        override = self._override_fee(product, resolved)
+        if override is not None:
+            return CostBreakdown(price=float(price), commission=float(override * markup), fee_source=SOURCE_CONFIG)
+        rate = self._exchange_rate(symbol)
+        fee_ratio = float(self.cfg.broker.fee_ratio)
+        if rate is None:
+            quote_fee = self._quote_value(symbol, "commission")
+            if quote_fee is not None and float(price) > 0 and float(multiplier) > 0:
+                rate = float(quote_fee) / (float(price) * float(multiplier))
+                source = SOURCE_QUOTE_COMMISSION
+            else:
+                rate = fee_ratio
+                source = SOURCE_BROKER_NO_EXCHANGE
+        else:
+            source = SOURCE_BROKER
+            if self.cfg.broker.fee_floor == "exchange":
+                rate = max(float(rate), fee_ratio)
+            else:
+                rate = fee_ratio
+        if resolved == "CLOSETODAY":
+            rate = float(rate) * float(self.cfg.broker.close_today_mult)
+        self._fee_source = source
+        amount = float(rate) * float(price) * float(multiplier) * markup
         return CostBreakdown(price=float(price), commission=float(amount), fee_source=source)
 
     def roundtrip_fee(self, product: str, price: float, multiplier: float, *, symbol: str = "") -> float:
@@ -195,22 +207,23 @@ class CostModel:
     ) -> float:
         """保证金率（设计 §7.2、`02-risk.md` §4.3）。
 
-        取配置 `broker_margin_rate` × `margin_markup`；缺失（nan）时用快照
-        `margin / (pre_settlement × 乘数)` 反算，并把 `margin_source` 标为 `quote_margin`。
+        `broker_margin_rate = margin / (pre_settlement × 乘数) + margin_add + margin_add_stress`；
+        品种覆盖节中非 nan 的 `broker_margin_rate` 优先于 `[broker]` 规则。
         """
+        stress = float(self.cfg.scenarios[self.scenario].margin_add_stress)
         cfg = self._product(product)
-        rate = float(cfg.broker_margin_rate)
-        if not _is_nan(rate):
-            return rate * float(self.cfg.default.margin_markup)
+        if cfg is not None:
+            override = float(cfg.broker_margin_rate)
+            if not _is_nan(override):
+                return override + stress
         margin = self._quote_value(symbol, "margin")
-        if margin is None:
-            raise ValueError(f"{product} 保证金率缺失且快照无 margin（symbol={symbol!r}）")
         settlement = pre_settlement if pre_settlement is not None else self._quote_value(symbol, "pre_settlement")
         multiple = multiplier if multiplier is not None else self._quote_value(symbol, "volume_multiple")
-        if not settlement or not multiple:
-            raise ValueError(f"{product} 无法由快照反算保证金率（symbol={symbol!r}）")
-        self._margin_source = SOURCE_QUOTE_MARGIN
-        return float(margin) / (float(settlement) * float(multiple)) * float(self.cfg.default.margin_markup)
+        if margin is None or not settlement or not multiple:
+            raise ValueError(f"{product} 保证金率缺失且快照无法反算（symbol={symbol!r}）")
+        self._margin_source = SOURCE_BROKER
+        base = float(margin) / (float(settlement) * float(multiple)) + float(self.cfg.broker.margin_add)
+        return base + stress
 
 
 def penalty_trades(trades: int) -> float:

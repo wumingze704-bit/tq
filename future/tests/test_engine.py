@@ -9,10 +9,6 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
-# GEN2 迁移：引擎断言第二代比例安全线与成本口径，由任务 3 c2 改写（M 第 6 步第 3 条）。
-pytestmark = pytest.mark.xfail(strict=False, reason="GEN2: 任务3 c2 改写（比例安全线/成本口径）")
-
-
 from backtest.costs import CostModel
 from backtest.engine import BacktestEngine, run_backtest
 from backtest.metrics import build_metrics
@@ -194,7 +190,7 @@ def test_single_uptrend_hand_calc(tmp_path: Path) -> None:
         CFG,
         store,
         [strategy],
-        cost=CostModel(CFG.costs, "base"),
+        cost=CostModel(CFG.costs, "base", store.load_contracts()),
         data_end=days_int[-1],
         no_universe=True,
     )
@@ -206,7 +202,7 @@ def test_single_uptrend_hand_calc(tmp_path: Path) -> None:
     assert trade["exit_price"] == pytest.approx(3173.0)
     assert trade["entry_trading_day"] == days_int[5]
     assert trade["exit_reason"] == "STRATEGY"
-    model = CostModel(CFG.costs, "base")
+    model = CostModel(CFG.costs, "base", store.load_contracts())
     fees = (
         model.commission(PRODUCT, 3157.0, 10.0, "OPEN", symbol=OLD).commission
         # 同日平仓按平今费率（设计 §7.2 平今判定）
@@ -231,7 +227,7 @@ def test_entry_bar_stop_checked_in_engine(tmp_path: Path) -> None:
     store = make_store(tmp_path, {OLD: frame}, rolls_frame(days))
     strategy = ScriptedStrategy(CFG, script={(days_int[5], "09:00"): "ENTRY"})
     result = run_backtest(
-        CFG, store, [strategy], cost=CostModel(CFG.costs, "base"),
+        CFG, store, [strategy], cost=CostModel(CFG.costs, "base", store.load_contracts()),
         data_end=days_int[-1], no_universe=True,
     )
     assert len(result.trades) == 1
@@ -250,7 +246,7 @@ def test_risk_reject_matches_live_rules(tmp_path: Path) -> None:
     store = make_store(tmp_path, {OLD: frame}, rolls_frame(days))
     strategy = ScriptedStrategy(CFG, script={(days_int[5], "09:00"): "ENTRY"})
     engine = BacktestEngine(
-        CFG, store, [strategy], cost=CostModel(CFG.costs, "base"),
+        CFG, store, [strategy], cost=CostModel(CFG.costs, "base", store.load_contracts()),
         data_end=days_int[-1], no_universe=True, capital=3000.0,
     )
     result = engine.run()
@@ -266,7 +262,7 @@ def test_deposit_keeps_nav_continuous(tmp_path: Path) -> None:
     frame = bars_frame(days, OLD)
     store = make_store(tmp_path, {OLD: frame}, rolls_frame(days))
     result = run_backtest(
-        CFG, store, [], cost=CostModel(CFG.costs, "base"),
+        CFG, store, [], cost=CostModel(CFG.costs, "base", store.load_contracts()),
         data_end=days_int[-1], no_universe=True, products=[PRODUCT],
     )
     units = [row["units"] for row in result.equity_daily]
@@ -293,7 +289,7 @@ def test_roll_isomorphic_with_roll_plan(tmp_path: Path) -> None:
     script = {(days_int[5], "09:00"): "ENTRY", (days_int[11], "13:30"): "EXIT"}
     strategy = ScriptedStrategy(CFG, script=script)
     result = run_backtest(
-        CFG, store, [strategy], cost=CostModel(CFG.costs, "base"),
+        CFG, store, [strategy], cost=CostModel(CFG.costs, "base", store.load_contracts()),
         data_end=days_int[-1], no_universe=True,
     )
     assert len(result.trades) == 1
@@ -302,7 +298,14 @@ def test_roll_isomorphic_with_roll_plan(tmp_path: Path) -> None:
     old_leg = float(old_frame[old_frame["trading_day"] == days_int[9]]["open"].iloc[1]) - 1.0
     new_leg = float(new_frame[new_frame["trading_day"] == days_int[9]]["open"].iloc[1]) + 1.0
     assert trade["entry_price"] == pytest.approx(3157.0 + (new_leg - old_leg))  # 价格按两腿成交价平移
-    assert trade["commission"] == pytest.approx(4 * 1.2)  # 开旧、平旧、开新、平新
+    model = CostModel(CFG.costs, "base", store.load_contracts())
+    expected_fee = (
+        model.commission(PRODUCT, 3157.0, 10.0, "OPEN", symbol=OLD).commission
+        + model.commission(PRODUCT, old_leg, 10.0, "CLOSE", symbol=OLD).commission
+        + model.commission(PRODUCT, new_leg, 10.0, "OPEN", symbol=NEW).commission
+        + model.commission(PRODUCT, trade["exit_price"], 10.0, "CLOSE", symbol=NEW).commission
+    )
+    assert trade["commission"] == pytest.approx(expected_fee)  # 换月两腿各计手续费
 
 
 def test_pool_point_in_time(tmp_path: Path) -> None:
@@ -312,11 +315,11 @@ def test_pool_point_in_time(tmp_path: Path) -> None:
     frame = bars_frame(days, OLD)
     store = make_store(tmp_path, {OLD: frame}, rolls_frame(days))
     full = BacktestEngine(
-        CFG, store, [], cost=CostModel(CFG.costs, "base"), data_end=days_int[-1], products=[PRODUCT]
+        CFG, store, [], cost=CostModel(CFG.costs, "base", store.load_contracts()), data_end=days_int[-1], products=[PRODUCT]
     )
     full.run()
     cut = BacktestEngine(
-        CFG, store, [], cost=CostModel(CFG.costs, "base"), data_end=days_int[11], products=[PRODUCT]
+        CFG, store, [], cost=CostModel(CFG.costs, "base", store.load_contracts()), data_end=days_int[11], products=[PRODUCT]
     )
     cut.run()
     assert cut.universe_history
@@ -335,7 +338,7 @@ def test_gap_day_has_no_signals(tmp_path: Path) -> None:
     script = {(gap_day, "09:00"): "ENTRY", (days_int[7], "09:00"): "ENTRY"}
     strategy = ScriptedStrategy(CFG, script=script)
     run_backtest(
-        CFG, store, [strategy], cost=CostModel(CFG.costs, "base"),
+        CFG, store, [strategy], cost=CostModel(CFG.costs, "base", store.load_contracts()),
         data_end=days_int[-1], no_universe=True,
     )
     assert gap_day not in strategy.seen
@@ -343,31 +346,33 @@ def test_gap_day_has_no_signals(tmp_path: Path) -> None:
 
 
 def test_data_start_keeps_warmup_history(tmp_path: Path) -> None:
-    """折起点之前的历史必须保留给指标/Regime，但事件、净值与成交只能从折起点开始（设计 §5.1、§7.4）。"""
+    """trade_start 之前历史保留给指标/Regime/策略状态，事件、净值与成交只能从 trade_start 开始（设计 §7.1）。"""
     days = trading_days(count=20)
     days_int = [day_int(day) for day in days]
     frame = bars_frame(days, OLD)
     store = make_store(tmp_path, {OLD: frame}, rolls_frame(days))
-    strategy = ScriptedStrategy(CFG)
+    strategy = ScriptedStrategy(CFG, script={(days_int[5], "09:00"): "ENTRY"})
+    start = days_int[10]
     engine = BacktestEngine(
         CFG,
         store,
         [strategy],
-        cost=CostModel(CFG.costs, "base"),
+        cost=CostModel(CFG.costs, "base", store.load_contracts()),
         data_end=days_int[-1],
-        data_start=days_int[10],
+        trade_start=start,
         no_universe=True,
     )
     result = engine.run()
 
-    assert int(engine._frames[PRODUCT]["trading_day"].min()) < days_int[10]
-    assert strategy.seen and min(strategy.seen) >= days_int[10]
-    assert all(int(row["trading_day"]) >= days_int[10] for row in result.equity_daily)
-    first_dt = min(engine._timeline)
-    product, index = engine._timeline[first_dt][0]
-    assert int(engine._frames[product]["trading_day"].iloc[index]) >= days_int[10]
-    # 折起点的 ATR 已由预热历史计算，不是 NaN。
-    assert math.isfinite(float(engine._frames[product]["atr"].iloc[index]))
+    assert int(engine._frames[PRODUCT]["trading_day"].min()) < start
+    # 预热期策略状态机照常运行（与 trade_start 无关），信号在仲裁前丢弃。
+    assert strategy.seen and min(strategy.seen) < start
+    assert int(engine.stats["pre_trade"]) > 0
+    assert all(int(row["trading_day"]) >= start for row in result.equity_daily)
+    mask = engine._frames[PRODUCT]["trading_day"] == start
+    index = engine._index_of[PRODUCT][int(engine._frames[PRODUCT].loc[mask, "datetime"].iloc[0])]
+    # 折起点的指标已由预热历史计算，不是 NaN。
+    assert math.isfinite(float(engine._frames[PRODUCT]["atr"].iloc[index]))
 
 
 def test_determinism_two_runs_identical(tmp_path: Path) -> None:
@@ -381,7 +386,7 @@ def test_determinism_two_runs_identical(tmp_path: Path) -> None:
     for _ in range(2):
         strategy = ScriptedStrategy(CFG, script=script)
         result = run_backtest(
-            CFG, store, [strategy], cost=CostModel(CFG.costs, "base"),
+            CFG, store, [strategy], cost=CostModel(CFG.costs, "base", store.load_contracts()),
             data_end=days_int[-1], no_universe=True,
         )
         outputs.append(build_metrics(result.trades, result.equity_daily, cfg=CFG, stats=result.stats))
@@ -403,7 +408,7 @@ def test_reentry_after_close(tmp_path: Path) -> None:
     }
     strategy = ScriptedStrategy(CFG, script=script)
     result = run_backtest(
-        CFG, store, [strategy], cost=CostModel(CFG.costs, "base"),
+        CFG, store, [strategy], cost=CostModel(CFG.costs, "base", store.load_contracts()),
         data_end=days_int[-1], no_universe=True,
     )
     assert len(result.trades) == 2

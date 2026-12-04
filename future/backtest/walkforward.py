@@ -7,8 +7,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
+import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Mapping, Sequence
@@ -181,6 +183,43 @@ def stitch_equity(folds: Sequence[Mapping[str, object]]) -> list[dict]:
     return out
 
 
+def _git_commit() -> str:
+    """当前代码提交（缓存键的一部分，设计 §7.10 P12）。"""
+    try:
+        root = Path(__file__).resolve().parents[1]
+        out = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "HEAD"],
+            capture_output=True, text=True, timeout=15, check=False,
+        )
+        return out.stdout.strip()
+    except Exception:  # noqa: BLE001 - 取不到提交不影响回测
+        return ""
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def compute_cache_key(cfg, store, products: Sequence[str] = ()) -> str:
+    """缓存键 = 代码提交 + 配置哈希 + 数据清单（日历、合约元数据、换月表）哈希（设计 §7.10 P12）。"""
+    digest = hashlib.sha256()
+    digest.update(_git_commit().encode("utf-8"))
+    digest.update(repr(cfg).encode("utf-8", "replace"))
+    if store is not None:
+        paths = [getattr(store, "calendar_path", None), getattr(store, "contracts_path", None)]
+        paths += [store.rolls_path(product) for product in sorted(products)]
+        for path in paths:
+            if path is None or not Path(path).is_file():
+                continue
+            digest.update(Path(path).name.encode("utf-8"))
+            digest.update(_sha256_file(Path(path)).encode("utf-8"))
+    return digest.hexdigest()
+
+
 def execute_walkforward(
     cfg,
     store,
@@ -193,22 +232,43 @@ def execute_walkforward(
     resume: bool = True,
     no_universe: bool = False,
     fixed_scales: Mapping[int, str] | None = None,
+    products: Sequence[str] | None = None,
+    cache_key: str | None = None,
 ) -> dict:
-    """逐折运行：样本内选尺度 → 样本外拼接；结果写入 `out_dir/folds/` 以支持续跑（设计 §7.4 第 2 条）。"""
+    """样本内每折每尺度独立运行选尺度；样本外整段连续运行一次、折边界只切换尺度（设计 §7.1、§7.4 第 2 条）。
+
+    缓存键 = 代码提交 + 配置哈希 + 数据清单哈希；任一不同即重算（设计 §7.10 P12）。
+    结果写入 `out_dir/folds/`（逐折样本内选择）与 `out_dir/folds/oos.json`（连续样本外），支持续跑。
+    """
     from backtest.engine import run_backtest
 
+    ordered = list(folds)
     fold_dir = None if out_dir is None else Path(out_dir) / "folds"
     if fold_dir is not None:
         fold_dir.mkdir(parents=True, exist_ok=True)
-    results: list[dict] = []
-    for fold in folds:
+    key = compute_cache_key(cfg, store, products or ()) if cache_key is None else str(cache_key)
+    decisions: list[str] = []
+    is_records: list[dict] = []
+
+    for fold in ordered:
         cache = None if fold_dir is None else fold_dir / f"fold_{fold.index}.json"
+        cached = None
         if cache is not None and resume and cache.is_file():
-            results.append(json.loads(cache.read_text(encoding="utf-8")))
+            cached = json.loads(cache.read_text(encoding="utf-8"))
+            if str(cached.get("cache_key", "")) != key:
+                cached = None
+        fixed = None if fixed_scales is None else fixed_scales.get(fold.index)
+        if cached is not None:
+            decisions.append(str(cached.get("selected_scale") or "normal"))
+            is_records.append(
+                {
+                    "is_calmar": dict(cached.get("is_calmar") or {}),
+                    "is_trades": int(cached.get("is_trades") or 0),
+                }
+            )
             continue
         is_calmar: dict[str, float] = {}
         is_trades = 0
-        fixed = None if fixed_scales is None else fixed_scales.get(fold.index)
         if fixed is None:
             for scale in scales:
                 result = run_backtest(
@@ -217,7 +277,7 @@ def execute_walkforward(
                     factory(scale),
                     cost=cost,
                     data_end=fold.is_end,
-                    data_start=fold.is_start,
+                    trade_start=fold.is_start,
                     no_universe=no_universe,
                 )
                 metrics = build_metrics(result.trades, result.equity_daily, cfg=cfg, stats=result.stats)
@@ -226,48 +286,98 @@ def execute_walkforward(
                 is_trades = max(is_trades, int(summary["trades"] or 0))
             chosen = pick_scale(is_calmar, trades=is_trades, sensitivity_value=0.0)
         else:
-            # 诊断沿用固定逐折尺度时不重新选择，样本内比较无用途，直接跑该折样本外（设计 §7.4 第 2 条）。
-            chosen = fixed
+            # 诊断沿用固定逐折尺度时不重新选择，直接进入连续样本外运行（设计 §7.4 第 2 条）。
+            chosen = str(fixed)
+        decisions.append(chosen)
+        is_records.append({"is_calmar": is_calmar, "is_trades": is_trades})
+        if cache is not None:
+            cache.write_text(
+                json.dumps(
+                    {
+                        "cache_key": key,
+                        "index": fold.index,
+                        "is_calmar": {name: (None if value != value else value) for name, value in is_calmar.items()},
+                        "is_trades": is_trades,
+                        "selected_scale": chosen,
+                    },
+                    ensure_ascii=False,
+                    default=float,
+                ),
+                encoding="utf-8",
+            )
+    oos_cache = None if fold_dir is None else fold_dir / "oos.json"
+    saved = None
+    if oos_cache is not None and resume and oos_cache.is_file():
+        body = json.loads(oos_cache.read_text(encoding="utf-8"))
+        if str(body.get("cache_key", "")) == key and body.get("fold_scales") is not None:
+            saved = body
+    if saved is None:
+        first_scale = decisions[0] if decisions else "normal"
+        scale_plan = {int(fold.oos_start): decisions[index] for index, fold in enumerate(ordered)}
         oos = run_backtest(
             cfg,
             store,
-            factory(chosen),
+            factory(first_scale),
             cost=cost,
-            data_end=fold.oos_end,
-            data_start=fold.oos_start,
+            data_end=ordered[-1].oos_end if ordered else 0,
+            trade_start=ordered[0].oos_start if ordered else 0,
+            scale_plan=scale_plan,
             no_universe=no_universe,
         )
-        record = {
-            "index": fold.index,
-            "is_start": fold.is_start,
-            "is_end": fold.is_end,
-            "oos_start": fold.oos_start,
-            "oos_end": fold.oos_end,
-            "is_calmar": {key: (None if value != value else value) for key, value in is_calmar.items()},
-            "is_trades": is_trades,
-            "selected_scale": chosen,
+        body = {
+            "cache_key": key,
+            "fold_scales": {str(fold.index): decisions[index] for index, fold in enumerate(ordered)},
             "equity_daily": oos.equity_daily,
             "trades": oos.trades,
             "stats": oos.stats,
         }
-        results.append(record)
-        if cache is not None:
-            cache.write_text(json.dumps(record, ensure_ascii=False, default=float), encoding="utf-8")
-    equity = stitch_equity(results)
-    trades = [trade for fold in results for trade in fold.get("trades", [])]
-    stats: dict = {}
-    for fold in results:
-        for key, value in (fold.get("stats") or {}).items():
-            if isinstance(value, (int, float)):
-                stats[key] = stats.get(key, 0) + value
+        if oos_cache is not None:
+            oos_cache.write_text(json.dumps(body, ensure_ascii=False, default=float), encoding="utf-8")
+    fold_scales = {int(index): str(scale) for index, scale in (body.get("fold_scales") or {}).items()}
+    equity_all = list(body.get("equity_daily") or [])
+    trades_all = list(body.get("trades") or [])
+    stats = dict(body.get("stats") or {})
+
+    records: list[dict] = []
+    for index, fold in enumerate(ordered):
+        equity = [
+            row
+            for row in equity_all
+            if int(fold.oos_start) <= int(row.get("trading_day", 0)) <= int(fold.oos_end)
+        ]
+        trades = [
+            trade
+            for trade in trades_all
+            if int(fold.oos_start) <= int(trade.get("entry_trading_day", 0)) <= int(fold.oos_end)
+        ]
+        records.append(
+            {
+                "index": fold.index,
+                "is_start": fold.is_start,
+                "is_end": fold.is_end,
+                "oos_start": fold.oos_start,
+                "oos_end": fold.oos_end,
+                "is_calmar": {
+                    name: (None if value != value else value)
+                    for name, value in is_records[index]["is_calmar"].items()
+                },
+                "is_trades": is_records[index]["is_trades"],
+                "selected_scale": fold_scales.get(
+                    fold.index, decisions[index] if index < len(decisions) else "normal"
+                ),
+                "equity_daily": equity,
+                "trades": trades,
+                "stats": {},
+            }
+        )
     return {
-        "folds": results,
-        "equity_daily": equity,
-        "trades": trades,
+        "folds": records,
+        "equity_daily": equity_all,
+        "trades": trades_all,
         "stats": stats,
         "trials": len(scales),
-        "selected_scale": results[-1]["selected_scale"] if results else "",
-        "metrics": build_metrics(trades, equity, cfg=cfg, stats=stats),
+        "selected_scale": records[-1]["selected_scale"] if records else "",
+        "metrics": build_metrics(trades_all, equity_all, cfg=cfg, stats=stats),
     }
 
 

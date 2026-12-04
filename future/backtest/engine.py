@@ -10,6 +10,7 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 from datetime import datetime, time, timedelta, timezone
+from typing import Mapping, Sequence
 
 import numpy as np
 import pandas as pd
@@ -59,6 +60,12 @@ BEIJING = timezone(timedelta(hours=8))
 
 #: 每月定投金额（规则页 C1：1,000 元按净值单位记账）。
 MONTHLY_DEPOSIT = 1000.0
+
+#: 交易池相关性统计窗口（交易日，设计 §7.1「预热与样本边界」）。
+CORRELATION_WINDOW_DAYS = 60
+
+#: 交易漏斗的状态键（设计 §7.3 健全性报告 S2）。
+FUNNEL_STATES: tuple[str, ...] = ("GATED", "IDLE", "ARMED", "TRIGGERED", "IN_POSITION", "COOLDOWN")
 
 
 def _day_of(value: object) -> int | None:
@@ -350,6 +357,15 @@ class StrategyContextView(StrategyContext):
         del product
         return None
 
+    def active_products(self) -> list[str]:
+        return self._engine.active_products_value()
+
+    def warmed(self, product: str) -> bool:
+        return self._engine.warmed_value(str(product))
+
+    def risk_atr(self, product: str, period: str) -> float:
+        return self._engine.atr_value(str(product), str(period))
+
 
 class BacktestEngine:
     """事件驱动 1H 回测（设计 §7.1）：时序、成交、换月、资金与交易池均与实盘同构。"""
@@ -362,17 +378,26 @@ class BacktestEngine:
         *,
         cost: CostModel,
         data_end: int,
+        history_start: int | None = None,
+        trade_start: int | None = None,
         data_start: int | None = None,
         no_universe: bool = False,
         capital: float = 30000.0,
         calendar: TradingCalendar | None = None,
         products: Sequence[str] | None = None,
+        scale_plan: Mapping[int, str] | None = None,
     ) -> None:
         self.cfg = cfg
         self.store = store
         self.cost = cost
         self.data_end = int(data_end)
-        self.data_start = int(data_start or 0)
+        # 设计 §7.1「预热与样本边界」：history_start 起算指标/Regime/交易池/策略状态；
+        # trade_start 起才允许开仓、记录净值与绩效。`data_start` 为第一代参数名，等价于 trade_start。
+        self.history_start = int(history_start or 0)
+        start = trade_start if trade_start is not None else data_start
+        self.trade_start = int(start or 0)
+        self.data_start = self.trade_start
+        self.scale_plan = sorted((int(day), str(scale)) for day, scale in (scale_plan or {}).items())
         self.no_universe = bool(no_universe)
         self.market = Market(store, cfg, self.data_end)
         self.calendar = calendar or TradingCalendar.load(store.calendar_path)
@@ -400,8 +425,15 @@ class BacktestEngine:
         self.universe_status: dict[str, str] = {}
         self.universe_history: dict[int, dict[str, str]] = {}
         self.universe_decision: dict[str, object] = {}
+        #: 仲裁前信号日志（设计 §7.1 切片等价测试：只比较仲裁前信号）。
+        self.signals_log: list[dict] = []
+        #: 信号漏斗按（交易日, 策略）累计（设计 §7.3 S2）。
+        self.funnel: dict[tuple[int, str], dict] = {}
+        #: 品种预热完成日（设计 §7.1：只由数据与 warmup_bars 决定，与 trade_start 无关）。
+        self._warmup_day: dict[str, int] = {}
         self.stats: dict = {
             "entry_abandon": 0,
+            "pre_trade": 0,
             "gap_over_1r": 0,
             "blocked_exits": 0,
             "margin_peak": 0.0,
@@ -453,13 +485,11 @@ class BacktestEngine:
             if frame is None or frame.empty:
                 continue
             frame = frame.reset_index(drop=True)
-            # 预热：折起点之前的历史保留在 `_frames` 中供指标/Regime 使用，但不进入事件时间线，
-            # 也不产生成交、净值或定投（设计 §5.1 `warmup_bars`、§7.4 第 2 条）。
-            if self.data_start:
-                tradable = frame[frame["trading_day"] >= self.data_start]
-            else:
-                tradable = frame
-            if tradable.empty:
+            # 设计 §7.1「预热与样本边界」：history_start 之前的数据只用于指标/Regime/交易池的起算，
+            # 不进入事件时间线；trade_start 之前的 K 线照常推进策略状态机（信号在仲裁前丢弃，PRE_TRADE）。
+            if self.history_start:
+                frame = frame.loc[frame["trading_day"].ge(int(self.history_start))].reset_index(drop=True)
+            if frame.empty:
                 continue
             self._frames[product] = frame
             self._index_of[product] = {
@@ -467,9 +497,8 @@ class BacktestEngine:
             }
             self._gap[product] = self.market.gap_days(product)
             for index, row in enumerate(frame.itertuples(index=False)):
-                if self.data_start and int(row.trading_day) < self.data_start:
-                    continue
                 self._timeline.setdefault(int(row.datetime), []).append((product, index))
+            self._warmup_day[product] = self._warmup_completion_day(product, frame)
             self._build_day_slots(product, frame)
             daily = self._daily_adjusted(product, frame)
             table = regime_frame(daily, self.cfg.settings.regime, sorted(thetas))
@@ -486,6 +515,89 @@ class BacktestEngine:
             }
             available.append(product)
         self.products = available
+
+    def _warmup_requirements(self, product: str) -> tuple[int, int]:
+        """该品种全部启用策略与交易池统计所需的 (1H 根数, 交易日数)（设计 §7.1）。"""
+        bars_1h = 0
+        bars_1d = 0
+        for strategy in self.strategies.values():
+            if product not in self._products_of(strategy):
+                continue
+            need = strategy.warmup_bars()
+            bars_1h = max(bars_1h, int(need.get("1h", 0) or 0))
+            bars_1d = max(bars_1d, int(need.get("1d", 0) or 0))
+        regime = self.cfg.settings.regime
+        bars_1d = max(
+            bars_1d,
+            int(regime.ema_slow) + int(regime.slope_lookback),
+            int(self.cfg.universe.rules.liq_window_days),
+            CORRELATION_WINDOW_DAYS,
+        )
+        return bars_1h, bars_1d
+
+    def _warmup_completion_day(self, product: str, frame: pd.DataFrame) -> int:
+        """预热完成日：1H 根数与交易日统计窗口同时满足的首个交易日（设计 §7.1）。
+
+        只由数据与 `warmup_bars` 决定，与 `trade_start` 无关；数据不足时返回一个永不满足的日期。
+        """
+        need_1h, need_days = self._warmup_requirements(product)
+        counts = frame.groupby("trading_day", sort=True)["datetime"].count()
+        bars = 0
+        seen_days = 0
+        for day, count in zip(counts.index, counts.to_numpy()):
+            bars += int(count)
+            seen_days += 1
+            if bars >= need_1h and seen_days >= need_days:
+                return int(day)
+        return 99999999
+
+    def _trading(self) -> bool:
+        """当前交易日是否已进入可交易区间（trade_start 起才记录净值与开仓）。"""
+        return int(self.trade_start) <= 0 or int(self.current_day) >= int(self.trade_start)
+
+    def warmed_value(self, product: str) -> bool:
+        """`ctx.warmed()`：该品种全部所需指标已有效（设计 §7.1、§5.1）。"""
+        day = self._warmup_day.get(str(product))
+        return bool(day is not None and int(self.current_day) >= int(day))
+
+    def active_products_value(self) -> list[str]:
+        """当日 ACTIVE 品种（前一交易日日终结果，设计 §4.2）。"""
+        if self.no_universe:
+            return [product for product in self.products if self.warmed_value(product)]
+        return [product for product, status in self.universe_status.items() if status == ACTIVE]
+
+    def _apply_scale_plan(self, day: int) -> None:
+        """折边界只切换尺度，不重置策略状态（设计 §5.14、§7.1）。"""
+        chosen = ""
+        for boundary, scale in self.scale_plan:
+            if int(day) >= int(boundary):
+                chosen = str(scale)
+        if not chosen:
+            return
+        for strategy in self.strategies.values():
+            strategy.set_scale(chosen)
+
+    def _funnel_count(self, strategy: str, day: int, state: str, signals: Sequence) -> None:
+        """信号漏斗按（交易日, 策略）累计，供 sanity S2 使用（设计 §7.3）。"""
+        bucket = self.funnel.setdefault(
+            (int(day), str(strategy)),
+            {**{name: 0 for name in FUNNEL_STATES}, "ENTRY": 0, "EXIT": 0, "PRE_TRADE": 0},
+        )
+        bucket[state] = int(bucket.get(state, 0)) + 1
+        for signal in signals:
+            kind = str(getattr(signal, "kind", ""))
+            if kind:
+                bucket[kind] = int(bucket.get(kind, 0)) + 1
+
+    def _drop_pre_trade(self, signals: Sequence) -> None:
+        """trade_start 之前的信号在进入仲裁前丢弃，计入漏斗 PRE_TRADE（设计 §7.1）。"""
+        for signal in signals:
+            bucket = self.funnel.setdefault(
+                (int(self.current_day), str(signal.strategy)),
+                {**{name: 0 for name in FUNNEL_STATES}, "ENTRY": 0, "EXIT": 0, "PRE_TRADE": 0},
+            )
+            bucket["PRE_TRADE"] = int(bucket.get("PRE_TRADE", 0)) + 1
+        self.stats["pre_trade"] = int(self.stats.get("pre_trade", 0)) + len(signals)
 
     def _daily_adjusted(self, product: str, frame: pd.DataFrame) -> pd.DataFrame:
         """复权日线（Regime 与日线指标只用复权序列，设计 §5.2）。"""
@@ -644,16 +756,21 @@ class BacktestEngine:
             self._handle_roll_rejects()
             self._check_stop(product, real_bar, limits)
             signals.extend(self._settle(product, adj_bar))
-        self._arbitrate(signals, rows)
-        self._mark()
+        if self._trading():
+            self._arbitrate(signals, rows)
+            self._mark()
+        else:
+            # 设计 §7.1：trade_start 之前信号在进入仲裁前丢弃并计入漏斗，不持仓、不计净值。
+            self._drop_pre_trade(signals)
 
     def _start_day(self, day: int) -> None:
         if self.current_day:
             self._end_day()
         self.current_day = int(day)
+        self._apply_scale_plan(int(day))
         self.prev_equity = self.equity
         self.guard.on_new_day(self.prev_equity, trading_day=int(day))
-        if self._is_month_first(int(day)):
+        if self._trading() and self._is_month_first(int(day)):
             self.cash += MONTHLY_DEPOSIT
             self.guard.on_deposit(MONTHLY_DEPOSIT)
             self.equity += MONTHLY_DEPOSIT
@@ -671,7 +788,7 @@ class BacktestEngine:
         day = int(self.current_day)
         next_day = self._next_day()
         closed_days = natural_day_gap(day, next_day) - 1
-        if closed_days >= int(self.cfg.settings.risk.holiday_min_closed_days):
+        if self._trading() and closed_days >= int(self.cfg.settings.risk.holiday_min_closed_days):
             for product, pos in list(self.stops.positions.items()):
                 if pos.phase != INITIAL:
                     continue
@@ -686,7 +803,8 @@ class BacktestEngine:
                     reason=EXIT_HOLIDAY,
                 )
                 self._finalize(pos, fill, EXIT_HOLIDAY)
-        self._snapshot()
+        if self._trading():
+            self._snapshot()
         self._update_universe(day)
         self._plan_rolls(day, next_day)
 
@@ -921,7 +1039,21 @@ class BacktestEngine:
         for strategy in self.strategies.values():
             if product not in self._products_of(strategy) or gap or blocked:
                 continue
-            out.extend(strategy.on_bar(self.ctx, adj_bar))
+            produced = strategy.on_bar(self.ctx, adj_bar)
+            for signal in produced:
+                self.signals_log.append(
+                    {
+                        "strategy": str(signal.strategy),
+                        "product": str(signal.product),
+                        "bar_datetime": int(signal.bar_datetime),
+                        "trading_day": int(adj_bar.trading_day),
+                        "direction": int(signal.direction),
+                        "kind": str(signal.kind),
+                        "scale": str(getattr(signal, "scale", "")),
+                    }
+                )
+            self._funnel_count(strategy.name, int(adj_bar.trading_day), str(strategy.machine.state), produced)
+            out.extend(produced)
         return out
 
     def _submit_exit(self, product: str, reason: str, pos: PositionState, bar: Bar) -> None:
@@ -1112,6 +1244,14 @@ class BacktestEngine:
                         )
                     )
 
+    def _equity_ref(self) -> float:
+        """`E_ref = min(上一交易日结算权益, 近 20 个交易日结算权益均值)`（设计 §4.4）。"""
+        window = int(self.cfg.settings.risk.equity_ref_days)
+        values = [float(row["equity"]) for row in self.equity_daily[-window:]]
+        previous = float(self.prev_equity) if self.prev_equity > 0 else float(self.equity)
+        mean = float(sum(values) / len(values)) if values else previous
+        return float(min(previous, mean))
+
     def _snapshot(self) -> None:
         equity = self._equity()
         self.equity = equity
@@ -1174,8 +1314,13 @@ class BacktestEngine:
                 data_clean=int(day) not in self._gap.get(product, set()),
                 lock_exclude_days=int(lock_days[product]),
                 price=price,
+                exchange=str(self.cfg.universe.products[product].exchange),
+                # 规则 10：预热完成与 trade_start 无关（设计 §7.1、§4.2）。
+                warmed=bool(int(day) >= int(self._warmup_day.get(product, 99999999))),
             )
-            status[product] = evaluate_snapshot(snap, self.cfg, margin_source, int(day)).status
+            status[product] = evaluate_snapshot(
+                snap, self.cfg, margin_source, int(day), equity_ref=self._equity_ref()
+            ).status
         self._lock_days = lock_days
         self.universe_status = status
         self.universe_history[int(day)] = dict(status)
@@ -1335,7 +1480,8 @@ class BacktestEngine:
         fee = self.cost.roundtrip_fee(product, price, spec.multiplier, symbol=new_symbol)
         risk_money = (float(pos.r_price) + slip * spec.price_tick) * spec.multiplier + fee
         r_max = self.risk.r_max(RiskContext(state=self.state, guard_state=self.guard.state))
-        if margin > float(self.cfg.settings.risk.per_lot_margin_cap) or risk_money > r_max:
+        per_lot_cap = float(self._equity_ref()) * float(self.cfg.settings.risk.per_lot_margin_pct)
+        if margin > per_lot_cap or risk_money > r_max:
             self.roll_abort.add(product)  # 风控复核失败 → 只平不开（ROLL_ABORT）
             return
         self._register(
@@ -1381,24 +1527,30 @@ def run_backtest(
     *,
     cost: CostModel,
     data_end: int,
+    history_start: int | None = None,
+    trade_start: int | None = None,
     data_start: int | None = None,
     no_universe: bool = False,
     capital: float = 30000.0,
     calendar: TradingCalendar | None = None,
     products: Sequence[str] | None = None,
+    scale_plan: Mapping[int, str] | None = None,
 ) -> BacktestResult:
-    """构造引擎并运行一次回测（设计 §7.1）。"""
+    """构造引擎并运行一次回测（设计 §7.1）。`data_start` 为第一代参数名，等价于 `trade_start`。"""
     engine = BacktestEngine(
         cfg,
         store,
         strategies,
         cost=cost,
         data_end=data_end,
+        history_start=history_start,
+        trade_start=trade_start,
         data_start=data_start,
         no_universe=no_universe,
         capital=capital,
         calendar=calendar,
         products=products,
+        scale_plan=scale_plan,
     )
     return engine.run()
 

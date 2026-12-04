@@ -238,7 +238,8 @@ class RollMap:
             stop = days[index + 1] if index + 1 < len(days) else None
             mask = pd.Series(True, index=series.index)
             if start is not None:
-                mask &= series["trading_day"] >= start
+                # 换月切段起点（§3.5 第 4 条），不是 trade_start 截断（规则页 Q2）。
+                mask &= series["trading_day"] >= start  # rules:allow-trade-window
             if stop is not None:
                 mask &= series["trading_day"] < stop
             parts.append((contract, series[mask]))

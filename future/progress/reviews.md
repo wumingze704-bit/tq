@@ -643,6 +643,45 @@ scope = kline_and_signal；成交级偏差需任务 5 的 `cta/broker/tq.py`，�
   `pool_exit_days`、`equity_ref_days`、`min_stop_ticks`、`bt_lock_days`、`priority_base`）；阈值未越过规则页第四节
   （V11 PASS）。`cta/universe.py`、`risk.py`、`stops.py`、`guard.py`、`fuse.py`、`portfolio.py`、`strategies/base.py` 均未 import tqsdk。
 - TqSdk 口径：本项为纯逻辑，无 TqSdk 调用；`QuoteMarginSource` 只消费调用方注入的 `quote.margin`（K10 的"每手金额"口径），
+
+## 2026-12-05 任务3 c7 预热与样本边界（第二代，修复 D-GEN1）
+
+- 机械复核：
+  - `guard_run.py --timeout 900 -- pytest tests -q`：**409 passed / 12 xpassed**（退出码 0；无 xfail、无失败）；
+    xpass 全部是 test_sim_broker 的 c8 待改写项（migration.pending_checks 剩余 8 项，owner_check = c8）。
+  - `check_rules.py`：违规 0 / PENDING 0 / 警告 0（R18 已通过，migration.pending_checks 中的 R18 项已移除）。
+  - `verify_progress.py`：FAILURES 0。
+- 实现：
+  - engine 拆分 `history_start` / `trade_start`（`data_start` 保留为第一代别名）；事件时间线从 history_start 起推进，
+    指标、Regime、交易池、策略状态机在 trade_start 之前照常运行；trade_start 之前的信号在仲裁前丢弃并计入漏斗 `PRE_TRADE`；
+    净值、定投、AccountGuard 盯市、节前平仓只在 trade_start 之后执行。
+  - `_warmup_completion_day`：1H 根数与交易日窗口（EMA60+斜率、ATR_d、流动性 20 日、相关性 60 日）同时满足的首个交易日；
+    入池规则 10 使用该结果（与 trade_start 无关），`ctx.warmed()` 同步实现。
+  - walkforward：样本内每折每尺度独立运行（data_end=折样本内结束、trade_start=折样本内起点）选尺度；
+    样本外整段连续运行一次（trade_start=第一折 OOS 起点、data_end=最后一折 OOS 终点），折边界按 `scale_plan` 只 `set_scale`；
+    逐折记录按 OOS 区间切分；缓存键 = 代码提交 + 配置哈希 + 数据清单哈希，键变即重算。
+  - costs：按设计 §7.2 落实 `[broker]` 规则（max(交易所标准比率, fee_ratio) × 成交额、平今 ×3、
+    保证金 = 交易所 + margin_add + 情景压力、品种覆盖节非 nan 优先）；未列出的品种不再报错。
+- 设计一致性（§7.1 预热与样本边界）与对照表：
+
+| 设计条目 | 测试函数 |
+| --- | --- |
+| §7.1 切片等价性（3 个 trade_start） | `tests/test_warmup_boundary.py::test_slice_equivalence_for_three_trade_starts` |
+| §7.1 预热充分性（OOS 第一根指标非 NaN、EMA60 斜率已有效） | `tests/test_warmup_boundary.py::test_warmup_is_sufficient_at_trade_start` |
+| §7.1 新品种自然加入、研究窗口不缩短 | `tests/test_warmup_boundary.py::test_new_product_does_not_shorten_research_window` |
+| §7.1 trade_start 前信号丢弃（PRE_TRADE）、不持仓不计净值 | `tests/test_warmup_boundary.py::test_pre_trade_signals_dropped_and_no_nav` |
+| 回归对照：按起点截断输入的实现会使预热断言失败 | `tests/test_warmup_boundary.py::test_truncating_history_breaks_warmup_regression` |
+| §7.1 样本外连续运行、折界只换尺度 | `tests/test_walkforward.py::test_continuous_oos_and_scale_plan_keep_state` |
+| §7.10 P12 缓存键变化即重算 | `tests/test_walkforward.py::test_cache_key_change_recomputes` |
+| §7.1 样本内每折只读该折结束日及之前 | `tests/test_run_guard.py::test_walkforward_never_reads_beyond_fold_bounds` |
+
+- 量化口径（Q1/Q2）：切片等价与预热充分由上述测试覆盖；未按 trade_start 截断指标输入（R18 通过）。
+  Q3 本次无真实数据回测运行，无 sanity；c11 另行执行。
+- TqSdk 口径：本次改动全离线，无新增联网调用。
+- 数字核对：409/12 取自本次实跑输出；R18 由 check_rules 实跑确认 0 PENDING；V23 的 8 项 pending 全部 owner_check = c8。
+- 缺陷/设计变更：c7 修复 D-GEN1（预热缺失）；无新增 D-xx；无 DC 记录。
+- 结论：c7 通过。
+
   `ScenarioMarginSource` 由任务 5 注入 TqScenario 并在失败时回退告警（K10）。
 - 量化口径（设计 §7.10）：P2/P4（影子账本恢复路径）、P3（bt_lock_days 模拟复位 + flatten_events）、
   P5（scale_usage）、P7（第 13 条次主力换月窗口）、P8（封板容差 2 跳）、P14（相关对只做两两限制）、

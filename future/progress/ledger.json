@@ -1,12 +1,12 @@
 {
   "project": "cta-futures",
   "schema_version": 2,
-  "updated": "2026-12-04",
+  "updated": "2026-12-05",
   "setup_done": true,
   "stage": "build",
   "halt_reason": "",
   "capital_cny": 30000,
-  "last_green_commit": "52c2aff",
+  "last_green_commit": "30881ac",
   "env": {
     "python": "C:/Users/32837/Desktop/tqsdk-python-master/tqsdk-python-master/future/.venv/Scripts/python.exe",
     "python_version": "3.11.9",
@@ -86,111 +86,6 @@
     "date": "2026-12-03",
     "done": true,
     "pending_checks": [
-      {
-        "check": "R18",
-        "owner_task": "3",
-        "owner_check": "c7"
-      },
-      {
-        "check": "pytest::tests/test_costs.py::test_three_scenarios_multiply_slip_and_fee",
-        "owner_task": "3",
-        "owner_check": "c7"
-      },
-      {
-        "check": "pytest::tests/test_costs.py::test_session_open_entry_adds_extra_slippage",
-        "owner_task": "3",
-        "owner_check": "c7"
-      },
-      {
-        "check": "pytest::tests/test_costs.py::test_fill_price_direction",
-        "owner_task": "3",
-        "owner_check": "c7"
-      },
-      {
-        "check": "pytest::tests/test_costs.py::test_per_lot_commission_ignores_price",
-        "owner_task": "3",
-        "owner_check": "c7"
-      },
-      {
-        "check": "pytest::tests/test_costs.py::test_ratio_commission_uses_turnover",
-        "owner_task": "3",
-        "owner_check": "c7"
-      },
-      {
-        "check": "pytest::tests/test_costs.py::test_close_today_uses_trading_day_flag",
-        "owner_task": "3",
-        "owner_check": "c7"
-      },
-      {
-        "check": "pytest::tests/test_costs.py::test_roundtrip_fee_takes_worst_case",
-        "owner_task": "3",
-        "owner_check": "c7"
-      },
-      {
-        "check": "pytest::tests/test_costs.py::test_fee_fallback_marks_quote_commission",
-        "owner_task": "3",
-        "owner_check": "c7"
-      },
-      {
-        "check": "pytest::tests/test_costs.py::test_configured_fee_marks_config",
-        "owner_task": "3",
-        "owner_check": "c7"
-      },
-      {
-        "check": "pytest::tests/test_costs.py::test_margin_rate_fallback_from_snapshot",
-        "owner_task": "3",
-        "owner_check": "c7"
-      },
-      {
-        "check": "pytest::tests/test_costs.py::test_margin_rate_uses_markup",
-        "owner_task": "3",
-        "owner_check": "c7"
-      },
-      {
-        "check": "pytest::tests/test_costs.py::test_unknown_scenario_rejected",
-        "owner_task": "3",
-        "owner_check": "c7"
-      },
-      {
-        "check": "pytest::tests/test_engine.py::test_single_uptrend_hand_calc",
-        "owner_task": "3",
-        "owner_check": "c7"
-      },
-      {
-        "check": "pytest::tests/test_engine.py::test_entry_bar_stop_checked_in_engine",
-        "owner_task": "3",
-        "owner_check": "c7"
-      },
-      {
-        "check": "pytest::tests/test_engine.py::test_risk_reject_matches_live_rules",
-        "owner_task": "3",
-        "owner_check": "c7"
-      },
-      {
-        "check": "pytest::tests/test_engine.py::test_roll_isomorphic_with_roll_plan",
-        "owner_task": "3",
-        "owner_check": "c7"
-      },
-      {
-        "check": "pytest::tests/test_engine.py::test_pool_point_in_time",
-        "owner_task": "3",
-        "owner_check": "c7"
-      },
-      {
-        "check": "pytest::tests/test_engine.py::test_gap_day_has_no_signals",
-        "owner_task": "3",
-        "owner_check": "c7"
-      },
-      {
-        "check": "pytest::tests/test_engine.py::test_determinism_two_runs_identical",
-        "owner_task": "3",
-        "owner_check": "c7"
-      },
-      {
-        "check": "pytest::tests/test_engine.py::test_reentry_after_close",
-        "owner_task": "3",
-        "owner_check": "c7"
-      },
       {
         "check": "pytest::tests/test_sim_broker.py::test_no_same_bar_fill",
         "owner_task": "3",
@@ -283,7 +178,7 @@
         "c4": "pass",
         "c5": "pass",
         "c6": "pass",
-        "c7": "pending",
+        "c7": "pass",
         "c8": "pending",
         "c9": "pending",
         "c10": "pending",

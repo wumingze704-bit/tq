@@ -309,7 +309,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         no_universe=bool(args.no_universe),
     )
     trials = resolve_trials(kind, args.scale)
-    cost = CostModel(cfg.costs, args.cost)
+    cost = CostModel(cfg.costs, args.cost, store.load_contracts())
     store = KlineStore(ROOT / "data")
     products = sorted(
         {product for strategy in build_strategies(cfg, names, "normal", args.strategy_module)
@@ -353,6 +353,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             out_dir=run_dir,
             no_universe=bool(args.no_universe),
             fixed_scales=fixed_scales,
+            products=products,
         )
         trades, equity, stats = outcome["trades"], outcome["equity_daily"], outcome["stats"]
         metrics = outcome["metrics"]
@@ -365,8 +366,16 @@ def main(argv: Sequence[str] | None = None) -> int:
 
         scale = args.scale if args.scale in SCALES else (cfg.strategies.strategies[names[0]].scale or "normal")
         strategies = build_strategies(cfg, names, scale, args.strategy_module)
+        holdout_start = _to_day(((ledger.get("data") or {}).get("holdout") or {}).get("start"))
+        trade_start = holdout_start if scope == "holdout" else 0
         engine = BacktestEngine(
-            cfg, store, strategies, cost=cost, data_end=int(data_end), no_universe=bool(args.no_universe)
+            cfg,
+            store,
+            strategies,
+            cost=cost,
+            data_end=int(data_end),
+            trade_start=trade_start or None,
+            no_universe=bool(args.no_universe),
         )
         result = engine.run()
         trades, equity, stats = result.trades, result.equity_daily, result.stats

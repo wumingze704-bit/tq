@@ -236,7 +236,7 @@ def run_verification(
         start_day = month_add(end_day, -int(months))
         # 两侧比较同一具体合约的真实 1H（数据快照 vs 天勤回放），不含复权拼接差异
         local_frame = local_all[
-            (local_all["trading_day"] >= start_day) & (local_all["trading_day"] <= end_day)
+            (local_all["trading_day"] >= start_day) & (local_all["trading_day"] <= end_day)  # rules:allow-trade-window
         ]
         try:
             collected = _collect(

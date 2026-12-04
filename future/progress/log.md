@@ -372,6 +372,20 @@
     `cta/strategies/base.py` 增加 `set_scale`（只换参数不重置状态）。test_portfolio 14 项。
 - 清理：`migration.pending_checks` 移除 owner_task = "2" 的 31 项（60 → 29，剩余 R18 与任务 3 的项）。
 - 复核：pytest 379 passed / 28 xfailed / 7 xpassed；check_rules 违规 0 / PENDING 3 / 警告 0；
+
+## 2026-12-05 任务3 c7（预热与样本边界）
+
+- 开场：环境 ready（Python 3.11.9 / TqSdk 3.10.6）；schema 2、migration.done；工作区干净；凭据可用（只检测存在性）；
+  无运行中后台作业；全绿基线 pytest 379 passed / 28 xfailed / 7 xpassed、check_rules 违规 0 / PENDING 3（R18）、
+  verify_progress FAILURES 0；`last_green_commit` 更新为 30881ac。
+- c7（修复 D-GEN1）：engine 拆分 history_start / trade_start、事件时间线从最早数据推进、trade_start 前信号 PRE_TRADE、
+  净值/定投/盯市只在 trade_start 后；`ctx.warmed()` 与入池规则 10 按 warmup 完成日；walkforward 样本外整段连续运行、
+  折边界只 set_scale、缓存键（提交+配置+数据清单）；costs 落实 §7.2 `[broker]` 规则。
+- 测试：新增 tests/test_warmup_boundary.py（5 项，含回归对照）、test_walkforward 连续样本外与缓存键各 1 项；
+  R18 通过并从 migration.pending_checks 移除。
+- 复核：pytest 386 passed / 21 xfailed / 14 xpassed；check_rules 违规 0 / PENDING 0 / 警告 0；verify_progress FAILURES 0。
+- 提交：见下一条提交（`future: 任务3 c7 ...`）。
+
   verify_progress V1~V23 全 PASS、FAILURES 0。无新缺陷、无设计变更、未作废研究判定。
 - ledger：tasks."2".status = done（c1~c9 全 pass）；stage 保持 build，下一项为任务 3（c7~c11）。
 

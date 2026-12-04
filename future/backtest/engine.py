@@ -24,6 +24,7 @@ from cta.clock import TradingCalendar, from_ns
 from cta.config import Config
 from cta.data.quality import suspicious_jump_days
 from cta.data.roll import RollConfig, RollMap, roll_plan, shift_price_across_roll
+from cta.data.sync import product_of
 from cta.data.term import (
     annualized_roll_yield,
     expiry_days,
@@ -1719,10 +1720,21 @@ class BacktestEngine:
         return bool(oi_current > 0.0 and oi_next >= ratio * oi_current)
 
     def _contracts_of(self, product: str) -> tuple[str, ...]:
+        """该品种本地库中可用的全部具体合约（设计 §3.2 次主力候选，含未进入主连序列的合约）。"""
+        names: set[str] = set()
         frame = self.market.daily(product)
-        if frame.empty:
-            return ()
-        return tuple(sorted({str(name) for name in frame["contract"].unique() if str(name)}))
+        if not frame.empty:
+            names |= {str(name) for name in frame["contract"].unique() if str(name)}
+        for symbol in self.market.contracts:
+            name = str(symbol)
+            if "@" in name or product_of(name) != str(product):
+                continue
+            if (
+                self.store.kline_path(name, "1d").is_file()
+                or self.store.kline_path(name, "1h").is_file()
+            ):
+                names.add(name)
+        return tuple(sorted(names))
 
     def _main_at(self, product: str, day: int) -> str:
         rolls = self.market.roll.rolls(product, self.data_end)

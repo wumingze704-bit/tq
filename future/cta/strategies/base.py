@@ -152,6 +152,9 @@ class Strategy(ABC):
     def on_bar(self, ctx: StrategyContext, bar: Bar) -> list[Signal]:
         """已结算 K 线到达时返回信号列表（设计 §5.1 收盘决策）。"""
 
+    def on_day_end(self, ctx: StrategyContext, trading_day: int) -> None:
+        """日终计算（设计 §5.1：E 排名、I 展期判定）：默认无操作。"""
+
     def on_position_closed(self, pos: PositionState) -> None:
         """持仓平仓后的钩子（默认进入 COOLDOWN）。"""
 

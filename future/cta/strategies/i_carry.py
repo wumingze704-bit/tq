@@ -23,6 +23,7 @@ from cta.models import Bar, PositionState, Signal
 from cta.strategies.base import (
     COOLDOWN,
     GATED,
+    IDLE,
     IN_POSITION,
     STATES,
     TRIGGERED,
@@ -181,6 +182,8 @@ class CarryStrategy(Strategy):
             return []
         if machine.state == COOLDOWN:
             machine.on_cooldown_end()
+        if machine.state == IDLE:
+            machine.arm()               # 候选有效 → ARMED（设计 §5.1 状态机）
 
         atr = float(ctx.atr(bar.product, "1h"))
         line = _tail(ema(frame["close"].astype(float), self.ema_1h))

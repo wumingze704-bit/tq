@@ -1150,3 +1150,35 @@ WARN 的唯一来源是 S5（单一拒绝原因占比 > 80%）：A/B/C/G 为 `RE
 | §5.11 期限结构 F | `cta/data/term.py` | `tests/test_term.py` |
 | §7.1 预热与样本边界 | `backtest/engine.py::_warmup_completion_day`、`_prepare` | `tests/test_warmup_boundary.py` |
 
+
+
+## 2026-12-05 独立安全审查（00-排查）缺陷与修复
+
+审查范围：A1~A4、B1~B15、C（P1~P34，scripts/audit.py X1~X10）。以下缺陷均已 CLOSED，
+修复提交见 `progress/audits/AUDIT_20261205.md`；复现测试在 `tests/test_audit_fixes.py` 与
+`tests/test_audit.py`。
+
+| 编号 | 状态 | 问题 | 修复位置 | 复现测试 |
+| --- | --- | --- | --- | --- |
+| D-36 | CLOSED | Walk-Forward 折窗口取全部候选品种主连首日的最大值（最晚上市品种把研究窗口推后、退市品种把终点提前），违反 §3.10 第 6 条与 §7.1（P11）；全市场运行时折数为 0 | `backtest/run.py:research_window_days`（用 `ledger.data.research_start` 固定窗口） | `test_research_window_is_fixed_and_ignores_late_listings` |
+| D-37 | CLOSED | 回测保证金率把当根成交价当作 `pre_settlement` 反算（§7.2 要求用快照的 margin 与 pre_settlement），历史价差被混入保证金率，规则 7 与交易池规则 2 口径不一致（P10） | `backtest/engine.py:_facts`、`_maybe_execute_roll` | `test_engine_margin_uses_snapshot_rate_not_bar_price` |
+| D-38 | CLOSED | 开仓校验未使用 `E_ref`（`ArbitrationContext` 未传 `equity_ref`），且 `_equity_ref` 用上一日结算权益、晚一天，违反 §4.4/§4.5 与 C4 | `cta/portfolio.py:ArbitrationContext`、`backtest/engine.py:_snapshot/_equity_ref/_arbitrate` | `test_risk_context_receives_equity_ref`、`test_engine_equity_ref_comes_from_guard` |
+| D-39 | CLOSED | 回测未执行 §4.3 月度相关对复核（`RiskContext.correlation_pairs` 恒为空），相关对限额失效 | `backtest/engine.py:_update_correlation`（月末复权日收益相关，作用于之后交易日） | `test_month_end_correlation_pairs_are_computed` |
+| D-40 | CLOSED | 交易池规则 6 把任意 `high == low` 的 1H 当封板（缺"距涨跌停 ≤ 2 跳"），过度剔除与错误顺延（§4.2） | `backtest/engine.py:Market.locked_recent`、`_update_universe` | `test_locked_recent_requires_limit_distance` |
+| D-41 | CLOSED | 交易池规则 7 只看当日是否有缺口/跳变，未回看 `data_clean_days`（20）日（§4.2） | `backtest/engine.py:_update_universe` | `test_rule7_looks_back_full_window_not_only_today` |
+| D-42 | CLOSED | PRICE_SPIKE 熔断在回测中跳过了整个策略调用，平仓信号一并被吞（§4.8 只禁开仓） | `backtest/engine.py:_settle`（仍调用策略，只过滤 ENTRY） | `test_price_spike_blocks_entries_but_not_exits` |
+| D-43 | CLOSED | 平今规避未集中执行：时间止损与未自行延后的策略退出可当日平仓（§4.6、§1.4 第 6 条） | `backtest/engine.py:_arbitrate/_submit_exit/_flush_deferred_exit` | `test_same_day_strategy_exit_is_deferred`；并修正 `test_single_uptrend_hand_calc` 的手算预期 |
+| D-44 | CLOSED | 规则 13 附加"换月表 5 个交易日内"条件，OI 已交叉但换月表未切换时仍开旧合约（§4.5 第 13 条） | `backtest/engine.py:_compute_roll_block`（用 `select_next_contract` + OI 比） | `test_roll_block_uses_next_contract_oi_without_upcoming_switch` |
+| D-45 | CLOSED | 规则 1 缺"非交割月前一个月"判定（§4.2） | `cta/universe.py:evaluate_snapshot`、`_month_before` | `test_rule1_excludes_month_before_delivery_even_if_more_than_30_days` |
+| D-46 | CLOSED | 预热完成日忽略 `warmup_bars()` 的 `h4` 需求（§7.1、§5.1），H4 尺度策略可能被过早判为已预热 | `backtest/engine.py:_warmup_requirements` | `test_warmup_requirements_include_h4` |
+| D-47 | CLOSED | `RollMap._traded` 读取换月价差样本时未传 `end`，实际读取越过 `data_end`（§7.1、S6） | `cta/data/roll.py`（`end` 贯穿 `_traded/gap_between_detail/gap_between/last_close_before`） | `test_roll_traded_series_respects_end`；X8 PASS |
+| D-48 | CLOSED | `BacktestMarginSource` 在合约 `expire_datetime` 非数值或缺失时无法回退保证金率（`inf < inf` 永假） | `cta/universe.py:BacktestMarginSource._snapshot_rate` | `test_same_day_strategy_exit_is_deferred` 的运行前置（交易池规则 2 通过） |
+| D-49 | CLOSED | `risk_period=h4` 的持仓在 1H 结算时把 1H ATR 传给 StopManager（吊灯线应使用 H4 ATR 且只在 H4 结算更新），导致吊灯过紧、过早离场（§4.6、C5） | `backtest/engine.py:_risk_atr_value/_h4_settled/_settle` | `test_risk_atr_uses_h4_and_updates_on_h4_settlement` |
+| D-50 | CLOSED | 回测未执行 §4.5"成交后核对"（`margin_over_cap` 只定义未调用） | `backtest/engine.py:_apply_fill` | `test_engine_records_margin_over_cap_after_fill` |
+| D-51 | CLOSED | `meta.scale_usage` 只有笔数占比，缺"实际使用尺度的时间占比"（§5.14、§7.3） | `backtest/engine.py:_snapshot/_scale_for`、`backtest/run.py`、`backtest/metrics.py` | `test_scale_usage_time_covers_every_trading_day` |
+| D-52 | CLOSED | `backtest.run` 缺 `--config-dir`（计划 3 §二.8、计划 4 第 5 步的变体轮次无法运行） | `backtest/run.py:apply_variant_config/main/_write_run`（只允许 strategies.toml，meta 记录目录与 SHA256） | `test_apply_variant_config_only_strategies` |
+
+
+
+机械复核（修复后）：pytest 512 passed；check_rules 违规 0 / PENDING 0 / 警告 0；
+verify_progress V1~V23 全 PASS；`scripts/audit.py --all` 结果见 `progress/audits/AUDIT_20261205.md`。

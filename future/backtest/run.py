@@ -292,6 +292,37 @@ def _write_run(
     )
 
 
+def research_window_days(
+    ledger: Mapping[str, object], calendar_days: Sequence[int], data_end: int
+) -> list[int]:
+    """研究窗口的交易日：`[ledger.data.research_start, data_end]`（设计 §3.10 第 6 条、§7.1）。
+
+    研究窗口固定，不随最晚上市品种收缩（P11）；品种在可交易起点之前不参与，由预热规则自然处理。
+    """
+    data = ledger.get("data") or {}
+    start = _to_day(data.get("research_start"))  # type: ignore[union-attr]
+    if start <= 0:
+        start = int(min(calendar_days)) if calendar_days else 0
+    return [int(day) for day in calendar_days if int(start) <= int(day) <= int(data_end)]
+
+
+def apply_variant_config(raw: Mapping[str, object], path: str | Path) -> dict:
+    """变体轮次配置：目录内只允许 `strategies.toml`，只覆盖策略参数（计划 4 第 5 步）。"""
+    import tomllib
+
+    variant = Path(path)
+    if not variant.is_dir():
+        raise ValueError(f"--config-dir 目录不存在：{variant}")
+    names = sorted(item.name for item in variant.iterdir() if item.is_file())
+    if names != ["strategies.toml"]:
+        raise ValueError("--config-dir 目录内只允许 strategies.toml")
+    with (variant / "strategies.toml").open("rb") as handle:
+        data = tomllib.load(handle)
+    body = dict(raw)
+    body["strategies"] = data
+    return body
+
+
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="本地事件驱动 1H 回测（设计 §7.1–§7.5）")
     parser.add_argument("--round", default="diag", help="轮次 ID 或 diag")
@@ -305,6 +336,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--final", action="store_true")
     parser.add_argument("--no-universe", action="store_true", dest="no_universe")
     parser.add_argument("--strategy-module", default=None, dest="strategy_module")
+    parser.add_argument("--config-dir", default=None, dest="config_dir")
     parser.add_argument("--seed", type=int, default=0)
     return parser.parse_args(argv)
 
@@ -323,6 +355,23 @@ def main(argv: Sequence[str] | None = None) -> int:
     frozen_dir = (ROOT / args.frozen) if args.frozen else None
     config_dir = (frozen_dir / "config") if frozen_dir is not None else (ROOT / "config")
     raw = read_config_dir(config_dir)
+    variant_path: Path | None = None
+    variant_sha = ""
+    if args.config_dir:
+        if frozen_dir is not None:
+            print("backtest.run: --config-dir 不能与 --frozen 同时使用")
+            return 2
+        variant_path = Path(args.config_dir)
+        if not variant_path.is_absolute():
+            variant_path = ROOT / variant_path
+        try:
+            raw = apply_variant_config(raw, variant_path)
+        except ValueError as exc:
+            print(f"backtest.run: {exc}")
+            return 2
+        from cta.config import compute_sha256
+
+        variant_sha = compute_sha256(variant_path / "strategies.toml")
     cfg = (
         load_runtime(frozen_dir, ROOT / "config")
         if frozen_dir is not None
@@ -371,18 +420,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     trading_days: list[int] = []
     if args.mode == "wf":
         from cta.clock import TradingCalendar
-        from cta.data.roll import RollMap
 
         calendar_days = list(TradingCalendar.load(store.calendar_path).days)
-        roll_map = RollMap(store)
-        spans = []
-        for name in products:
-            main = store.load(roll_map.main_symbol(name), "1h", end=int(data_end))
-            if not main.empty:
-                spans.append((int(main["trading_day"].min()), int(main["trading_day"].max())))
-        start = max(span[0] for span in spans) if spans else 0
-        stop = min(span[1] for span in spans) if spans else int(data_end)
-        days = [day for day in calendar_days if start <= day <= min(stop, int(data_end))]
+        days = research_window_days(ledger, calendar_days, int(data_end))
         folds = make_folds(days)
         if not folds:
             print("backtest.run: 数据不足，无法切分 Walk-Forward 折")
@@ -495,6 +535,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             "sanity": sanity["verdict"],
             "flatten_events": list(stats.get("flatten_events") or []),
             "scale_usage": dict(stats.get("scale_usage") or {}),
+            "scale_usage_time": dict(stats.get("scale_usage_time") or {}),
             "is_trades_by_fold": dict(stats.get("is_trades_by_fold") or {}),
             "penalty_folds": int(stats.get("penalty_folds", 0) or 0),
             "sanity_verdict": sanity["verdict"],
@@ -525,9 +566,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         "scale_usage": dict(stats.get("scale_usage") or {}),
         "is_trades_by_fold": dict(stats.get("is_trades_by_fold") or {}),
         "penalty_folds": int(stats.get("penalty_folds", 0) or 0),
+        "config_dir": "" if variant_path is None else str(variant_path),
+        "config_dir_sha256": variant_sha,
         "folds": fold_ranges,
     }
     _write_run(run_dir, metrics=metrics, trades=trades, equity=equity, meta=meta, config_dir=config_dir)
+    if variant_path is not None:
+        # 设计/计划 4 第 5 步：run 目录记录变体配置副本与其 SHA256
+        snapshot = run_dir / "config_snapshot" / "strategies.toml"
+        shutil.copy2(variant_path / "strategies.toml", snapshot)
     # 设计 §7.3 S2/S3 与任务 4 c5：把信号漏斗按（交易日, 策略）落盘，便于核对每月 TRIGGERED。
     funnel = stats.get("funnel") or []
     (run_dir / "funnel.json").write_text(

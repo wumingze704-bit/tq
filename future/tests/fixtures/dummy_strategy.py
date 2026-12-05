@@ -78,6 +78,41 @@ class DummyStrategy(Strategy):
         )
 
 
+class SignalOnlyStrategy(Strategy):
+    """只出信号、不受持仓影响的哑策略（00-排查 X1 的仲裁前信号比较用）。
+
+    每根已结算 1H 在 `ATR` 可用时发出 `ENTRY`，**不读取持仓**，因此不同 `trade_start`
+    的运行在重叠区间的仲裁前信号必须逐条相同（设计 §7.1 切片等价性）。
+    """
+
+    name = "SIG"
+    PRODUCTS = PRODUCTS
+
+    def warmup_bars(self) -> dict[str, int]:
+        return {"1h": LOOKBACK + 30, "1d": 30}
+
+    def on_bar(self, ctx: StrategyContext, bar: Bar) -> list[Signal]:
+        atr = ctx.atr(bar.product, "1h")
+        if not math.isfinite(atr) or atr <= 0.0:
+            return []
+        direction = 1 if bar.close >= bar.open else -1
+        return [
+            entry_signal(
+                strategy=self.name,
+                scale=self.scale,
+                product=bar.product,
+                period="1h",
+                direction=direction,
+                bar_datetime=bar.datetime,
+                ref_price=float(bar.close),
+                atr=float(atr),
+                stop_price=float(bar.close) - direction * STOP_ATR * float(atr),
+                score=0.5,
+                reason="SIG_ONLY",
+            )
+        ]
+
+
 #: 命令行约定：`--strategy-module tests.fixtures.dummy_strategy` 需要模块导出 `Strategy`。
 Strategy = DummyStrategy
 

@@ -161,6 +161,7 @@ def build_metrics(
         defaults = {
             "flatten_events": list(stats.get("flatten_events") or []),
             "scale_usage": dict(stats.get("scale_usage") or {}),
+            "scale_usage_time": dict(stats.get("scale_usage_time") or {}),
             "is_trades_by_fold": dict(stats.get("is_trades_by_fold") or {}),
             "penalty_folds": int(stats.get("penalty_folds", 0) or 0),
         }

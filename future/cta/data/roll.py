@@ -121,9 +121,11 @@ class RollMap:
         return RollEvent(product=product, trading_day=int(trading_day), old=previous, new=str(underlying), gap=gap)
 
     # -- 价差与前复权 ---------------------------------------------------------
-    def last_close_before(self, contract: str, trading_day: int, period: str = "1h") -> float | None:
+    def last_close_before(
+        self, contract: str, trading_day: int, period: str = "1h", end: int | None = None
+    ) -> float | None:
         """该合约在 `trading_day` 之前最后一根有成交 1H 的收盘价（设计 §3.5 第 3 条）。"""
-        series = self._traded(contract, period)
+        series = self._traded(contract, period, end)
         if series.empty:
             return None
         usable = series[series["trading_day"] < int(trading_day)]
@@ -138,16 +140,17 @@ class RollMap:
         trading_day: int,
         period: str = "1h",
         lookback: int = GAP_SEARCH_DAYS,
+        end: int | None = None,
     ) -> tuple[float, bool]:
         """换月日 d 的价差 `gap = close_Y − close_X`（设计 §3.5 第 3 条）。
 
         优先取 d 之前 `lookback` 个交易日内 X 与 Y 都有成交的最近**同一根** 1H（起点相同）的收盘价；
         找不到时退回各自最后一根有成交 1H 的收盘价，第二个返回值为 True（计入数据报告
-        `roll_gap_fallback`）。缺数据时返回 `(0.0, True)`。
+        `roll_gap_fallback`）。缺数据时返回 `(0.0, True)`。`end` 为本折的数据读取上限（§7.1）。
         """
         day = int(trading_day)
-        old_traded = self._traded(old, period)
-        new_traded = self._traded(new, period)
+        old_traded = self._traded(old, period, end)
+        new_traded = self._traded(new, period, end)
         if old_traded.empty or new_traded.empty:
             return 0.0, True
         days = sorted(
@@ -162,23 +165,25 @@ class RollMap:
             if not common.empty:
                 row = common.sort_values("datetime").iloc[-1]
                 return float(row["close_new"]) - float(row["close_old"]), False
-        old_close = self.last_close_before(old, day, period)
-        new_close = self.last_close_before(new, day, period)
+        old_close = self.last_close_before(old, day, period, end)
+        new_close = self.last_close_before(new, day, period, end)
         if old_close is None or new_close is None:
             return 0.0, True
         return float(new_close - old_close), True
 
-    def gap_between(self, old: str, new: str, trading_day: int, period: str = "1h") -> float:
+    def gap_between(
+        self, old: str, new: str, trading_day: int, period: str = "1h", end: int | None = None
+    ) -> float:
         """换月日价差（设计 §3.5 第 3 条）；是否回退见 `gap_between_detail`。"""
-        return self.gap_between_detail(old, new, trading_day, period)[0]
+        return self.gap_between_detail(old, new, trading_day, period, end=end)[0]
 
-    def _traded(self, contract: str, period: str) -> pd.DataFrame:
+    def _traded(self, contract: str, period: str, end: int | None = None) -> pd.DataFrame:
         """该合约的有成交行（`volume > 0`）：无成交行的收盘价是占位/陈旧价（规则页 K4）。"""
-        key = (str(contract), str(period))
+        key = (str(contract), str(period), None if end is None else int(end))
         cached = self._traded_cache.get(key)
         if cached is not None:
             return cached
-        series = self.store.load(contract, period)
+        series = self.store.load(contract, period, end=end)
         out = series if series.empty else series[series["volume"] > 0]
         self._remember(self._traded_cache, key, out)
         return out
@@ -191,7 +196,7 @@ class RollMap:
         for _, row in frame.iterrows():
             day, contract = int(row["trading_day"]), str(row["contract"])
             if previous is not None and contract != previous:
-                gap, fallback = self.gap_between_detail(previous, contract, day, period)
+                gap, fallback = self.gap_between_detail(previous, contract, day, period, end=end)
                 out.append(
                     {"trading_day": day, "old": previous, "new": contract, "gap": gap, "fallback": fallback}
                 )
@@ -257,7 +262,7 @@ class RollMap:
             # 供换月价差（_traded）复用，避免同一合约按每个换月重复读 CSV（D-31）。
             self._remember(
                 self._traded_cache,
-                (str(contract), str(period)),
+                (str(contract), str(period), None if end is None else int(end)),
                 series if series.empty else series[series["volume"] > 0],
             )
             return series

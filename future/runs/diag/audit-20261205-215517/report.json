@@ -1,0 +1,11 @@
+[
+  {
+    "id": "X7",
+    "status": "PASS",
+    "detail": "修改参数后缓存键变化且 fold 结果重新计算（未复用旧缓存）",
+    "data": {
+      "key_before": "0aed0f45c4af31c6",
+      "key_after": "f67963a1484ab629"
+    }
+  }
+]

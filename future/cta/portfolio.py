@@ -42,6 +42,8 @@ class ArbitrationContext:
     overlay_max_products: int | None = None
     fuse_global_block: bool = False
     fuse_blocked_products: frozenset[str] = frozenset()
+    equity_ref: float | None = None                       # E_ref（02 §4.4）：比例限额的唯一口径
+    correlation_pairs: frozenset[frozenset[str]] = frozenset()  # 月度相关对（02 §4.3）
 
     def risk_context(self) -> RiskContext:
         return RiskContext(
@@ -56,6 +58,8 @@ class ArbitrationContext:
             strategy_allow_open=self.strategy_allow_open,
             strategy_max_slots=self.strategy_max_slots,
             cluster_overrides=self.cluster_overrides,
+            equity_ref=self.equity_ref,
+            correlation_pairs=self.correlation_pairs,
         )
 
 

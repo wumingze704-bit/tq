@@ -1,0 +1,100 @@
+[
+  {
+    "id": "X5",
+    "status": "PASS",
+    "detail": "HALT_NEW / 策略暂停 / LOCKED 恢复路径可达，S4 未误报",
+    "data": {
+      "failures": [],
+      "s4_detects_stall": true
+    }
+  },
+  {
+    "id": "X9",
+    "status": "PASS",
+    "detail": "未作废运行 0 个：sanity 均非 FAIL，S8 异常均有排查结论",
+    "data": {
+      "checked": 0,
+      "problems": []
+    }
+  },
+  {
+    "id": "X10",
+    "status": "PASS",
+    "detail": "5 个品种 × 开/平/平今 的手续费与 §7.2 手算一致",
+    "data": {
+      "checked": [
+        {
+          "product": "AP",
+          "symbol": "CZCE.AP701",
+          "expected": {
+            "OPEN": 6.016,
+            "CLOSE": 6.016,
+            "CLOSETODAY": 18.048000000000002
+          },
+          "got": {
+            "OPEN": 6.016,
+            "CLOSE": 6.016,
+            "CLOSETODAY": 18.048000000000002
+          }
+        },
+        {
+          "product": "CF",
+          "symbol": "CZCE.CF701",
+          "expected": {
+            "OPEN": 7.825000000000001,
+            "CLOSE": 7.825000000000001,
+            "CLOSETODAY": 23.475
+          },
+          "got": {
+            "OPEN": 7.825000000000001,
+            "CLOSE": 7.825000000000001,
+            "CLOSETODAY": 23.475
+          }
+        },
+        {
+          "product": "CJ",
+          "symbol": "CZCE.CJ701",
+          "expected": {
+            "OPEN": 3.0,
+            "CLOSE": 3.0,
+            "CLOSETODAY": 9.0
+          },
+          "got": {
+            "OPEN": 3.0,
+            "CLOSE": 3.0,
+            "CLOSETODAY": 9.0
+          }
+        },
+        {
+          "product": "CY",
+          "symbol": "CZCE.CY701",
+          "expected": {
+            "OPEN": 10.482500000000002,
+            "CLOSE": 10.482500000000002,
+            "CLOSETODAY": 31.447500000000005
+          },
+          "got": {
+            "OPEN": 10.482500000000002,
+            "CLOSE": 10.482500000000002,
+            "CLOSETODAY": 31.4475
+          }
+        },
+        {
+          "product": "FG",
+          "symbol": "CZCE.FG701",
+          "expected": {
+            "OPEN": 1.9999999999999998,
+            "CLOSE": 1.9999999999999998,
+            "CLOSETODAY": 5.999999999999999
+          },
+          "got": {
+            "OPEN": 1.9999999999999998,
+            "CLOSE": 1.9999999999999998,
+            "CLOSETODAY": 6.0
+          }
+        }
+      ],
+      "bad": []
+    }
+  }
+]

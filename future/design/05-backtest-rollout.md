@@ -125,9 +125,10 @@ broker_margin_rate = nan
 参数选择目标函数（样本内）：
 
 ```text
-objective      = Calmar_IS × (1 − sensitivity) − penalty_trades    （Calmar_IS ≤ 0 时 objective = Calmar_IS）
-sensitivity    = max over 可调参数 × {+20%, −20%} of max(0, (Calmar_base − Calmar_pert) / |Calmar_base|)
+objective      = Calmar_IS − penalty_trades          （Calmar_IS ≤ 0 时 objective = Calmar_IS）
 penalty_trades = 0.5（单策略全池样本内交易笔数 < 100 时），否则 0
+# sensitivity（参数平原）在选中尺度之后按 §7.4 第 4 条在拼接样本外上计算并报告，
+# 它是 §7.5 的强制验收条件，不参与折内尺度选择（选择阶段尚无"选中尺度"）。
 ```
 
 可调参数与扰动规则见 §7.4 第 3 条。

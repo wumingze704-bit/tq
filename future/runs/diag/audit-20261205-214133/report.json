@@ -1,0 +1,18 @@
+[
+  {
+    "id": "X1",
+    "status": "PASS",
+    "detail": "切片等价：3 个 trade_start 的仲裁前信号逐条一致",
+    "data": {
+      "products": [
+        "c",
+        "m"
+      ],
+      "window": [
+        20241106,
+        20260529
+      ],
+      "mismatches": []
+    }
+  }
+]

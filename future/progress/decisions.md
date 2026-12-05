@@ -193,3 +193,16 @@ P1 71.5s、P2 61.8s、P4 5.8s、P5 223.2s、P6 6.6s、P7 10.7s、P8 9.5s、P9 57
 - 影响的设计章节：`00-overview.md` §2.6、`03-strategy.md` §5.1、§5.7、§5.9。
 - 不涉及规则页第四节的不可变约束。
 
+
+
+## DC-11 目标函数的 sensitivity 与折内尺度选择（2026-12-05）
+
+- 问题：§7.2 把目标函数写成 `Calmar_IS × (1 − sensitivity) − penalty_trades`，但 §7.4 第 3 条把扰动定义为
+  "**选中尺度**的取值 × (1 ± 20%)"，第 4 条又把参数平原定义在"拼接样本外"上。选择尺度之前不存在
+  "选中尺度"，选择阶段无法定义 sensitivity，设计自相矛盾。
+- 证据：`backtest/walkforward.py:pick_scale` 以 `sensitivity_value=0` 调用 `objective`；参数平原由
+  `--perturb` 诊断（`backtest/walkforward.py`、`backtest/run.py`）在拼接样本外上计算并写入 run 目录。
+- 改法：§7.2 明确 objective 中的 sensitivity 是 §7.4 第 4 条的参数平原诊断（选中尺度 ±20%、拼接样本外），
+  在尺度选择之后计算并报告；折内尺度选择用 `Calmar_IS − penalty_trades`。§7.4 第 4 条仍是 §7.5 的
+  强制验收条件，门槛不放松。
+- 影响章节：`05-backtest-rollout.md` §7.2、§7.4 第 4 条。

@@ -199,17 +199,19 @@ def test_single_uptrend_hand_calc(tmp_path: Path) -> None:
     trade = result.trades[0]
     # 09:00 收盘 = 3000 + 6×26 = 3156；10:00 开盘同价 3156，开仓滑点 1 跳 → 3157
     assert trade["entry_price"] == pytest.approx(3157.0)
-    # 13:30 收盘 = 3000 + 6×29 = 3174；14:00 开盘同价，平仓滑点 1 跳 → 3173
-    assert trade["exit_price"] == pytest.approx(3173.0)
+    # 设计 §4.6 平今规避：13:30 的策略退出延后到下一交易日 09:00 结算，10:00 开盘成交。
+    # 次日 10:00 开盘 = 3000 + 6×31 = 3186，平仓滑点 1 跳 → 3185
+    assert trade["exit_price"] == pytest.approx(3185.0)
     assert trade["entry_trading_day"] == days_int[5]
+    assert trade["exit_trading_day"] == days_int[6]
     assert trade["exit_reason"] == "STRATEGY"
     model = CostModel(CFG.costs, "base", store.load_contracts())
     fees = (
         model.commission(PRODUCT, 3157.0, 10.0, "OPEN", symbol=OLD).commission
-        # 同日平仓按平今费率（设计 §7.2 平今判定）
-        + model.commission(PRODUCT, 3173.0, 10.0, "CLOSE", symbol=OLD, is_close_today=True).commission
+        # 平仓发生在下一交易日，按平昨费率（设计 §7.2 平今判定按交易日）
+        + model.commission(PRODUCT, 3185.0, 10.0, "CLOSE", symbol=OLD).commission
     )
-    assert trade["pnl"] == pytest.approx((3173.0 - 3157.0) * 10.0 - fees)
+    assert trade["pnl"] == pytest.approx((3185.0 - 3157.0) * 10.0 - fees)
     assert trade["r_multiple"] == pytest.approx(trade["pnl"] / trade["r_money"])
 
 

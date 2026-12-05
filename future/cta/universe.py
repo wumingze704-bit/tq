@@ -37,6 +37,14 @@ def _day_gap(start_day: int, end_day: int) -> int:
     return (end - start).days
 
 
+def _month_before(day: int) -> int:
+    """YYYYMMDD → 上一个月的 YYYYMM（设计 §4.2 规则 1：交割月前一个月）。"""
+    year, month = divmod(int(day) // 100, 100)
+    if month == 1:
+        return (year - 1) * 100 + 12
+    return year * 100 + (month - 1)
+
+
 @dataclass(frozen=True)
 class DailySnapshot:
     """单品种在日终筛选时刻可得的全部输入（设计 §4.2 口径）。
@@ -153,7 +161,7 @@ class BacktestMarginSource(MarginSource):
                 expire_value = math.inf if expire is None else float(expire)  # type: ignore[arg-type]
             except (TypeError, ValueError):
                 expire_value = math.inf
-            if expire_value < best_expire:
+            if best is None or expire_value < best_expire:
                 best, best_expire = (margin_value, settlement_value, multiple_value), expire_value
         rate = math.nan
         if best is not None:
@@ -312,7 +320,15 @@ def evaluate_snapshot(
         excluded = True
     else:
         gap = _day_gap(trading_day, snap.expire_day)
-        if gap <= rules.min_days_to_expiry:
+        delivery_month = int(snap.expire_day) // 100
+        current_month = int(trading_day) // 100
+        in_delivery = current_month == delivery_month
+        in_month_before = current_month == _month_before(int(snap.expire_day))
+        if in_delivery or in_month_before:
+            # 设计 §4.2 规则 1：交割月与其前一个月不可作为主力开仓。
+            verdicts["1_expiry"] = "delivery_window"
+            excluded = True
+        elif gap <= rules.min_days_to_expiry:
             verdicts["1_expiry"] = f"expires_in_{gap}d"
             excluded = True
         else:

@@ -1,0 +1,28 @@
+[
+  {
+    "id": "X6",
+    "status": "PASS",
+    "detail": "两次运行的 trades 与 metrics.summary 完全一致",
+    "data": {
+      "trades": 51,
+      "trades_equal": true,
+      "metrics_equal": true
+    }
+  },
+  {
+    "id": "X7",
+    "status": "FAIL",
+    "detail": "ConfigError: C4：caution_r_pct 0.0133 不得高于 per_trade_pct 0.01",
+    "data": {}
+  },
+  {
+    "id": "X8",
+    "status": "PASS",
+    "detail": "实际读取的最大 K 线交易日 20260529 ≤ data_end 20260529",
+    "data": {
+      "max_read": 20260529,
+      "data_end": 20260529,
+      "file_max_any": 20261204
+    }
+  }
+]

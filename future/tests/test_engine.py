@@ -656,7 +656,7 @@ def test_entry_signal_without_margin_is_rejected(tmp_path: Path) -> None:
 # -- D-33 回归：覆盖率只统计 ACTIVE 交易日（设计 §7.3 S1「已可交易品种」） ----------------------
 def test_coverage_counts_only_active_days(tmp_path: Path) -> None:
     """从未入池的品种不参与 S1 覆盖率检查；ACTIVE 交易日的 20 日无效仍判缺陷。"""
-    days = trading_days(count=40)
+    days = trading_days(count=60)
     days_int = [day_int(day) for day in days]
     store = make_store(tmp_path, {OLD: bars_frame(days, OLD)}, rolls_frame(days))
     engine = BacktestEngine(
@@ -669,7 +669,7 @@ def test_coverage_counts_only_active_days(tmp_path: Path) -> None:
     )
     frame = engine._frames[PRODUCT].copy()
     all_days = sorted({int(day) for day in frame["trading_day"]})
-    bad_days = all_days[5:25]
+    bad_days = all_days[25:45]  # 指标自然有效之后人为置为无效的连续 20 个交易日
     frame.loc[frame["trading_day"].isin(bad_days), ["atr", "vol_ratio"]] = float("nan")
     engine._frames[PRODUCT] = frame
     engine._warmup_day[PRODUCT] = 0
@@ -681,5 +681,10 @@ def test_coverage_counts_only_active_days(tmp_path: Path) -> None:
     # 这 20 天为 ACTIVE → 连续 20 个交易日指标无效，计入
     engine._active_days = {PRODUCT: set(bad_days)}
     assert engine._coverage_stats()[PRODUCT]["max_invalid_run"] == len(bad_days)
+
+    # `--no-universe` 运行没有交易池：按全部交易日统计（否则 D-33 的修复会漏掉固定全池对照）
+    engine.no_universe = True
+    assert engine._coverage_stats()[PRODUCT]["max_invalid_run"] == len(bad_days)
+
 
 

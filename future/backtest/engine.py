@@ -909,7 +909,7 @@ class BacktestEngine:
             body = frame[frame["trading_day"].ge(begin)]
             if body.empty:
                 continue
-            active_days = self._active_days.get(str(product))
+            active_days = None if self.no_universe else self._active_days.get(str(product), set())
             valid = body["atr"].notna() & body["vol_ratio"].notna()
             grouped = body.assign(valid=valid).groupby("trading_day", sort=True)
             run = 0

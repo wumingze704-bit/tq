@@ -70,6 +70,7 @@ class OrderFacts:
     limit_distance_atr: float | None = None
     roll_blocked: bool = False
     holiday_blocked: bool = False
+    cooldown: bool = False                       # 本策略在该品种处于冷却期（设计 §4.6）
 
     @property
     def roundtrip_fee(self) -> float:
@@ -248,6 +249,9 @@ class RiskEngine:
             return fail(f"{R_PRODUCT_LOCK}:pending")
         if facts.product in state.cooldown:
             return fail(f"{R_PRODUCT_LOCK}:cooldown")
+        # 设计 §4.6：本策略在该品种的冷却期内不得开仓（其他策略不受限）
+        if facts.cooldown:
+            return fail(f"{R_PRODUCT_LOCK}:strategy_cooldown")
 
         # 4 全局槽位
         if state.slots_used() >= self.max_products(ctx):

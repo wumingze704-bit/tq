@@ -44,6 +44,7 @@ class ArbitrationContext:
     fuse_blocked_products: frozenset[str] = frozenset()
     equity_ref: float | None = None                       # E_ref（02 §4.4）：比例限额的唯一口径
     correlation_pairs: frozenset[frozenset[str]] = frozenset()  # 月度相关对（02 §4.3）
+    strategy_cooldown: frozenset[tuple[str, str]] = frozenset()  # 冷却中的 (策略, 品种)（02 §4.6）
 
     def risk_context(self) -> RiskContext:
         return RiskContext(
@@ -224,7 +225,7 @@ class Portfolio:
                 reason=signal.reason,
             )
             check = self._risk.check(
-                intent, self._facts_for(signal, facts), risk_ctx
+                intent, self._facts_for(signal, facts, ctx), risk_ctx
             )
             if check.ok:
                 self.record_scale(signal.strategy, self.resolve_scale(signal.strategy, ctx))
@@ -234,13 +235,14 @@ class Portfolio:
         return out
 
     # -- 内部工具 -----------------------------------------------------------
-    def _facts_for(self, signal: Signal, facts: OrderFacts) -> OrderFacts:
+    def _facts_for(self, signal: Signal, facts: OrderFacts, ctx: ArbitrationContext) -> OrderFacts:
         return replace(
             facts,
             product=signal.product,
             direction=int(signal.direction),
             strategy=signal.strategy,
             stop_dist=float(signal.stop_dist or facts.stop_dist),
+            cooldown=(str(signal.strategy), str(signal.product)) in ctx.strategy_cooldown,
         )
 
     def _order_key(self, signal: Signal, ctx: ArbitrationContext) -> tuple[float, float, float, str]:
@@ -248,7 +250,7 @@ class Portfolio:
         facts = ctx.facts.get(signal.product)
         if facts is None:
             return (-self.rank(signal), 0.0, 0.0, signal.product)
-        risk_money = self._risk.risk_money(self._facts_for(signal, facts))
+        risk_money = self._risk.risk_money(self._facts_for(signal, facts, ctx))
         return (-self.rank(signal), risk_money, float(facts.margin_est), signal.product)
 
     def record_scale(self, strategy: str, scale: str) -> None:

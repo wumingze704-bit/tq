@@ -504,12 +504,20 @@ def test_roll_boundary_entry_ref_converted_by_gap(tmp_path: Path) -> None:
 
 
 def test_mark_to_market_state_updated_before_arbitration(tmp_path: Path) -> None:
-    """设计 §7.1「时序」、§4.7：每根 1H 先按收盘价盯市并迁移状态，再仲裁。"""
+    """设计 §7.1「时序」、§4.7：每根 1H 先按收盘价盯市并迁移状态，再仲裁。
+
+    单笔 1 手最多承担 2% × E_ref 的风险，且 §4.6 冷却期（D-55）阻止当日连续再入场，
+    因此用一个跳空缺口实现 ≥7% 的回撤：跳空当日先成交止损、再盯市，状态必须在同一根仲裁前迁移。
+    """
     days = trading_days(count=20)
     days_int = [day_int(day) for day in days]
-    frame = trend_frame(days, OLD, fall_days=10)
+    frame = bars_frame(days, OLD)
+    gap_day = days_int[6]
+    mask = frame["trading_day"] >= gap_day
+    for column in ("open", "high", "low", "close"):
+        frame.loc[mask, column] = frame.loc[mask, column].astype(float) - 260.0
     store = make_store(tmp_path, {OLD: frame}, rolls_frame(days))
-    script = {(days_int[4 + i], "09:00"): "ENTRY" for i in range(10)}
+    script = {(days_int[5], "09:00"): "ENTRY"}
     strategy = ScriptedStrategy(CFG, script=script, stop_distance=50.0)
     engine = StateRecorder(
         CFG, store, [strategy], cost=CostModel(CFG.costs, "base", store.load_contracts()),
@@ -687,6 +695,139 @@ def test_coverage_counts_only_active_days(tmp_path: Path) -> None:
     # `--no-universe` 运行没有交易池：按全部交易日统计（否则 D-33 的修复会漏掉固定全池对照）
     engine.no_universe = True
     assert engine._coverage_stats()[PRODUCT]["max_invalid_run"] == len(bad_days)
+
+
+# -- D-55/D-56/D-57/D-58 回归：引擎必须执行 §4.5/§4.6/§7.1 的状态同步 ---------------------------
+
+
+def test_entry_abandon_releases_reservation(tmp_path: Path) -> None:
+    """D-57 回归：开仓放弃（ENTRY_ABANDON）必须释放 pending，否则该品种永久锁定（设计 §4.5 第 3 条）。"""
+    days = trading_days(count=12)
+    days_int = [day_int(day) for day in days]
+    frame = bars_frame(days, OLD)
+    gap_day = days[5]
+    mask = (frame["trading_day"] == days_int[5]) & (
+        frame["datetime"] == ns(f"{gap_day.isoformat()} 10:00")
+    )
+    # 下一根开盘向上跳空 14 点 ≫ abandon_dev_atr × ATR(1H) → 放弃开仓
+    frame.loc[mask, ["open", "high", "low", "close"]] = [3170.0, 3178.0, 3164.0, 3176.0]
+    store = make_store(tmp_path, {OLD: frame}, rolls_frame(days))
+    script = {(days_int[5], "09:00"): "ENTRY", (days_int[6], "09:00"): "ENTRY"}
+    strategy = ScriptedStrategy(CFG, script=script)
+    engine = BacktestEngine(
+        CFG,
+        store,
+        [strategy],
+        cost=CostModel(CFG.costs, "base", store.load_contracts()),
+        data_end=days_int[-1],
+        no_universe=True,
+    )
+    engine.run()
+    assert engine.stats["entry_abandon"] == 1
+    assert engine.state.pending == {}
+    assert engine.state.pending_products == set()
+    # 放弃后该品种未被永久锁定：次日信号仍能开仓
+    position = engine.stops.positions.get(PRODUCT)
+    assert position is not None and int(position.entry_trading_day) == days_int[6]
+
+
+def test_breakeven_releases_heat(tmp_path: Path) -> None:
+    """D-56 回归：持仓进入保本后不再计入组合 Heat（设计 §4.5 第 10 条）。"""
+    days = trading_days(count=12)
+    days_int = [day_int(day) for day in days]
+    # 单边上涨序列：MFE 随持仓自然增长到 1.5R 以上，吊灯线始终低于后续 low，持仓保持到运行结束
+    frame = bars_frame(days, OLD)
+    store = make_store(tmp_path, {OLD: frame}, rolls_frame(days))
+    strategy = ScriptedStrategy(CFG, script={(days_int[5], "09:00"): "ENTRY"})
+    engine = BacktestEngine(
+        CFG,
+        store,
+        [strategy],
+        cost=CostModel(CFG.costs, "base", store.load_contracts()),
+        data_end=days_int[-1],
+        no_universe=True,
+    )
+    engine.run()
+    position = engine.stops.positions.get(PRODUCT)
+    assert position is not None and position.phase in ("BREAKEVEN", "TRAILING")
+    assert engine.state.heat_money == pytest.approx(0.0)
+    assert engine.state.held[PRODUCT].risk_money == pytest.approx(0.0)
+
+
+def test_engine_enforces_strategy_cooldown(tmp_path: Path) -> None:
+    """D-55 回归：任何原因平仓后同策略同品种 6 根 1H 内不得开仓（设计 §4.6「冷却期」）。"""
+    days = trading_days(count=12)
+    days_int = [day_int(day) for day in days]
+    frame = bars_frame(days, OLD)
+    store = make_store(tmp_path, {OLD: frame}, rolls_frame(days))
+    script = {
+        (days_int[5], "09:00"): "ENTRY",
+        (days_int[5], "13:30"): "EXIT",  # 当日平今规避 → 次日 09:00 结算、10:00 成交
+        (days_int[6], "10:00"): "ENTRY",  # 平仓当根即再入场 → 必须被冷却期拒绝
+    }
+    strategy = ScriptedStrategy(CFG, script=script)
+    engine = BacktestEngine(
+        CFG,
+        store,
+        [strategy],
+        cost=CostModel(CFG.costs, "base", store.load_contracts()),
+        data_end=days_int[-1],
+        no_universe=True,
+    )
+    engine.run()
+    assert len(engine.trades) == 1
+    closed = engine.stops.positions[PRODUCT]
+    assert closed.phase == "CLOSED" and closed.exit_reason == "STRATEGY"
+    assert any("cooldown" in record.reason for record in engine.portfolio.shadow)
+
+
+class MarginRecorder(BacktestEngine):
+    """记录换月新腿成交后的保证金占用（验证 D-58）。"""
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.margin_after_roll: float | None = None
+
+    def _step(self, dt: int) -> None:  # type: ignore[override]
+        super()._step(dt)
+        item = self.state.held.get(PRODUCT)
+        if item is not None and str(item.symbol) == NEW and self.margin_after_roll is None:
+            self.margin_after_roll = float(self.state.used_margin)
+
+
+def test_roll_updates_margin_reservation(tmp_path: Path) -> None:
+    """D-58 回归：换月新腿成交后保证金占用按新合约真实价格重算（设计 §7.1「资金与交易池」）。"""
+    days = trading_days(count=12)
+    days_int = [day_int(day) for day in days]
+    old_frame = bars_frame(days, OLD)
+    new_frame = bars_frame(days, NEW, start_price=3600.0)  # 新合约价格高 600 点 → 保证金更大
+    old_frame["close_oi"] = 100000
+    new_frame["close_oi"] = 300000
+    store = make_store(
+        tmp_path, {OLD: old_frame, NEW: new_frame}, rolls_frame(days, switch_index=8)
+    )
+    strategy = ScriptedStrategy(CFG, script={(days_int[5], "09:00"): "ENTRY"})
+    engine = MarginRecorder(
+        CFG,
+        store,
+        [strategy],
+        cost=CostModel(CFG.costs, "base", store.load_contracts()),
+        data_end=days_int[-1],
+        no_universe=True,
+    )
+    engine.run()
+    executed = [
+        row
+        for row in old_frame[old_frame["trading_day"] == days_int[9]]["datetime"].tolist()
+    ]
+    new_open = float(
+        new_frame.loc[new_frame["datetime"] == executed[1], "open"].iloc[0]
+    )
+    new_leg = new_open + float(CFG.costs.default.slip_entry_ticks)
+    rate = engine.cost.margin_rate(PRODUCT, symbol=NEW)
+    expected = new_leg * 10.0 * float(rate)
+    assert engine.margin_after_roll == pytest.approx(expected)
+    assert engine.state.held[PRODUCT].margin == pytest.approx(expected)
 
 
 

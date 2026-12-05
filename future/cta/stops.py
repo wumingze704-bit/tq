@@ -362,8 +362,8 @@ class StopManager:
         pos.phase_before_roll = ""
         if reason:
             pos.exit_reason = reason
-        if pos.exit_reason in (EXIT_STOP, EXIT_BREAKEVEN, EXIT_TRAIL):
-            self.start_cooldown(pos.strategy, product)
+        # 设计 §4.6「冷却期」：任何原因平仓后同策略同品种 cooldown_bars 根 1H 内不再开仓
+        self.start_cooldown(pos.strategy, product)
         return pos
 
     def open_positions(self) -> list[PositionState]:
@@ -415,9 +415,11 @@ class StopManager:
         self._cooldown[(strategy, product)] = bars
         return bars
 
-    def tick_cooldown(self) -> None:
-        """每根 1H 结算递减一次冷却期。"""
+    def tick_cooldown(self, product: str | None = None) -> None:
+        """每根已结算 1H 递减一次冷却期（`product` 为空时递减全部）。"""
         for key in list(self._cooldown):
+            if product is not None and str(key[1]) != str(product):
+                continue
             left = self._cooldown[key] - 1
             if left > 0:
                 self._cooldown[key] = left
@@ -426,6 +428,10 @@ class StopManager:
 
     def in_cooldown(self, strategy: str, product: str) -> bool:
         return self._cooldown.get((strategy, product), 0) > 0
+
+    def cooldown_pairs(self) -> frozenset[tuple[str, str]]:
+        """当前处于冷却期的 (策略, 品种)，供 `RiskEngine` 第 3 项校验使用（设计 §4.6）。"""
+        return frozenset((str(key[0]), str(key[1])) for key in self._cooldown)
 
     @staticmethod
     def _tighten(pos: PositionState, candidate: float) -> None:

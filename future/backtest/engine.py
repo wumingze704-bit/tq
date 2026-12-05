@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import math
 from bisect import bisect_right
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, time, timedelta, timezone
 from typing import Mapping, Sequence
 
@@ -1015,6 +1015,8 @@ class BacktestEngine:
         self.current_dt = int(dt)
         signals: list = []
         for product, index in rows:
+            # 设计 §4.6「冷却期」：每根已结算 1H 递减该品种的冷却计数（在当根成交之前）
+            self.stops.tick_cooldown(product)
             row = self._frames[product].iloc[index]
             contract = str(row["contract"])
             real_bar = self.market.bar_at(contract, int(dt))
@@ -1226,6 +1228,7 @@ class BacktestEngine:
                 old = self.roll_legs.pop(product, None)
                 if old is not None:
                     self.stops.on_roll_filled(product, old, fill)
+                self._update_roll_margin(product, fill)
                 self.risk.on_fill(self.state, str(fill.intent_id), used_margin_delta=None)
                 return
             meta = self._meta_for(product, fill.symbol, float(fill.price))
@@ -1391,6 +1394,18 @@ class BacktestEngine:
             roundtrip_fee=float(fee),
         )
 
+    def _update_roll_margin(self, product: str, fill: Fill) -> None:
+        """换月新腿成交后按新合约真实价格重算保证金占用（设计 §7.1「资金与交易池」、§6.2）。"""
+        item = self.state.held.get(str(product))
+        if item is None:
+            return
+        mult = float(self.market.spec(str(fill.symbol)).multiplier)
+        rate = float(self.cost.margin_rate(str(product), symbol=str(fill.symbol)))
+        new_margin = float(fill.price) * mult * rate
+        delta = new_margin - float(item.margin)
+        self.state.used_margin = max(0.0, float(self.state.used_margin) + delta)
+        self.state.held[str(product)] = replace(item, margin=new_margin, symbol=str(fill.symbol))
+
     def _risk_atr_value(self, product: str, risk_period: str) -> float:
         """持仓风险标尺 ATR：`risk_period=h4` 用 H4 ATR(20)，否则用 1H ATR(20)（设计 §4.6）。"""
         return self.atr_value(str(product), "h4" if str(risk_period) == "h4" else "1h")
@@ -1431,6 +1446,9 @@ class BacktestEngine:
                 )
                 if reason:
                     self._submit_exit(product, reason, pos, real)
+                elif pos.phase in (BREAKEVEN, TRAILING):
+                    # 设计 §4.5 第 10 条：保本后的持仓不再计入组合 Heat
+                    self.risk.mark_breakeven(self.state, product)
         atr = self.atr_value(product, "1h")
         index = self._index_of.get(product, {}).get(int(self.current_dt), -1)
         if index >= 0 and atr == atr and atr > 0:
@@ -1604,6 +1622,7 @@ class BacktestEngine:
             fuse_blocked_products=frozenset(self._spike_products()),
             equity_ref=self._equity_ref(),
             correlation_pairs=self.correlation_pairs,
+            strategy_cooldown=frozenset(self.stops.cooldown_pairs()),
         )
         self._shadow_signals(signals)
         recorded = len(self.portfolio.shadow)
@@ -2173,12 +2192,14 @@ class BacktestEngine:
             self.stats["roll_ref_shift"] = int(self.stats.get("roll_ref_shift", 0)) + 1
 
     def _handle_roll_rejects(self) -> None:
-        """换月新腿被放弃（封板/跳空）→ 只平不开，`exit_reason = ROLL_ABORT`（设计 §7.1）。"""
-        for reject in list(self.broker.rejects):
-            intent_id = str(reject.get("intent_id", ""))
+        """委托被放弃的处理：换月新腿 → ROLL_ABORT；开仓放弃 → 释放风控占用（设计 §7.1）。"""
+        for item in list(self.broker.abandons):
+            intent_id = str(item.get("intent_id", ""))
             if not (intent_id.startswith("ROLL:") and intent_id.endswith(":new")):
+                self._release_abandoned(intent_id)
                 continue
             product = intent_id.split(":")[1]
+            self._intents.pop(intent_id, None)
             pos = self.stops.positions.get(product)
             if pos is None:
                 continue
@@ -2187,7 +2208,20 @@ class BacktestEngine:
             self.stops.abort_roll(product)
             if old is not None:
                 self._finalize(pos, old, EXIT_ROLL_ABORT)
+        self.broker.abandons.clear()
         self.broker.rejects.clear()
+
+    def _release_abandoned(self, intent_id: str) -> None:
+        """开仓被放弃（跳空 / 贴板 / 封板 / 无 K 线）→ 释放 pending 的槽位、保证金与 Heat。
+
+        设计 §4.5 第 3 条：品种在途订单占用必须归还；否则该品种当日之后永久无法开仓，
+        组合 Heat 与策略槽位也会被幽灵占用。
+        """
+        stored = self._intents.pop(str(intent_id), None)
+        if stored is None:
+            return
+        self.risk.release(self.state, str(intent_id))
+        self.stats["entry_abandon"] = int(self.stats["entry_abandon"]) + 1
 
 
 def run_backtest(

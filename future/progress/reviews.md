@@ -1043,12 +1043,13 @@ python -m backtest.run --round diag --strategies DUMMY --scale normal --mode wf 
 - 复现与定位：LR（晚籼稻）在 `data/kline/1h/` 有 K 线、`contracts.json` 有合约元数据，但快照 `margin` 全为 `None`
   （近乎无成交品种，交易所口径每手保证金取不到）。该品种在交易池中按设计 §4.2 规则 2 判为 `missing_margin` → EXCLUDED，
   策略不会对它开仓；但 `_arbitrate` 原本对该结算时刻**所有有行情的品种**计算 `OrderFacts`，因此任何品种的信号都会触发
-  与信号无关的 LR 成本计算并抛错。
+  与信号无关的 LR 成本计算并抛错。全市场核对（`data/kline/1h` 的 77 个主连品种 × `data/raw/20261203/contracts.json`
+  未到期合约的 `margin`）：只有 LR 一个品种缺少可用保证金快照。
 - **D-32（OPEN → CLOSED）**：`_arbitrate` 对全部品种计算费用与保证金，导致保证金数据缺失的无关品种中断整次运行。
   复现测试（先失败后通过）：`tests/test_engine.py::test_arbitration_skips_products_without_signal`、
   `tests/test_engine.py::test_entry_signal_without_margin_is_rejected`（夹具品种 `lr` / `CZCE.LR207`，`margin = None`）。
   修复：只为本批产生信号的品种计算 `OrderFacts`；信号品种自身缺保证金率时按设计 §7.2「校验失败的信号与实盘一样被拒绝」
-  记 `REJECT_RISK:missing_margin` 到影子账本（新增 `Portfolio.reject`），不中断运行。修复提交 `D32_COMMIT_PLACEHOLDER`。
+  记 `REJECT_RISK:missing_margin` 到影子账本（新增 `Portfolio.reject`），不中断运行。修复提交 `38cf58a`。
 - 修复后机械复核：`pytest tests -q` **493 passed**（guard_run 900 s，44.93 s，无 xfail）；`check_rules` 违规 0 / PENDING 0 / 警告 0；
   `verify_progress` V1~V23 全 PASS，FAILURES 0。
 - 量化口径（Q1）：P5（尺度切换）、P19（盯市时点）、P30（无未来函数）不受影响；本次改动只改变"哪些品种参与成本计算"，

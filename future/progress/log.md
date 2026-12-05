@@ -546,3 +546,24 @@
 - 任务 4 检查项：c1~c4、c6 pass；c5 真实数据行为检查以后台作业 `t4_diag_all` 运行（A~K 各一次 normal/single 诊断），
   结果待核对后把任务 4 标 done。
 
+## 2026-12-05 任务4 c5 诊断首轮失败排查（D-32）
+
+- 开场：check_environment ready（3.11.9 / TqSdk 3.10.6 / module_path 在 .venv 内）；凭据可用（未联网）；
+  后台作业 `t4_diag_all` 已完成（exit 0，但 8 个策略子进程全部 exit 1）；工作区干净；HEAD=20dce0d ≠ last_green_commit=325ffe2，
+  故执行完整复核：pytest 491 passed（47.18 s）、check_rules 0/0/0、verify_progress V1~V23 PASS。
+- 首轮诊断失败根因：`t4_diag_all.log` 中 8 个策略同一报错 `LR 保证金率缺失且快照无法反算（CZCE.LR205/207）`。
+  LR（晚籼稻）有 K 线但全市场快照无 `margin`（77 个品种中唯一），在交易池中被规则 2 判 EXCLUDED，本不该参与；
+  但 `BacktestEngine._arbitrate` 对该结算时刻所有有行情的品种计算 `OrderFacts`，因此任何品种的信号都会触发 LR 的成本计算并抛错。
+- 缺陷 D-32（OPEN → CLOSED）：修复为"只为本批有信号的品种计算成本"，信号品种自身缺保证金率时按设计 §7.2
+  「校验失败的信号与实盘一样被拒绝」记 `REJECT_RISK:missing_margin`（新增 `Portfolio.reject`），不中断运行。
+  复现测试：`tests/test_engine.py::test_arbitration_skips_products_without_signal`、
+  `tests/test_engine.py::test_entry_signal_without_margin_is_rejected`。提交 `38cf58a`。
+- 修复后复核：pytest **493 passed**（guard_run 900 s，44.93 s）；check_rules 违规 0 / PENDING 0 / 警告 0；
+  verify_progress V1~V23 全 PASS、FAILURES 0。
+- 诊断重跑改为按策略并行（16 逻辑核 / 15.8 GB，离线回测只读数据层，不违反 K16）：作业 `diag_A`、`diag_B`、`diag_C`、`diag_D`
+  同时运行，其余策略在有空闲内存时按同样方式启动；`t4_diag_all` 串行脚本已按 PID 终止（避免重复运行）。
+- 说明：首轮诊断没有产生 `runs/diag/` 目录，不计入任何轮次、不作废任何研究判定（build 阶段）。
+- 下一步：作业完成后读取 `runs/diag/<run>/{sanity.json,funnel.json}`，核对每个策略 sanity 与每月 TRIGGERED，
+  通过则 tasks."4" c5 = pass → 任务 4 done；随后进入 research 阶段（研究闸门要求先发 00）。
+
+

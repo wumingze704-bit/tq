@@ -8,8 +8,9 @@ stage: build
 任务 1（基础与数据层）11 项检查全 pass，done；
 任务 2（风控与组合）c1~c9 全 pass，done（2026-12-04 完成第二代改写）；
 任务 3（回测引擎）c1~c11 全 pass，done（c9 影子账本、c10 sanity/metrics、c11 真实数据行为检查完成）。
-任务 4（策略实现 A、B、C、D、E、G、I、K）c1~c4、c6 pass；c5 真实数据行为检查正在后台运行
-（作业 `t4_diag_all`，每个策略 normal 尺度 single 诊断；结果落 `runs/diag/` 的 sanity.json 与 funnel.json）。
+任务 4（策略实现 A、B、C、D、E、G、I、K）c1~c4、c6 pass；c5 真实数据行为检查重跑中
+（2026-12-05 首轮诊断 8 个策略全部因 D-32「无关品种保证金缺失」中断，修复后按策略拆成并行后台作业
+`diag_A`~`diag_K`，每个策略 normal 尺度 single 诊断；结果落 `runs/diag/` 的 sanity.json 与 funnel.json）。
 唯一可信状态见 `progress/ledger.json`。
 
 ## 环境

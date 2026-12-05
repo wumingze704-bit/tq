@@ -63,8 +63,8 @@ STRATEGY_MODULES: Mapping[str, str] = {
 def unique_run_dir(path: Path) -> Path:
     """运行目录去重（设计 §7.4 第 8 条：同一时间戳不得复用）。
 
-    同一秒内启动的两次运行（例如并行的诊断作业）原本会写入同一个目录并互相覆盖；
-    目录已存在时依次追加 `-2`、`-3`……，保证每次运行独占自己的目录。
+    目录已存在时依次追加 `-2`、`-3`……。仅做**命名**选择；真正创建目录时必须用
+    `allocate_run_dir`（原子 `mkdir`），否则多个进程在同秒启动会得到同一个名字并互相覆盖（D-54）。
     """
     candidate = Path(path)
     if not candidate.exists():
@@ -75,6 +75,24 @@ def unique_run_dir(path: Path) -> Path:
         if not alternative.exists():
             return alternative
         index += 1
+
+
+def allocate_run_dir(path: Path) -> Path:
+    """原子地创建本次运行的独占目录（设计 §7.4 第 8 条、§7.10 P33）。
+
+    以 `mkdir(exist_ok=False)` 抢占目录名：并发进程即使在同一秒算出同一个候选名，也只有一个能创建成功，
+    其余自动改用 `-2`、`-3`……；目录在运行开始时即存在，避免"选名后、写结果前"被另一个进程占用（D-54）。
+    """
+    base = Path(path)
+    candidate = base
+    index = 2
+    while True:
+        try:
+            candidate.mkdir(parents=True, exist_ok=False)
+            return candidate
+        except FileExistsError:
+            candidate = base.with_name(f"{base.name}-{index}")
+            index += 1
 
 
 def first_data_day(equity_daily: Sequence[Mapping[str, object]], all_days: Sequence[int]) -> int:
@@ -409,8 +427,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         else sorted(set(cfg.universe.candidate_products()) | set(explicit))
     )
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    run_dir = ROOT / "runs" / str(args.round) / f"{args.scale}-{kind}-{stamp}"
-    run_dir = unique_run_dir(run_dir)
+    run_dir = allocate_run_dir(ROOT / "runs" / str(args.round) / f"{args.scale}-{kind}-{stamp}")
     fixed_scales: dict[int, str] | None = None
     if args.fold_scales_from:
         fixed_scales = load_fold_scales(Path(args.fold_scales_from))

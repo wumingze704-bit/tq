@@ -1192,3 +1192,16 @@ WARN 的唯一来源是 S5（单一拒绝原因占比 > 80%）：A/B/C/G 为 `RE
 近似计算 `trend_share`；不使用固定品种白名单（设计 §7.10 P15），各轮次文档中同样写明。
 
 verify_progress V1~V23 全 PASS；`scripts/audit.py --all` 结果见 `progress/audits/AUDIT_20261205.md`。
+
+## 2026-12-05 研究轮次准备期间发现的运行目录并发缺陷 D-54
+
+| 编号 | 状态 | 问题 | 修复位置 | 复现测试 |
+| --- | --- | --- | --- | --- |
+| D-54 | CLOSED | D-35 的 `unique_run_dir` 只做"先查后选"，运行目录直到运行结束才创建：多个进程在同一秒启动时都选中同一个目录名，后完成者覆盖先完成者的 `metrics.json`/`funnel.json`/`sanity.json`（本次 `diag4_A`、`diag4_B` 即写入同一 `runs/diag/normal-diagnostic-20261205-230441`，A 的结果被 B 覆盖） | `backtest/run.py::allocate_run_dir`（开始时以 `mkdir(exist_ok=False)` 原子抢占目录名，冲突改用 `-2`、`-3`……） | `tests/test_run_guard.py::test_allocate_run_dir_is_atomic` |
+
+处理：被覆盖目录中 B 的结果已复制留档到 `runs/diag/normal-diagnostic-20261205-230441-Bcopy`；
+A 的诊断在修复后单独重跑。该修复改动了 `backtest/run.py`（决策范围），研究闸门因此失效，
+R-A 的正式运行与轮次判定须等使用者重新发送 `00-排查-独立安全审查.txt` 并取得 PASS。
+机械复核：pytest **520 passed**（guard_run 900 s）。量化口径：P33（确定性/唯一目录）、§7.4 第 8 条；
+不改变任何信号、成交、费用或判定门槛。
+

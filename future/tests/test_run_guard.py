@@ -195,3 +195,17 @@ def test_run_dir_is_unique_and_fold_start_uses_data(tmp_path) -> None:
     assert first_data_day(equity, calendar_days) == 20160215
     assert first_data_day([], calendar_days) == 20140102
 
+
+def test_allocate_run_dir_is_atomic(tmp_path) -> None:
+    """D-54 回归：运行目录必须在开始时原子创建，并发进程同秒启动也不得共用同一目录。"""
+    from backtest.run import allocate_run_dir
+
+    base = tmp_path / "normal-diagnostic-20261205-230441"
+    first = allocate_run_dir(base)
+    assert first == base and first.is_dir()
+    # 第二个进程即使算出同一个候选名，也只能改用 -2；目录名不存在"先选后建"的窗口
+    second = allocate_run_dir(base)
+    assert second.name == f"{base.name}-2" and second.is_dir()
+    third = allocate_run_dir(base)
+    assert third.name == f"{base.name}-3" and third.is_dir()
+

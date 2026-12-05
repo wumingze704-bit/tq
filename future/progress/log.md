@@ -625,3 +625,5 @@
 - 机械复核（修复后）：pytest 520 passed；check_rules 违规 0 / PENDING 0 / 警告 0；verify_progress FAILURES 0。
 - 下一次：发 `00`；PASS 后发 `0`（从 R-A 预登记开始）。
 
+
+- diag5_A（修复后单独重跑，normal/single/base）完成：runs/diag/normal-diagnostic-20261205-235801，sanity WARN；研究期前 24 个月 TRIGGERED 合计 908（月均 37.83），样本外 72 个月 → 预期笔数 2724（progress/probe/round_freq_A_20261205.json）。

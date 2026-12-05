@@ -1,0 +1,115 @@
+﻿{
+  "run_dir": "C:\\Users\\32837\\Desktop\\tqsdk-python-master\\tqsdk-python-master\\future\\runs\\diag\\normal-diagnostic-20261205-235801",
+  "months_window": 24,
+  "oos_months": 72,
+  "folds": [
+    {
+      "index": 0,
+      "oos_start": 20200102,
+      "oos_end": 20200630
+    },
+    {
+      "index": 1,
+      "oos_start": 20200701,
+      "oos_end": 20201231
+    },
+    {
+      "index": 2,
+      "oos_start": 20210104,
+      "oos_end": 20210630
+    },
+    {
+      "index": 3,
+      "oos_start": 20210701,
+      "oos_end": 20211231
+    },
+    {
+      "index": 4,
+      "oos_start": 20220104,
+      "oos_end": 20220630
+    },
+    {
+      "index": 5,
+      "oos_start": 20220701,
+      "oos_end": 20221230
+    },
+    {
+      "index": 6,
+      "oos_start": 20230103,
+      "oos_end": 20230630
+    },
+    {
+      "index": 7,
+      "oos_start": 20230703,
+      "oos_end": 20231229
+    },
+    {
+      "index": 8,
+      "oos_start": 20240102,
+      "oos_end": 20240628
+    },
+    {
+      "index": 9,
+      "oos_start": 20240701,
+      "oos_end": 20241231
+    },
+    {
+      "index": 10,
+      "oos_start": 20250102,
+      "oos_end": 20250630
+    },
+    {
+      "index": 11,
+      "oos_start": 20250701,
+      "oos_end": 20251231
+    }
+  ],
+  "strategies": {
+    "A": {
+      "window": "201801..201912",
+      "triggered_total": 908,
+      "monthly_avg": 37.8333,
+      "monthly": {
+        "201801": 9,
+        "201802": 2,
+        "201803": 11,
+        "201804": 2,
+        "201805": 8,
+        "201806": 20,
+        "201807": 32,
+        "201808": 122,
+        "201809": 13,
+        "201810": 54,
+        "201811": 41,
+        "201812": 18,
+        "201901": 40,
+        "201902": 33,
+        "201903": 30,
+        "201904": 33,
+        "201905": 94,
+        "201906": 57,
+        "201907": 55,
+        "201908": 73,
+        "201909": 36,
+        "201910": 33,
+        "201911": 56,
+        "201912": 36
+      },
+      "zero_months": []
+    }
+  },
+  "expected_trades": {
+    "A": 2724
+  },
+  "active": {
+    "days": 2027,
+    "min": 0,
+    "p25": 3.0,
+    "median": 6.0,
+    "p75": 21.0,
+    "max": 43,
+    "mean": 11.877158362111494,
+    "days_active_zero": 197,
+    "share_active_ge15": 0.36260483473112975
+  }
+}

@@ -602,4 +602,8 @@
 - 不参与统计的目录：`normal-diagnostic-20261205-101113-COLLIDED`（A/B 同秒覆盖的损坏目录）与
   `normal-diagnostic-20261205-110000`（D-33 修正前的 E 运行，sanity FAIL），两者都只是诊断产物，不进 ledger、不作废任何研究判定。
 - ledger：tasks."4".c5 = pass、tasks."4".status = done；tasks 1~4 全部 done 且 migration.pending_checks 为空 → stage = research。
-- 下一步：研究闸门要求 audit.verdict = PASS 才能开始 R-A；当前 audit = none，按 0-总控 第三节第 6 条 a) 停止并提示发送 00。
+- 提交：`3bf2574`（D-33/34/35）、`0deb504`（D-33 no_universe 口径）、`87fb9ea`（c5 通过、任务4 done、stage=research）、
+  `4f1438c`（last_green_commit=87fb9ea）、`68e3e11`（c5 诊断运行产物）。
+- 推送：`tokyo-mirror` 成功（4f1438c..68e3e11）；`origin` 两次失败（Connection reset / Empty reply），本会话不再重试，
+  下次会话先 `git push origin develop`。
+

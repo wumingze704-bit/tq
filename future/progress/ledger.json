@@ -88,10 +88,10 @@
     "pending_checks": []
   },
   "audit": {
-    "date": "",
-    "head": "",
-    "verdict": "none",
-    "file": "",
+    "date": "2026-12-05",
+    "head": "d7fba0c",
+    "verdict": "PASS",
+    "file": "progress/audits/AUDIT_20261205.md",
     "open_defects": []
   },
   "tasks": {

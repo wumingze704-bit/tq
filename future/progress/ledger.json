@@ -6,7 +6,7 @@
   "stage": "research",
   "halt_reason": "",
   "capital_cny": 30000,
-  "last_green_commit": "6ac5b68",
+  "last_green_commit": "f5e10ae",
   "env": {
     "python": "C:/Users/32837/Desktop/tqsdk-python-master/tqsdk-python-master/future/.venv/Scripts/python.exe",
     "python_version": "3.11.9",

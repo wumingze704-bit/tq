@@ -7,7 +7,8 @@
 内容全部来自 `runs/` 的原始输出与 `config/` 的复权序列，不做估算：
 
 1. 跨品种一致：wf 运行 `metrics.json` 的 `groups.product` 各品种样本外 PF 与 PF > 1 的品种占比。
-2. 跨环境一致：按 §7.4 第 6 条，用核心池（`universe.toml [pool].core`）复权 1H 计算每年
+2. 跨环境一致：按 §7.4 第 6 条，用全部候选品种（动态集合，`universe.candidate_products()`，
+   为该日 ACTIVE 交易池的超集；不使用固定白名单，P15）的复权 1H 计算每年
    `trend_share`（Regime θ = 0.4），以中位数划分趋势年/震荡年；把样本外净值按年份分类逐年复利
    拼接后计算最大回撤。
 3. 诊断运行：扫描与 wf 运行同一 git commit 的 `diagnostic-*` 目录，按压力/极端成本、参数扰动与
@@ -62,14 +63,19 @@ def read_equity(path: Path) -> list[dict]:
 def core_regimes(
     cfg, store: KlineStore, end: int, start_year: int = 0
 ) -> dict[str, dict[int, str]]:
-    """核心池各品种的逐日 Regime（前一交易日日终结果，设计 §5.2、§7.4 第 6 条）。
+    """全部候选品种的逐日 Regime（前一交易日日终结果，设计 §5.2、§7.4 第 6 条）。
+
+    样本为 `cfg.universe.candidate_products()`（动态集合，随上市/退市变化），
+    是该日 ACTIVE 交易池的超集；不使用固定品种白名单（设计 §7.10 P15）。
+    引擎不导出每日 ACTIVE 名单，因此趋势年分类用候选品种的全市场宽度近似，
+    轮次文档中写明该口径。
 
     `start_year` 限定研究区间（取该轮次样本内第一年的自然年），避免个别品种在样本外起点之前
     的零散数据影响 `trend_share` 的年份中位数。
     """
     market = Market(store, cfg, end)
     out: dict[str, dict[int, str]] = {}
-    for product in cfg.universe.pool.core:
+    for product in cfg.universe.candidate_products():
         frame = market.signal_frame(product)
         if frame is None or frame.empty:
             continue

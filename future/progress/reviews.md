@@ -1181,4 +1181,14 @@ WARN 的唯一来源是 S5（单一拒绝原因占比 > 80%）：A/B/C/G 为 `RE
 
 
 机械复核（修复后）：pytest 512 passed；check_rules 违规 0 / PENDING 0 / 警告 0；
+
+## 2026-12-05 研究轮次 R-A 前的工具缺陷 D-53
+
+| 编号 | 状态 | 问题 | 修复位置 | 复现测试 |
+| --- | --- | --- | --- | --- |
+| D-53 | CLOSED | `scripts/diag_summary.py::core_regimes` 读取第二代配置中已不存在的 `universe.pool.core`（M 升级后只有 `benchmark`），诊断脚本一调用即 `AttributeError`，趋势年/震荡年分组无法计算（§7.4 第 6 条） | `scripts/diag_summary.py::core_regimes`（改用 `universe.candidate_products()`，动态集合、ACTIVE 的超集，不使用固定白名单，P15） | `tests/test_diag_summary.py::test_core_regimes_uses_candidate_products_not_pool_core` |
+
+口径说明：引擎不导出每日 ACTIVE 品种名单，趋势年分类用"当日有复权日线的全部候选品种"（ACTIVE 的超集）
+近似计算 `trend_share`；不使用固定品种白名单（设计 §7.10 P15），各轮次文档中同样写明。
+
 verify_progress V1~V23 全 PASS；`scripts/audit.py --all` 结果见 `progress/audits/AUDIT_20261205.md`。

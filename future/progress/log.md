@@ -566,4 +566,23 @@
 - 下一步：作业完成后读取 `runs/diag/<run>/{sanity.json,funnel.json}`，核对每个策略 sanity 与每月 TRIGGERED，
   通过则 tasks."4" c5 = pass → 任务 4 done；随后进入 research 阶段（研究闸门要求先发 00）。
 
+## 2026-12-05 任务4 c5 诊断第二轮（并行的 run 目录冲突与 sanity 口径）
+
+- D-32 修复后重跑诊断：为避免串行 8×40 分钟，改为按策略起独立后台作业（离线回测只读，不违反 K16）。
+  第一份完成的是策略 B（目录 `normal-diagnostic-20261205-101113`），sanity FAIL（S1 WH:23、S3 首信号 842 日/ACTIVE 45）。
+- 调查结论：
+  - S1 把从未入池的近似无成交品种（WH）计入「有数据但指标无效」→ 与设计 §7.3 S1「已可交易品种」不符（D-33）。
+  - 单次运行的折起点取日历首日 20140102（数据最早为 20160215），S3 的「同期 ACTIVE」又取整折最大值（D-34）。
+  - 同一秒启动的两次运行写进同一个 `runs/diag/<尺度>-<kind>-<时间戳>` 目录，A 与 B 互相覆盖（D-35）；
+    该目录改名 `normal-diagnostic-20261205-101113-COLLIDED` 留档，不参与任何统计。
+- 修复与测试：`_coverage_stats` 只统计 ACTIVE 交易日（`_active_days`）；`first_data_day` 作为单次运行折起点；
+  S3 只看折起点起 40 个交易日窗口的 ACTIVE；`unique_run_dir` 解决目录冲突。
+  新增回归测试 3 个。提交 `3bf2574`。
+- 复核：pytest **496 passed**（47.39 s）；check_rules 违规 0 / PENDING 0 / 警告 0；verify_progress V1~V23 PASS、FAILURES 0。
+- 观察（不改代码，按 Q4 记录）：策略 B 的诊断 2019-04 起长期 HALT_NEW（S5 WARN 94% guard_halt_new），
+  影子账本累计 R 从未转正，属策略无正期望时的保护性停开仓；恢复路径（冷却 + 影子 R > 0）存在。
+- 下一步：重跑 8 个策略（作业 `diag2_A`~`diag2_D` 已启动，其余待内存空出后启动），
+  逐策略核对 sanity 与每月 TRIGGERED，全部不 FAIL 且 TRIGGERED > 0 时 tasks."4" c5 = pass。
+
+
 

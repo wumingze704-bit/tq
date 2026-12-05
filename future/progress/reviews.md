@@ -1057,6 +1057,41 @@ python -m backtest.run --round diag --strategies DUMMY --scale normal --mode wf 
 - 首轮诊断运行不产生 `runs/` 输出，因此不计入任何轮次、不作废任何研究判定（build 阶段，无研究轮次在跑）。
 - 次轮：修复后重跑 8 个策略的 normal/single 诊断（作业 `t4_diag_all2`），结果追加在下方「c5 结果」节。
 
+### 任务4 c5 第二轮：首两次诊断暴露的 sanity 口径缺陷（D-33/D-34/D-35）
+
+D-32 修复后，第一份完成的诊断运行（目录 `normal-diagnostic-20261205-101113`，策略 B；该目录后来发现是 A、B
+同秒启动共用，已改名为 `-COLLIDED` 留档）sanity 判 **FAIL**：
+
+- S1 FAIL `指标无效连续交易日达到上限：WH:23`：WH（强麦）只有零星 K 线、20 日均成交量几乎为 0，
+  交易池始终判 EXCLUDED，却仍被 `_coverage_stats` 计入「有数据但指标无效」。设计 §7.3 S1 的口径是
+  **「已可交易品种」**，因此这是统计口径缺陷。
+- S3 FAIL `折0:首信号842日/ACTIVE 45`：单次运行（`--mode single`）的折起点取的是**日历首日 20140102**，
+  而实际数据最早交易日是 20160215；同时「同期 ACTIVE」被实现成整折最大值（45），而设计 §7.3 S3 要求的是
+  「同期」——折起点附近窗口内的池子状态。
+- S5 WARN `REJECT_RISK:SYSTEM_STATE:guard_halt_new 占 94%（5277 条）`：账户风控 2019-04 起 HALT_NEW，
+  一直未恢复（最长非 NORMAL 1777 个交易日）。按设计 §4.7，恢复需要「冷却期已满 且 影子账本累计 R > 0」；
+  该运行影子账本有交易（S4 PASS），但累计 R 从未转正，说明是策略 B 本身没有正期望，属于保护性停开仓，
+  不是状态机缺陷（恢复路径存在）。B 的 TRIGGERED 合计 5356（2018 年起每月 30~90），非零。
+
+修复（均为代码与设计口径一致化，不改变任何成交价、费用、滑点或判定门槛）：
+
+- **D-33 CLOSED**：`BacktestEngine._coverage_stats` 只统计该品种为 **ACTIVE** 的交易日
+  （新增 `self._active_days`，在 `_start_day` 记录当日可交易品种；`--no-universe` 按全部交易日）。
+  回归测试 `tests/test_engine.py::test_coverage_counts_only_active_days`。
+- **D-34 CLOSED**：单次运行折起点改为「实际产生净值的首个交易日」（`backtest/run.py::first_data_day`）；
+  `backtest/sanity.py` 的 S3 只取折起点起 40 个交易日窗口内的 ACTIVE 最大值。
+  回归测试 `tests/test_sanity.py::test_s3_uses_active_count_in_first_window`、
+  `tests/test_run_guard.py::test_run_dir_is_unique_and_fold_start_uses_data`。
+- **D-35 CLOSED**：`runs/<轮次>/<尺度>-<kind>-<时间戳>` 同秒启动的两次运行会互相覆盖（A、B 的输出写进同一目录）。
+  改为 `backtest/run.py::unique_run_dir`：目录已存在时追加 `-2`、`-3`……。
+  回归测试同上（`test_run_dir_is_unique_and_fold_start_uses_data`）。
+
+修复后机械复核：`pytest tests -q` **496 passed**（guard_run 900 s，47.39 s，无 xfail）；
+`check_rules` 违规 0 / PENDING 0 / 警告 0；`verify_progress` V1~V23 全 PASS，FAILURES 0。修复提交 `3bf2574`。
+
+量化口径（Q1）：涉及 P1（预热与折起点）、P23（结果反常先排查）、P31/P33（确定性与可复现：运行目录唯一）。
+本次改动只影响 sanity 的统计口径与运行目录命名，不改变策略信号、成交、净值或任何判定门槛。
+
 ### 任务4 c5 真实数据行为检查（结果，待次轮作业）
 
 诊断作业 `t4_diag_all2`：每个策略 normal 尺度、`--mode single`、`--round diag`，研究期（data_end = 20260529）。

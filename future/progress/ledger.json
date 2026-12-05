@@ -6,7 +6,7 @@
   "stage": "research",
   "halt_reason": "",
   "capital_cny": 30000,
-  "last_green_commit": "41b1f2",
+  "last_green_commit": "6ac5b68",
   "env": {
     "python": "C:/Users/32837/Desktop/tqsdk-python-master/tqsdk-python-master/future/.venv/Scripts/python.exe",
     "python_version": "3.11.9",
@@ -601,6 +601,12 @@
       "id": "B-FEE",
       "text": "费率已由第二代规则确定（徽商期货：手续费成交额 0.01%、保证金交易所标准 + 1%，写入 costs.toml [broker]，设计 §7.2）；第一代占位费率问题关闭",
       "status": "closed",
+      "owner": "user"
+    },
+    {
+      "id": "B-AUDIT",
+      "text": "决策代码在 2026-12-05 审查（audit.head=d7fba0c，PASS）后有变更：D-53（scripts/diag_summary.py，诊断工具）与 D-54（backtest/run.py 运行目录原子分配）。研究闸门要求重新发送 00-排查-独立安全审查.txt 并取得 PASS，之后才能进行 R-A 的正式 wf 运行与轮次判定",
+      "status": "open",
       "owner": "user"
     }
   ]

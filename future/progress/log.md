@@ -607,3 +607,21 @@
 - 推送：`tokyo-mirror` 成功（4f1438c..68e3e11）；`origin` 两次失败（Connection reset / Empty reply），本会话不再重试，
   下次会话先 `git push origin develop`。
 
+
+## 2026-12-05（23:02 起）研究轮次准备会话
+
+- 开场检查：环境 ready（3.11.9 / TqSdk 3.10.6）；pytest 516→519→520 passed；check_rules 0/0/0；
+  verify_progress V1~V23 全 PASS；git 干净；凭据可用；net_preflight ok；研究闸门初检通过。
+- D-53：`scripts/diag_summary.py` 引用不存在的 `pool.core`（趋势年分类无法计算）。
+  修复改用 `candidate_products()` + 回归测试 `tests/test_diag_summary.py`；提交 `6b29b6f`、`e6acb01`。
+- 新增 `scripts/round_freq.py` + `tests/test_round_freq.py`：按计划 4 第四节口径从诊断运行计算
+  研究期前 24 个月月均 TRIGGERED、样本外 72 个月、预期笔数与 ACTIVE 分布。
+- 离线计算趋势年/震荡年分类（全候选品种宽度，P15）：`progress/probe/regime_breadth.json`，提交 `d344fed`。
+- 诊断作业 diag4_A/diag4_B/diag4_G（normal/single/base，不计试验）同秒启动时写入同一目录，
+  A 的结果被 B 覆盖 → **D-54**：`backtest/run.py` 增加 `allocate_run_dir`（原子 mkdir）并加回归测试；
+  提交 `6ac5b68`。B 的结果留档 `runs/diag/normal-diagnostic-20261205-230441-Bcopy`；A 改为修复后单独重跑（diag5_A）。
+- 因 D-54 改动了 `backtest/run.py`（决策范围），研究闸门失效：ledger.blockers 新增 B-AUDIT（owner=user）。
+  R-A 预登记与正式 wf 运行须等使用者重新发送 `00-排查-独立安全审查.txt` 并取得 PASS。
+- 机械复核（修复后）：pytest 520 passed；check_rules 违规 0 / PENDING 0 / 警告 0；verify_progress FAILURES 0。
+- 下一次：发 `00`；PASS 后发 `0`（从 R-A 预登记开始）。
+

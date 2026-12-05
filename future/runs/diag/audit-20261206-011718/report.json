@@ -1,0 +1,208 @@
+[
+  {
+    "id": "X1",
+    "status": "PASS",
+    "detail": "切片等价：3 个 trade_start 的仲裁前信号逐条一致",
+    "data": {
+      "products": [
+        "c",
+        "m"
+      ],
+      "window": [
+        20241106,
+        20260529
+      ],
+      "mismatches": []
+    }
+  },
+  {
+    "id": "X2",
+    "status": "PASS",
+    "detail": "预热充分：12 折、72 个（折, 品种）样本的样本外首根指标均有效",
+    "data": {
+      "folds": 12,
+      "checked": 72,
+      "bad": []
+    }
+  },
+  {
+    "id": "X3",
+    "status": "PASS",
+    "detail": "截断不变：5 个截断日的 Regime、交易池、E_ref、ry 与净值在 d 及之前逐项一致",
+    "data": {
+      "products": [
+        "c",
+        "m",
+        "RM"
+      ],
+      "days": [
+        20230130,
+        20230210,
+        20240923,
+        20250821,
+        20260127
+      ],
+      "bad": []
+    }
+  },
+  {
+    "id": "X4",
+    "status": "PASS",
+    "detail": "交易池随 E_ref 变化（安全线 5,000 → 10,000），入金日 E_ref 不跳升",
+    "data": {
+      "day": 20251231,
+      "active_30k": [
+        "FG",
+        "MA",
+        "RM",
+        "SA",
+        "TA",
+        "c",
+        "m",
+        "rb",
+        "v"
+      ],
+      "active_60k": [
+        "FG",
+        "MA",
+        "RM",
+        "SA",
+        "TA",
+        "c",
+        "m",
+        "rb",
+        "v"
+      ],
+      "margin_band": [],
+      "equity_ref_before": 30000.0,
+      "equity_ref_after_deposit": 30050.0
+    }
+  },
+  {
+    "id": "X5",
+    "status": "PASS",
+    "detail": "HALT_NEW / 策略暂停 / LOCKED 恢复路径可达，S4 未误报",
+    "data": {
+      "failures": [],
+      "s4_detects_stall": true
+    }
+  },
+  {
+    "id": "X6",
+    "status": "PASS",
+    "detail": "两次运行的 trades 与 metrics.summary 完全一致",
+    "data": {
+      "trades": 40,
+      "trades_equal": true,
+      "metrics_equal": true
+    }
+  },
+  {
+    "id": "X7",
+    "status": "PASS",
+    "detail": "修改参数后缓存键变化且 fold 结果重新计算（未复用旧缓存）",
+    "data": {
+      "key_before": "9b5d4724ac6e2e01",
+      "key_after": "7f51cac65819ff7f"
+    }
+  },
+  {
+    "id": "X8",
+    "status": "PASS",
+    "detail": "实际读取的最大 K 线交易日 20260529 ≤ data_end 20260529",
+    "data": {
+      "max_read": 20260529,
+      "data_end": 20260529,
+      "file_max_any": 20261204
+    }
+  },
+  {
+    "id": "X9",
+    "status": "PASS",
+    "detail": "未作废运行 0 个：sanity 均非 FAIL，S8 异常均有排查结论",
+    "data": {
+      "checked": 0,
+      "problems": []
+    }
+  },
+  {
+    "id": "X10",
+    "status": "PASS",
+    "detail": "5 个品种 × 开/平/平今 的手续费与 §7.2 手算一致",
+    "data": {
+      "checked": [
+        {
+          "product": "AP",
+          "symbol": "CZCE.AP701",
+          "expected": {
+            "OPEN": 6.016,
+            "CLOSE": 6.016,
+            "CLOSETODAY": 18.048000000000002
+          },
+          "got": {
+            "OPEN": 6.016,
+            "CLOSE": 6.016,
+            "CLOSETODAY": 18.048000000000002
+          }
+        },
+        {
+          "product": "CF",
+          "symbol": "CZCE.CF701",
+          "expected": {
+            "OPEN": 7.825000000000001,
+            "CLOSE": 7.825000000000001,
+            "CLOSETODAY": 23.475
+          },
+          "got": {
+            "OPEN": 7.825000000000001,
+            "CLOSE": 7.825000000000001,
+            "CLOSETODAY": 23.475
+          }
+        },
+        {
+          "product": "CJ",
+          "symbol": "CZCE.CJ701",
+          "expected": {
+            "OPEN": 3.0,
+            "CLOSE": 3.0,
+            "CLOSETODAY": 9.0
+          },
+          "got": {
+            "OPEN": 3.0,
+            "CLOSE": 3.0,
+            "CLOSETODAY": 9.0
+          }
+        },
+        {
+          "product": "CY",
+          "symbol": "CZCE.CY701",
+          "expected": {
+            "OPEN": 10.482500000000002,
+            "CLOSE": 10.482500000000002,
+            "CLOSETODAY": 31.447500000000005
+          },
+          "got": {
+            "OPEN": 10.482500000000002,
+            "CLOSE": 10.482500000000002,
+            "CLOSETODAY": 31.4475
+          }
+        },
+        {
+          "product": "FG",
+          "symbol": "CZCE.FG701",
+          "expected": {
+            "OPEN": 1.9999999999999998,
+            "CLOSE": 1.9999999999999998,
+            "CLOSETODAY": 5.999999999999999
+          },
+          "got": {
+            "OPEN": 1.9999999999999998,
+            "CLOSE": 1.9999999999999998,
+            "CLOSETODAY": 6.0
+          }
+        }
+      ],
+      "bad": []
+    }
+  }
+]

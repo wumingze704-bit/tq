@@ -1214,10 +1214,10 @@ B 的输出见 `round_freq_B_20261205.json`）；A 的诊断在修复后单独�
 
 | 编号 | 状态 | 问题 | 修复位置 | 复现测试 |
 | --- | --- | --- | --- | --- |
-| D-55 | OPEN | 设计 §4.6「冷却期」未执行：`StopManager.in_cooldown/tick_cooldown` 从不被引擎调用，`RiskEngine` 第 3 项也无 (策略, 品种) 冷却判定，任何原因平仓后可立即再开仓 | `cta/stops.py:close/tick_cooldown/cooldown_pairs`；`cta/risk.py:OrderFacts.cooldown/check`；`cta/portfolio.py:_facts_for`；`backtest/engine.py:_step/_arbitrate` | `tests/test_engine.py::test_engine_enforces_strategy_cooldown` |
-| D-56 | OPEN | 设计 §4.5 第 10 条「保本后不再计入 Heat」未执行：引擎从未调用 `RiskEngine.mark_breakeven`，保本持仓继续占用 Heat，后续信号被过度拒绝 | `backtest/engine.py:_settle` | `tests/test_engine.py::test_breakeven_releases_heat` |
-| D-57 | OPEN | 设计 §4.5 第 3 条/§7.1「成交」：开仓放弃（跳空、贴板、封板）后未释放风控占用——`SimBroker.abandons` 未被消费、`RiskEngine.release` 从未调用，`state.pending` 永久保留该品种（此后该品种所有开仓被判 `pending`）、策略槽位与 Heat 幽灵占用，`stats.entry_abandon` 恒为 0 | `backtest/engine.py:_handle_roll_rejects/_release_abandoned` | `tests/test_engine.py::test_entry_abandon_releases_reservation` |
-| D-58 | OPEN | 设计 §7.1「资金与交易池」：换月新腿成交后 `state.used_margin` 与 `held.margin` 仍为旧合约保证金，总保证金上限（§4.5 第 8 项）用陈旧值判定 | `backtest/engine.py:_apply_fill/_update_roll_margin` | `tests/test_engine.py::test_roll_updates_margin_reservation` |
+| D-55 | CLOSED（50d4bc6） | 设计 §4.6「冷却期」未执行：`StopManager.in_cooldown/tick_cooldown` 从不被引擎调用，`RiskEngine` 第 3 项也无 (策略, 品种) 冷却判定，任何原因平仓后可立即再开仓 | `cta/stops.py:close/tick_cooldown/cooldown_pairs`；`cta/risk.py:OrderFacts.cooldown/check`；`cta/portfolio.py:_facts_for`；`backtest/engine.py:_step/_arbitrate` | `tests/test_engine.py::test_engine_enforces_strategy_cooldown` |
+| D-56 | CLOSED（50d4bc6） | 设计 §4.5 第 10 条「保本后不再计入 Heat」未执行：引擎从未调用 `RiskEngine.mark_breakeven`，保本持仓继续占用 Heat，后续信号被过度拒绝 | `backtest/engine.py:_settle` | `tests/test_engine.py::test_breakeven_releases_heat` |
+| D-57 | CLOSED（50d4bc6） | 设计 §4.5 第 3 条/§7.1「成交」：开仓放弃（跳空、贴板、封板）后未释放风控占用——`SimBroker.abandons` 未被消费、`RiskEngine.release` 从未调用，`state.pending` 永久保留该品种（此后该品种所有开仓被判 `pending`）、策略槽位与 Heat 幽灵占用，`stats.entry_abandon` 恒为 0 | `backtest/engine.py:_handle_roll_rejects/_release_abandoned` | `tests/test_engine.py::test_entry_abandon_releases_reservation` |
+| D-58 | CLOSED（50d4bc6） | 设计 §7.1「资金与交易池」：换月新腿成交后 `state.used_margin` 与 `held.margin` 仍为旧合约保证金，总保证金上限（§4.5 第 8 项）用陈旧值判定 | `backtest/engine.py:_apply_fill/_update_roll_margin` | `tests/test_engine.py::test_roll_updates_margin_reservation` |
 
 附注：`tests/test_engine.py::test_mark_to_market_state_updated_before_arbitration` 原以"每日连续入场"制造回撤；D-55 冷却期生效后该构造不再成立，改为跳空缺口构造，仍验证"同一根先盯市迁移、再仲裁"。
 

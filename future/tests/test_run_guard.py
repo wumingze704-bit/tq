@@ -175,3 +175,23 @@ def test_run_main_builds_store_before_cost() -> None:
     assert "UnboundLocalError" not in output, output
     assert "NameError" not in output, output
 
+
+
+def test_run_dir_is_unique_and_fold_start_uses_data(tmp_path) -> None:
+    """D-34/D-35 回归：同秒两次运行不得互相覆盖；单次运行的折起点不早于数据起点。"""
+    from backtest.run import first_data_day, unique_run_dir
+
+    base = tmp_path / "normal-diagnostic-20261205-101113"
+    base.mkdir()
+    assert unique_run_dir(base).name == f"{base.name}-2"
+    (tmp_path / f"{base.name}-2").mkdir()
+    assert unique_run_dir(base).name == f"{base.name}-3"
+
+    equity = [
+        {"trading_day": 20160215, "nav": 1.0},
+        {"trading_day": 20260529, "nav": 1.1},
+    ]
+    calendar_days = [20140102, 20140103, 20160215, 20260529]
+    assert first_data_day(equity, calendar_days) == 20160215
+    assert first_data_day([], calendar_days) == 20140102
+

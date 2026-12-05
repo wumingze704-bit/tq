@@ -653,3 +653,33 @@ def test_entry_signal_without_margin_is_rejected(tmp_path: Path) -> None:
     assert all(reason.startswith("REJECT_RISK") for reason in reasons)
 
 
+# -- D-33 回归：覆盖率只统计 ACTIVE 交易日（设计 §7.3 S1「已可交易品种」） ----------------------
+def test_coverage_counts_only_active_days(tmp_path: Path) -> None:
+    """从未入池的品种不参与 S1 覆盖率检查；ACTIVE 交易日的 20 日无效仍判缺陷。"""
+    days = trading_days(count=40)
+    days_int = [day_int(day) for day in days]
+    store = make_store(tmp_path, {OLD: bars_frame(days, OLD)}, rolls_frame(days))
+    engine = BacktestEngine(
+        CFG,
+        store,
+        [],
+        cost=CostModel(CFG.costs, "base", store.load_contracts()),
+        data_end=days_int[-1],
+        products=[PRODUCT],
+    )
+    frame = engine._frames[PRODUCT].copy()
+    all_days = sorted({int(day) for day in frame["trading_day"]})
+    bad_days = all_days[5:25]
+    frame.loc[frame["trading_day"].isin(bad_days), ["atr", "vol_ratio"]] = float("nan")
+    engine._frames[PRODUCT] = frame
+    engine._warmup_day[PRODUCT] = 0
+
+    # 该品种在这 20 天从未 ACTIVE（例如始终被流动性规则剔除）→ 不计
+    engine._active_days = {PRODUCT: set()}
+    assert engine._coverage_stats()[PRODUCT]["max_invalid_run"] == 0
+
+    # 这 20 天为 ACTIVE → 连续 20 个交易日指标无效，计入
+    engine._active_days = {PRODUCT: set(bad_days)}
+    assert engine._coverage_stats()[PRODUCT]["max_invalid_run"] == len(bad_days)
+
+

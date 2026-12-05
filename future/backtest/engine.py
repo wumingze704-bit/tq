@@ -527,6 +527,8 @@ class BacktestEngine:
         self._entry_fee: dict[str, float] = {}
         self._last_bars: dict[str, Bar] = {}
         self._lock_days: dict[str, int] = {}
+        #: 每个品种为 ACTIVE 的交易日集合（设计 §7.3 S1：覆盖率只统计已可交易品种）。
+        self._active_days: dict[str, set[int]] = {}
         self._roll_block: dict[str, bool] = {}
         self.roll_abort: set[str] = set()
         self._prepare()
@@ -893,7 +895,12 @@ class BacktestEngine:
         self.stats["coverage"] = self._coverage_stats()
 
     def _coverage_stats(self) -> dict:
-        """覆盖率统计（设计 §7.3 S1）：可交易区间内按品种统计指标无效的连续交易日。"""
+        """覆盖率统计（设计 §7.3 S1）：已可交易（ACTIVE）品种在可交易区间内指标无效的连续交易日。
+
+        只统计该品种在交易池中为 ACTIVE 的交易日：从未入池的近似无成交品种（例如只有零星
+        K 线、流动性规则始终判 EXCLUDED 的品种）不参与该检查，避免把"品种不可交易"误报成
+        "数据/指标缺陷"。`--no-universe` 运行没有交易池，按全部交易日统计。
+        """
         out: dict[str, dict] = {}
         for product, frame in self._frames.items():
             if frame.empty:
@@ -902,6 +909,7 @@ class BacktestEngine:
             body = frame[frame["trading_day"].ge(begin)]
             if body.empty:
                 continue
+            active_days = self._active_days.get(str(product))
             valid = body["atr"].notna() & body["vol_ratio"].notna()
             grouped = body.assign(valid=valid).groupby("trading_day", sort=True)
             run = 0
@@ -914,7 +922,8 @@ class BacktestEngine:
                 bucket = months.setdefault(key, {"bars": 0, "valid": 0})
                 bucket["bars"] += bars
                 bucket["valid"] += good
-                if bars > 0 and good == 0:
+                countable = active_days is None or int(day) in active_days
+                if countable and bars > 0 and good == 0:
                     run += 1
                     worst = max(worst, run)
                 else:
@@ -990,6 +999,10 @@ class BacktestEngine:
         if self.current_day:
             self._end_day()
         self.current_day = int(day)
+        # 设计 §7.3 S1：记录当日可交易（ACTIVE）品种，供覆盖率统计区分"不可交易"与"数据缺陷"。
+        for product, status in self._universe_for_day().items():
+            if status == ACTIVE:
+                self._active_days.setdefault(str(product), set()).add(int(day))
         self._apply_scale_plan(int(day))
         self.prev_equity = self.equity
         self.guard.on_new_day(self.prev_equity, trading_day=int(day))

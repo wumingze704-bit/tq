@@ -171,18 +171,23 @@ def evaluate_run(
         ok("S2", "各折前半 / 后半 TRIGGERED 未出现单侧为 0 而另一侧 ≥ 10")
 
     # S3 交易时间分布：首笔 TRIGGERED 距折起点的交易日数（同期 ACTIVE 品种 ≥ 3）。
+    # 「同期」= 折起点起 FIRST_SIGNAL_LIMIT 个交易日的窗口：只有该窗口内已有 ≥ 3 个 ACTIVE 品种，
+    # 长时间没有信号才是冷启动缺陷；窗口内池子尚未建立（ACTIVE < 3）时不计为缺陷。
     s3: list[str] = []
     for fold in folds:
         begin, end = int(fold["start"]), int(fold["end"])
         distance = _first_trigger_index(funnel, None, begin, end, index)
-        active = max(
-            (
-                int(row.get("active", 0))
-                for row in equity_daily
-                if begin <= int(row.get("trading_day", 0)) <= end
-            ),
-            default=0,
-        )
+        base = index.get(begin)
+        window_end = None if base is None else base + FIRST_SIGNAL_LIMIT
+        active = 0
+        for row in equity_daily:
+            day = int(row.get("trading_day", 0))
+            if not (begin <= day <= end):
+                continue
+            position = index.get(day)
+            if position is None or (window_end is not None and position > window_end):
+                continue
+            active = max(active, int(row.get("active", 0)))
         if distance is not None and distance > FIRST_SIGNAL_LIMIT and active >= ACTIVE_MIN:
             s3.append(f"折{fold.get('index')}:首信号+{distance}日/ACTIVE {active}")
         elif distance is None and active >= ACTIVE_MIN:

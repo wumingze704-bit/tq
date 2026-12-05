@@ -60,6 +60,36 @@ STRATEGY_MODULES: Mapping[str, str] = {
 }
 
 
+def unique_run_dir(path: Path) -> Path:
+    """运行目录去重（设计 §7.4 第 8 条：同一时间戳不得复用）。
+
+    同一秒内启动的两次运行（例如并行的诊断作业）原本会写入同一个目录并互相覆盖；
+    目录已存在时依次追加 `-2`、`-3`……，保证每次运行独占自己的目录。
+    """
+    candidate = Path(path)
+    if not candidate.exists():
+        return candidate
+    index = 2
+    while True:
+        alternative = candidate.with_name(f"{candidate.name}-{index}")
+        if not alternative.exists():
+            return alternative
+        index += 1
+
+
+def first_data_day(equity_daily: Sequence[Mapping[str, object]], all_days: Sequence[int]) -> int:
+    """单次运行的首个有行情交易日（诊断与留出集的「折起点」不得早于数据起点）。
+
+    单次运行（`--mode single` / `holdout`）没有 Walk-Forward 折，原先把日历首日当作折起点，
+    会把数据开始之前的年份算进「首笔信号距折起点」；这里取实际产生净值的首日，缺失时退回日历首日。
+    """
+    days = [int(row.get("trading_day", 0) or 0) for row in equity_daily]
+    days = [day for day in days if day > 0]
+    if days:
+        return int(min(days))
+    return int(min(all_days)) if len(all_days) else 0
+
+
 def classify_kind(
     *,
     mode: str,
@@ -331,6 +361,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
     run_dir = ROOT / "runs" / str(args.round) / f"{args.scale}-{kind}-{stamp}"
+    run_dir = unique_run_dir(run_dir)
     fixed_scales: dict[int, str] | None = None
     if args.fold_scales_from:
         fixed_scales = load_fold_scales(Path(args.fold_scales_from))
@@ -405,7 +436,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         from cta.clock import TradingCalendar
 
         all_days = list(TradingCalendar.load(store.calendar_path).days)
-        trading_days = [day for day in all_days if (not trade_start or day >= int(trade_start)) and day <= int(data_end)]
+        first_day = first_data_day(equity, all_days)
+        trading_days = [
+            day
+            for day in all_days
+            if day >= int(first_day)
+            and (not trade_start or day >= int(trade_start))
+            and day <= int(data_end)
+        ]
         if trading_days:
             fold_ranges = [{"index": 0, "start": int(trading_days[0]), "end": int(trading_days[-1])}]
     r_values = r_series(trades, equity)

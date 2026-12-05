@@ -67,6 +67,29 @@ def test_s3_first_signal_too_late_fails() -> None:
     assert result["items"]["S3"]["status"] == FAIL
 
 
+def test_s3_uses_active_count_in_first_window() -> None:
+    """D-34 回归：S3 的「同期 ACTIVE」只看折起点起 40 个交易日窗口（设计 §7.3 S3）。"""
+    body = payload()
+    body["stats"]["funnel"] = [
+        {"day": DAYS[100], "strategy": "A", "counts": {"TRIGGERED": 12}},
+    ]
+    # 折起点后 40 个交易日内池子尚未建立（ACTIVE = 0），之后才 ≥ 3：不算冷启动缺陷
+    body["equity_daily"] = [
+        {"trading_day": day, "nav": 1.0, "guard_state": "NORMAL", "paused": [], "active": (0 if index < 50 else 45)}
+        for index, day in enumerate(DAYS)
+    ]
+    result = evaluate_run(**body)
+    assert result["items"]["S3"]["status"] == PASS, result["items"]["S3"]
+
+    # 窗口内已有 5 个 ACTIVE，仍长时间无信号 → 判 FAIL
+    body["equity_daily"] = [
+        {"trading_day": day, "nav": 1.0, "guard_state": "NORMAL", "paused": [], "active": (5 if index < 50 else 45)}
+        for index, day in enumerate(DAYS)
+    ]
+    result = evaluate_run(**body)
+    assert result["items"]["S3"]["status"] == FAIL
+
+
 def test_s4_stagnation_without_shadow_fails() -> None:
     body = payload()
     body["equity_daily"] = [

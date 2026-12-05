@@ -586,3 +586,20 @@
 
 
 
+
+
+## 2026-12-05 任务4 c5 通过（build 完成 → research）
+
+- 第三轮诊断（作业 `diag3_A`~`diag3_K`，8 个策略并行、各自独占运行目录）：全部 exit 0，sanity 均为 **WARN**（无 FAIL），
+  TRIGGERED 全部 > 0：
+  A `runs/diag/normal-diagnostic-20261205-113630`（37 笔成交 / TRIGGERED 4788）、
+  B `...-113633`（79 / 5356）、C `...-113635`（41 / 6020）、D `...-113637`（9 / 1298）、
+  E `...-113639`（28 / 1280）、G `...-113641`（68 / 8210）、I `...-113644`（56 / 2604）、K `...-113646`（56 / 15904）。
+  每月 TRIGGERED 明细与各项 sanity 结论写入 `progress/reviews.md`。
+- WARN 均来自 S5（单一拒绝原因 > 80%）：A/B/C/G 为 `REJECT_RISK:SYSTEM_STATE:guard_halt_new`（回撤触发的保护性停开仓，
+  影子账本仍在交易、S4 PASS），D/E/I/K 为 `IGNORE_OTHER_OWNER`（单策略下同品种持仓期间的反向/重复信号）。
+  按 Q4 排查：2016–2018 年的零信号月来自交易池尚未建立（2018-07 起才 ≥ 3 个 ACTIVE），S3 PASS，不是冷启动缺陷。
+- 不参与统计的目录：`normal-diagnostic-20261205-101113-COLLIDED`（A/B 同秒覆盖的损坏目录）与
+  `normal-diagnostic-20261205-110000`（D-33 修正前的 E 运行，sanity FAIL），两者都只是诊断产物，不进 ledger、不作废任何研究判定。
+- ledger：tasks."4".c5 = pass、tasks."4".status = done；tasks 1~4 全部 done 且 migration.pending_checks 为空 → stage = research。
+- 下一步：研究闸门要求 audit.verdict = PASS 才能开始 R-A；当前 audit = none，按 0-总控 第三节第 6 条 a) 停止并提示发送 00。

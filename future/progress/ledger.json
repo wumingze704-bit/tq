@@ -3,7 +3,7 @@
   "schema_version": 2,
   "updated": "2026-12-05",
   "setup_done": true,
-  "stage": "build",
+  "stage": "research",
   "halt_reason": "",
   "capital_cny": 30000,
   "last_green_commit": "325ffe2",
@@ -146,13 +146,13 @@
     },
     "4": {
       "name": "策略实现",
-      "status": "in_progress",
+      "status": "done",
       "checks": {
         "c1": "pass",
         "c2": "pass",
         "c3": "pass",
         "c4": "pass",
-        "c5": "pending",
+        "c5": "pass",
         "c6": "pass"
       }
     },

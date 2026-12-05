@@ -1,0 +1,29 @@
+[
+  {
+    "id": "X4",
+    "status": "FAIL",
+    "detail": "交易池未随 E_ref 变化或入金日 E_ref 跳升",
+    "data": {
+      "day": 20251231,
+      "active_30k": [
+        "MA",
+        "RM",
+        "TA",
+        "c",
+        "m",
+        "v"
+      ],
+      "active_60k": [
+        "MA",
+        "RM",
+        "TA",
+        "c",
+        "m",
+        "v"
+      ],
+      "margin_band": [],
+      "equity_ref_before": 30000.0,
+      "equity_ref_after_deposit": 30050.0
+    }
+  }
+]

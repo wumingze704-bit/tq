@@ -338,7 +338,7 @@ def check_x3(ctx) -> dict:
 def check_x4(ctx) -> dict:
     ledger, cfg, store, calendar = ctx
     days = _research_window(ledger, calendar)
-    products = _benchmark(cfg)[:6]
+    products = _benchmark(cfg)
     engine = _engine(
         cfg, store, [DummyStrategy(cfg, NORMAL)], data_end=int(days[-1]),
         no_universe=False, products=products,
@@ -386,7 +386,8 @@ def check_x4(ctx) -> dict:
     guard.on_equity(31000.0)
     guard.on_day_close(31000.0)
     after = guard.equity_ref()
-    deposit_ok = after <= before + TOL
+    # 入金日 E_ref 按均值滞后上升，单日升幅不超过 入金/equity_ref_days（不会跳到 31,000）
+    deposit_ok = after <= before + 1000.0 / float(cfg.settings.risk.equity_ref_days) + TOL
     ok = band_ok and low.issubset(high) and deposit_ok and (bool(band) or low == high)
     return _result(
         "X4",

@@ -1200,8 +1200,10 @@ verify_progress V1~V23 全 PASS；`scripts/audit.py --all` 结果见 `progress/a
 | D-54 | CLOSED | D-35 的 `unique_run_dir` 只做"先查后选"，运行目录直到运行结束才创建：多个进程在同一秒启动时都选中同一个目录名，后完成者覆盖先完成者的 `metrics.json`/`funnel.json`/`sanity.json`（本次 `diag4_A`、`diag4_B` 即写入同一 `runs/diag/normal-diagnostic-20261205-230441`，A 的结果被 B 覆盖） | `backtest/run.py::allocate_run_dir`（开始时以 `mkdir(exist_ok=False)` 原子抢占目录名，冲突改用 `-2`、`-3`……） | `tests/test_run_guard.py::test_allocate_run_dir_is_atomic` |
 
 处理：被覆盖目录中 B 的结果已复制留档到 `runs/diag/normal-diagnostic-20261205-230441-Bcopy`；
-A 的诊断在修复后单独重跑。该修复改动了 `backtest/run.py`（决策范围），研究闸门因此失效，
-R-A 的正式运行与轮次判定须等使用者重新发送 `00-排查-独立安全审查.txt` 并取得 PASS。
+该目录最终由最后完成的 G 写入（`round_freq` 输出 `progress/probe/round_freq_G_20261205.json`，
+B 的输出见 `round_freq_B_20261205.json`）；A 的诊断在修复后单独重跑（`diag5_A`）。该修复改动了
+`backtest/run.py`（决策范围），研究闸门因此失效，R-A 的正式运行与轮次判定须等使用者重新发送
+`00-排查-独立安全审查.txt` 并取得 PASS。
 机械复核：pytest **520 passed**（guard_run 900 s）。量化口径：P33（确定性/唯一目录）、§7.4 第 8 条；
 不改变任何信号、成交、费用或判定门槛。
 

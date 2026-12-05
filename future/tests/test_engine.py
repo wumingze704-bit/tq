@@ -572,3 +572,84 @@ def test_funnel_counts_triggered_entries(tmp_path: Path) -> None:
     assert triggered >= 1
     assert triggered == entries  # ENTRY 与 TRIGGERED 同口径
 
+
+# -- D-32 回归：保证金数据缺失的品种不得中断运行（设计 §7.2「校验失败的信号被拒绝」） ----------
+DEAD = "lr"
+DEAD_CONTRACT = "CZCE.LR207"
+
+
+def dead_contracts_meta() -> dict:
+    """近乎无成交品种：有合约元数据与 K 线，但快照没有 `margin`，保证金率无法反算。"""
+    meta = contracts_meta()
+    meta[DEAD_CONTRACT] = {
+        "price_tick": 1.0,
+        "volume_multiple": 20.0,
+        "commission": None,
+        "margin": None,
+        "pre_settlement": 2500.0,
+        "expire_datetime": "2027-01-15",
+    }
+    return meta
+
+
+class TwoProductStrategy(ScriptedStrategy):
+    """同时作用于两个品种的测试策略（第二个品种的合约没有 `margin` 快照）。"""
+
+    PRODUCTS = (PRODUCT, DEAD)
+
+
+def make_two_product_store(tmp_path: Path, days: list[date]) -> KlineStore:
+    store = KlineStore(tmp_path)
+    store.save_calendar(calendar_frame())
+    store.save_contracts(dead_contracts_meta())
+    store.save_atomic(OLD, "1h", bars_frame(days, OLD))
+    store.save_atomic(DEAD_CONTRACT, "1h", bars_frame(days, DEAD_CONTRACT, start_price=2500.0))
+    store.save_rolls(PRODUCT, rolls_frame(days))
+    store.save_rolls(DEAD, rolls_frame(days).assign(contract=DEAD_CONTRACT))
+    return store
+
+
+def test_arbitration_skips_products_without_signal(tmp_path: Path) -> None:
+    """D-32 回归：只有产生信号的品种才计算费用与保证金（设计 §7.2、§5.13 批量仲裁）。"""
+    days = trading_days(count=12)
+    days_int = [day_int(day) for day in days]
+    store = make_two_product_store(tmp_path, days)
+    script = {(days_int[5], "09:00"): "ENTRY", (days_int[5], "13:30"): "EXIT"}
+    strategy = ScriptedStrategy(CFG, script=script)
+    result = run_backtest(
+        CFG,
+        store,
+        [strategy],
+        cost=CostModel(CFG.costs, "base", store.load_contracts()),
+        data_end=days_int[-1],
+        no_universe=True,
+        products=[PRODUCT, DEAD],
+    )
+    assert [trade["product"] for trade in result.trades] == [PRODUCT]
+
+
+def test_entry_signal_without_margin_is_rejected(tmp_path: Path) -> None:
+    """D-32 回归：信号品种缺少保证金率时按校验失败拒绝并记入影子账本，不中断整次运行。"""
+    days = trading_days(count=12)
+    days_int = [day_int(day) for day in days]
+    store = make_two_product_store(tmp_path, days)
+    strategy = TwoProductStrategy(
+        CFG,
+        script={(days_int[5], "09:00"): "ENTRY", (days_int[5], "13:30"): "EXIT"},
+    )
+    engine = BacktestEngine(
+        CFG,
+        store,
+        [strategy],
+        cost=CostModel(CFG.costs, "base", store.load_contracts()),
+        data_end=days_int[-1],
+        no_universe=True,
+        products=[PRODUCT, DEAD],
+    )
+    engine.run()
+    assert [trade["product"] for trade in engine.trades] == [PRODUCT]
+    reasons = [record.reason for record in engine.portfolio.shadow if record.product == DEAD]
+    assert reasons
+    assert all(reason.startswith("REJECT_RISK") for reason in reasons)
+
+

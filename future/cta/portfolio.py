@@ -252,6 +252,14 @@ class Portfolio:
         bucket = self.scale_usage.setdefault(strategy, {})
         bucket[scale] = bucket.get(scale, 0) + 1
 
+    def reject(self, signal: Signal, reason: str) -> ShadowRecord:
+        """记录进入仲裁前即被拒绝的信号（设计 §5.10 第 7 条影子账本）。
+
+        用于成本/保证金等校验失败的情形（设计 §7.2：校验失败的信号与实盘一样被拒绝），
+        与 `_handle_exits` / `_handle_entries` 的拒绝记录同口径。
+        """
+        return self._record(signal, reason)
+
     def _record(self, signal: Signal, reason: str) -> ShadowRecord:
         record = ShadowRecord(
             signal_id=signal.signal_id,

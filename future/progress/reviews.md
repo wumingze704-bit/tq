@@ -1035,9 +1035,30 @@ python -m backtest.run --round diag --strategies DUMMY --scale normal --mode wf 
 | I | 300 / 60 / 120 | 日线 EMA60+斜率5、确认 2 日；1H EMA20；风险 ATR(H4,20) | 120 ≥ 65；60 根 H4 ≥ 20 |
 | K | 300 / — / 120 | Keltner 20 + ATR20、N≤30、W≤3；日线 ADX14 + EMA60+斜率5 | 300 ≥ 30+20+3；120 ≥ 65 |
 
-### 任务4 c5 真实数据行为检查（进行中）
+### 任务4 c5 真实数据行为检查（诊断失败的首轮排查，D-32）
 
-诊断作业 `t4_diag_all`：每个策略 normal 尺度、`--mode single`、`--round diag`，研究期（data_end = 20260529）。
+- 首轮诊断作业 `t4_diag_all`（2026-12-05 07:13–09:32）8 个策略全部 exit 1，`runs/diag/` 下没有新运行目录。
+  日志末尾完全相同：`ValueError: LR 保证金率缺失且快照无法反算（symbol='CZCE.LR205'|'CZCE.LR207'）`，
+  抛出位置 `backtest/engine.py::_arbitrate` → `_facts` → `backtest/costs.py::margin_rate`。
+- 复现与定位：LR（晚籼稻）在 `data/kline/1h/` 有 K 线、`contracts.json` 有合约元数据，但快照 `margin` 全为 `None`
+  （近乎无成交品种，交易所口径每手保证金取不到）。该品种在交易池中按设计 §4.2 规则 2 判为 `missing_margin` → EXCLUDED，
+  策略不会对它开仓；但 `_arbitrate` 原本对该结算时刻**所有有行情的品种**计算 `OrderFacts`，因此任何品种的信号都会触发
+  与信号无关的 LR 成本计算并抛错。
+- **D-32（OPEN → CLOSED）**：`_arbitrate` 对全部品种计算费用与保证金，导致保证金数据缺失的无关品种中断整次运行。
+  复现测试（先失败后通过）：`tests/test_engine.py::test_arbitration_skips_products_without_signal`、
+  `tests/test_engine.py::test_entry_signal_without_margin_is_rejected`（夹具品种 `lr` / `CZCE.LR207`，`margin = None`）。
+  修复：只为本批产生信号的品种计算 `OrderFacts`；信号品种自身缺保证金率时按设计 §7.2「校验失败的信号与实盘一样被拒绝」
+  记 `REJECT_RISK:missing_margin` 到影子账本（新增 `Portfolio.reject`），不中断运行。修复提交 `D32_COMMIT_PLACEHOLDER`。
+- 修复后机械复核：`pytest tests -q` **493 passed**（guard_run 900 s，44.93 s，无 xfail）；`check_rules` 违规 0 / PENDING 0 / 警告 0；
+  `verify_progress` V1~V23 全 PASS，FAILURES 0。
+- 量化口径（Q1）：P5（尺度切换）、P19（盯市时点）、P30（无未来函数）不受影响；本次改动只改变"哪些品种参与成本计算"，
+  不改变任何品种自身的成交价、费用或滑点口径；影子账本新增原因只用于统计被拒信号。
+- 首轮诊断运行不产生 `runs/` 输出，因此不计入任何轮次、不作废任何研究判定（build 阶段，无研究轮次在跑）。
+- 次轮：修复后重跑 8 个策略的 normal/single 诊断（作业 `t4_diag_all2`），结果追加在下方「c5 结果」节。
+
+### 任务4 c5 真实数据行为检查（结果，待次轮作业）
+
+诊断作业 `t4_diag_all2`：每个策略 normal 尺度、`--mode single`、`--round diag`，研究期（data_end = 20260529）。
 作业完成后在此追加每个策略的 sanity 结论与每月 TRIGGERED（来自 `runs/diag/<run>/sanity.json` 与 `funnel.json`）。
 
 ### 任务4 对照表

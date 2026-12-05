@@ -34,7 +34,7 @@ from cta.data.term import (
 from cta.data.store import KlineStore
 from cta.guard import FLATTEN, AccountGuard
 from cta.models import Bar, Fill, OrderIntent, PositionState, RollPlan
-from cta.portfolio import ArbitrationContext, Portfolio
+from cta.portfolio import REJECT_RISK, ArbitrationContext, Portfolio
 from cta.regime import align_to_next_trading_day, regime_frame
 from cta.risk import OrderFacts, RiskContext, RiskEngine, RiskState
 from cta.stops import (
@@ -52,7 +52,7 @@ from cta.stops import (
     StopManager,
     natural_day_gap,
 )
-from cta.strategies.base import Strategy, StrategyContext
+from cta.strategies.base import ENTRY, Strategy, StrategyContext
 from cta.universe import (
     ACTIVE,
     BacktestMarginSource,
@@ -1389,12 +1389,23 @@ class BacktestEngine:
 
     # -- 仲裁与风控 -----------------------------------------------------------
     def _arbitrate(self, signals: list, rows: list[tuple[str, int]]) -> None:
+        """本结算时刻的批量仲裁（设计 §5.13、§7.2）。
+
+        只为本批产生信号的品种计算行情与成本（设计 §7.2：保证金率按该品种当前上市合约反算）；
+        数据齐全但与信号无关的品种（例如近乎无成交、快照没有 `margin` 的品种）不参与计算，
+        否则一次信号就会因无关品种的成本数据缺失而中断整次运行（D-32）。
+        信号品种自身缺少保证金率时按"校验失败即拒绝"处理（设计 §7.2），并记入影子账本。
+        """
         if not signals:
             return
+        needed = {str(getattr(signal, "product", "")) for signal in signals}
         symbols: dict[str, str] = {}
         facts: dict[str, OrderFacts] = {}
         adj_of: dict[str, float] = {}
+        index_of: dict[str, int] = {}
         for product, index in rows:
+            if product not in needed:
+                continue
             row = self._frames[product].iloc[index]
             contract = str(row["contract"])
             symbols[product] = contract
@@ -1402,7 +1413,27 @@ class BacktestEngine:
             if held is not None and (held.phase in OPEN_PHASES or held.phase == "ROLLING"):
                 symbols[product] = held.symbol  # 持仓合约优先（换月前仍按旧合约平仓，设计 §6.2）
             adj_of[product] = float(row["adj"])
-            facts[product] = self._facts(product, contract, row)
+            index_of[product] = int(index)
+        missing: set[str] = set()
+        for product in sorted({str(signal.product) for signal in signals if str(signal.kind) == ENTRY}):
+            index = index_of.get(product)
+            if index is None:
+                continue
+            row = self._frames[product].iloc[index]
+            try:
+                facts[product] = self._facts(product, str(row["contract"]), row)
+            except ValueError:
+                missing.add(product)
+        if missing:
+            kept: list = []
+            for signal in signals:
+                if str(signal.product) in missing and str(signal.kind) == ENTRY:
+                    self.portfolio.reject(signal, f"{REJECT_RISK}:missing_margin")
+                    continue
+                kept.append(signal)
+            signals = kept
+            if not signals:
+                return
         context = ArbitrationContext(
             state=self.state,
             symbols=symbols,

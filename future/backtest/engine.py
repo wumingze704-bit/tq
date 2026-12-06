@@ -137,6 +137,11 @@ class Market:
         self._specs: dict[str, ContractSpec] = {}
         self._jump: dict[str, set[int]] = {}
         self._lock_cache: dict[tuple[str, int], bool] = {}
+        # D-64：交易池日终规则用到的只读 numpy 视图，按品种缓存一次，避免逐日整表转换。
+        self._splice_arrays: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]] = {}
+        self._splice_bounds: dict[str, tuple[np.ndarray, np.ndarray]] = {}
+        self._daily_days: dict[str, list[int]] = {}
+        self._daily_arrays: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]] = {}
 
     # -- 合约口径 -------------------------------------------------------------
     def spec(self, symbol: str) -> ContractSpec:
@@ -168,26 +173,24 @@ class Market:
         pct = self.limit_pct(product)
         result = False
         if pct is not None and math.isfinite(pct):
-            daily = self.daily(product)
-            frame = self.splice(product)
-            if not daily.empty and not frame.empty:
-                days = [int(value) for value in daily["trading_day"]]
+            days = self.daily_days(product)
+            stamp_days, high, low, contracts = self.splice_arrays(product)
+            unique_days, starts = self.splice_day_bounds(product)
+            if days and stamp_days.size:
                 index = bisect_right(days, int(day)) - 1
                 begin = max(0, index - int(lookback) + 1)
-                stamps = frame["trading_day"].astype("int64").to_numpy()
-                high = frame["high"].astype(float).to_numpy()
-                low = frame["low"].astype(float).to_numpy()
-                contracts = frame["contract"].astype(str).to_numpy()
+                _, close, _, _, _ = self.daily_arrays(product)
                 for position in range(begin, index + 1):
-                    if position <= 0:
+                    if position <= 0 or position >= len(days) or position >= unique_days.size:
                         continue
-                    prev_close = float(daily["close"].iloc[position - 1])
+                    prev_close = float(close[position - 1])
                     up, down = limit_prices(prev_close, pct)
                     if up is None and down is None:
                         continue
-                    mask = stamps == int(days[position])
+                    lo = int(starts[position])
+                    hi = int(starts[position + 1]) if position + 1 < starts.size else int(stamp_days.size)
                     ticks: dict[str, float] = {}
-                    for row_high, row_low, contract in zip(high[mask], low[mask], contracts[mask]):
+                    for row_high, row_low, contract in zip(high[lo:hi], low[lo:hi], contracts[lo:hi]):
                         if row_high != row_low:
                             continue
                         tick = ticks.get(contract)
@@ -351,6 +354,84 @@ class Market:
         ).reset_index()
         self._daily[product] = out
         return out
+
+    # -- D-64：只读 numpy 视图（逐日规则复用） --------------------------------
+    def splice_arrays(self, product: str) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """拼接序列的 `(trading_day, high, low, contract)` numpy 视图（只读，按品种缓存一次）。"""
+        key = str(product)
+        cached = self._splice_arrays.get(key)
+        if cached is not None:
+            return cached
+        frame = self.splice(key)
+        if frame.empty:
+            empty = np.empty(0)
+            cached = (np.empty(0, dtype=np.int64), empty, empty, np.empty(0, dtype=object))
+        else:
+            cached = (
+                frame["trading_day"].astype("int64").to_numpy(),
+                frame["high"].astype(float).to_numpy(),
+                frame["low"].astype(float).to_numpy(),
+                frame["contract"].astype(str).to_numpy(),
+            )
+        self._splice_arrays[key] = cached
+        return cached
+    def splice_day_bounds(self, product: str) -> tuple[np.ndarray, np.ndarray]:
+        """拼接序列的逐交易日起点：`(unique_days, starts)`，`starts[i]` 为第 i 个交易日的首行下标。"""
+        key = str(product)
+        cached = self._splice_bounds.get(key)
+        if cached is not None:
+            return cached
+        stamp_days, _, _, _ = self.splice_arrays(product)
+        if stamp_days.size == 0:
+            cached = (np.empty(0, dtype=np.int64), np.empty(0, dtype=np.int64))
+        else:
+            change = np.flatnonzero(np.diff(stamp_days)) + 1
+            starts = np.concatenate((np.zeros(1, dtype=np.int64), change.astype(np.int64)))
+            cached = (stamp_days[starts], starts)
+        self._splice_bounds[key] = cached
+        return cached
+
+
+
+    def daily_days(self, product: str) -> list[int]:
+        """主连日线的交易日列表（升序，按品种缓存一次；供 `bisect` 定位）。"""
+        key = str(product)
+        cached = self._daily_days.get(key)
+        if cached is None:
+            frame = self.daily(key)
+            cached = [] if frame.empty else [int(value) for value in frame["trading_day"]]
+            self._daily_days[key] = cached
+        return cached
+
+    def daily_arrays(
+        self, product: str
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """主连日线的 `(trading_day, close, close_oi, volume, contract)` numpy 视图（按品种缓存一次）。"""
+        key = str(product)
+        cached = self._daily_arrays.get(key)
+        if cached is not None:
+            return cached
+        frame = self.daily(key)
+        if frame.empty:
+            empty = np.empty(0)
+            cached = (
+                np.empty(0, dtype=np.int64),
+                empty,
+                empty,
+                empty,
+                np.empty(0, dtype=object),
+            )
+        else:
+            cached = (
+                frame["trading_day"].astype("int64").to_numpy(),
+                frame["close"].astype(float).to_numpy(),
+                frame["close_oi"].astype(float).to_numpy(),
+                frame["volume"].astype(float).to_numpy(),
+                frame["contract"].astype(str).to_numpy(),
+            )
+        self._daily_arrays[key] = cached
+        return cached
+
 
     def gap_days(self, product: str) -> set[int]:
         """缺口交易日（设计 §7.1：缺口所在交易日不产生信号）。
@@ -519,6 +600,8 @@ class BacktestEngine:
         self.scale_plan = sorted((int(day), str(scale)) for day, scale in (scale_plan or {}).items())
         self.no_universe = bool(no_universe)
         self.market = Market(store, cfg, self.data_end, roll=roll)
+        # D-64：交易池日终规则共用的保证金口径（合约元数据只读一次，不再逐日重载）。
+        self._margin_source = BacktestMarginSource(self.cfg.costs, contracts=self.market.contracts)
         self.calendar = calendar or TradingCalendar.load(store.calendar_path)
         self.strategies = {strategy.name: strategy for strategy in strategies}
         names = set(products or ())
@@ -595,6 +678,9 @@ class BacktestEngine:
         self._deferred_exit: dict[str, str] = {}
         #: 具体合约日线 close_oi 缓存（规则 13 次主力判定，避免逐日重读 CSV）。
         self._oi_tables: dict[str, dict[int, int]] = {}
+        # D-64：日终规则用到的只读 numpy 视图（按品种缓存一次）。
+        self._atr_cache: dict[str, tuple[np.ndarray, np.ndarray]] = {}
+        self._roll_arrays_cache: dict[str, tuple[np.ndarray, np.ndarray]] = {}
         self._contracts_cache: dict[str, tuple[str, ...]] = {}
         self._day_list: dict[str, list[int]] = {}
         self._lock_cache: dict[tuple[str, int], bool] = {}
@@ -1863,26 +1949,33 @@ class BacktestEngine:
         return str(self.guard.strategy_scale(name, default))
 
     def _update_universe(self, day: int) -> None:
-        """日终重算交易池，作用于下一交易日（设计 §4.2、§7.1「资金与交易池」）。"""
+        """日终重算交易池，作用于下一交易日（设计 §4.2、§7.1「资金与交易池」）。
+
+        D-64：逐日规则改用缓存好的 numpy 视图（`Market.daily_arrays` / `splice_day_bounds`），
+        不再每天为每个品种重建整表切片；判定结果与旧实现逐项相同。
+        """
         if self.no_universe:
             return
-        margin_source = BacktestMarginSource(self.cfg.costs, contracts=self.store.load_contracts())
+        margin_source = self._margin_source
         status: dict[str, str] = {}
         decisions: dict[str, object] = {}
         lock_days: dict[str, int] = dict(self._lock_days)
         rules = self.cfg.universe.rules
+        liq_days = int(rules.liq_window_days)
+        clean_days = int(rules.data_clean_days)
         for product in self.products:
             frame = self.market.daily(product)
             if frame.empty:
                 continue
-            usable = frame[frame["trading_day"] <= int(day)]
-            if usable.empty:
+            day_values, close_values, oi_values, volume_values, contract_values = self.market.daily_arrays(product)
+            position = int(np.searchsorted(day_values, int(day), side="right")) - 1
+            if position < 0:
                 continue
-            row = usable.iloc[-1]
-            contract = str(row["contract"])
+            contract = str(contract_values[position])
             spec = self.market.spec(contract)
-            price = float(row["close"])
-            recent = usable.tail(int(rules.liq_window_days))
+            price = float(close_values[position])
+            start = max(0, position - liq_days + 1)
+            recent_volumes = volume_values[start : position + 1]
             locked = self.market.locked_recent(
                 product, int(day), int(rules.limit_lock_lookback_days), float(rules.limit_lock_tol_ticks)
             )
@@ -1890,11 +1983,9 @@ class BacktestEngine:
                 locked, lock_days.get(product, 0), int(rules.limit_lock_exclude_days)
             )
             # 设计 §4.2 规则 7：近 data_clean_days 个交易日无缺口、无可疑跳变。
-            window = [
-                value
-                for value in self._trading_days_of(product)
-                if int(value) <= int(day)
-            ][-int(rules.data_clean_days):]
+            trading_days = self._trading_days_of(product)
+            cut = bisect_right(trading_days, int(day))
+            window = trading_days[max(0, cut - clean_days) : cut]
             data_clean = not any(
                 int(value) in self._gap.get(product, set()) or int(value) in self._jump.get(product, set())
                 for value in window
@@ -1903,8 +1994,8 @@ class BacktestEngine:
                 product=product,
                 main_contract=contract,
                 expire_day=self.market.expire_day(contract),
-                daily_volumes=tuple(float(value) for value in recent["volume"]),
-                last_close_oi=float(row["close_oi"]),
+                daily_volumes=tuple(float(value) for value in recent_volumes),
+                last_close_oi=float(oi_values[position]),
                 atr_1h=self._atr_at(product, int(day)),
                 price_tick=float(spec.price_tick),
                 multiplier=float(spec.multiplier),
@@ -1965,13 +2056,29 @@ class BacktestEngine:
         self.stats["correlation_day"] = int(day)
 
     def _atr_at(self, product: str, day: int) -> float:
-        frame = self._frames.get(product)
-        if frame is None or frame.empty:
+        days, atr = self._atr_arrays(product)
+        if days.size == 0:
             return math.nan
-        usable = frame[frame["trading_day"] <= int(day)]
-        if usable.empty:
+        index = int(np.searchsorted(days, int(day), side="right")) - 1
+        if index < 0:
             return math.nan
-        return float(usable["atr"].iloc[-1])
+        return float(atr[index])
+
+    def _atr_arrays(self, product: str) -> tuple[np.ndarray, np.ndarray]:
+        """品种 1H 序列的 `(trading_day, atr)` numpy 视图（D-64：逐日规则不再整表筛选）。"""
+        key = str(product)
+        cached = self._atr_cache.get(key)
+        if cached is None:
+            frame = self._frames.get(key)
+            if frame is None or frame.empty:
+                cached = (np.empty(0, dtype=np.int64), np.empty(0, dtype=float))
+            else:
+                cached = (
+                    frame["trading_day"].astype("int64").to_numpy(),
+                    frame["atr"].astype(float).to_numpy(),
+                )
+            self._atr_cache[key] = cached
+        return cached
 
     def _compute_roll_block(self, product: str, day: int) -> bool:
         """规则 13：换月窗口内不在旧合约开仓（设计 §4.5 第 13 条）。
@@ -2044,12 +2151,29 @@ class BacktestEngine:
         return out
 
     def _main_at(self, product: str, day: int) -> str:
-        rolls = self.market.roll.rolls(product, self.data_end)
-        if rolls.empty:
+        days, contracts = self._roll_arrays(product)
+        if days.size == 0:
             return ""
-        usable = rolls[rolls["trading_day"] <= int(day)]
-        source = usable if not usable.empty else rolls.iloc[[0]]
-        return str(source["contract"].iloc[-1])
+        index = int(np.searchsorted(days, int(day), side="right")) - 1
+        if index < 0:
+            index = 0
+        return str(contracts[index])
+
+    def _roll_arrays(self, product: str) -> tuple[np.ndarray, np.ndarray]:
+        """换月表的 `(trading_day, contract)` numpy 视图（D-64）。"""
+        key = str(product)
+        cached = self._roll_arrays_cache.get(key)
+        if cached is None:
+            rolls = self.market.roll.rolls(key, self.data_end)
+            if rolls.empty:
+                cached = (np.empty(0, dtype=np.int64), np.empty(0, dtype=object))
+            else:
+                cached = (
+                    rolls["trading_day"].astype("int64").to_numpy(),
+                    rolls["contract"].astype(str).to_numpy(),
+                )
+            self._roll_arrays_cache[key] = cached
+        return cached
 
     def _plan_rolls(self, day: int, next_day: int) -> None:
         """日终换月判定（设计 §6.2、§7.1「换月」）：与实盘共用 `roll_plan`。"""

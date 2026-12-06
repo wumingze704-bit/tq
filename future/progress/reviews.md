@@ -1535,3 +1535,28 @@ Q3 sanity 生成与 S1~S8 逻辑未改动；P12（fold 缓存键）未改动；P
   当前作业若被杀，未产出 `metrics.json`/`sanity.json` 的运行不计试验（同 D-59 的两次中止）。
 - 状态：OPEN（owner=ai，待使用者决定是否现在修）；不影响任何已判定的研究结果（尚无 run 被判定）。
 
+
+## 2026-12-06 23:20 D-63 / D-64 修复（wf 速度：预热窗口 + 序列缓存抖动）
+
+- 处理：按使用者要求先停掉旧作业 `r_a_wf3_1206`（22:12，按 state/jobs 记录的 PID 结束整棵进程树，K14），
+  再修复两项性能缺陷；旧跑仅完成 fold_0、未产出 metrics/sanity，不计试验（trials_used 仍 27），
+  其缓存因代码变更（缓存键含提交号）不会再被复用。
+- **D-64（CLOSED）根因（profile 实证）**：`cta/data/roll.py` 的 `RollMap._series` 缓存上限沿用 `cache_size=64`，
+  77 品种 × 数十合约的访问集合远超 64 → 逐日缓存抖动、反复解析 CSV。一个月/77 品种窗口实测：
+  `store.load` 被调用 **27,123 次、累计 82.9 s（占总 90 s 的 92%）**（`logs/tmp/profile2_out.txt`）。
+  修复：`_series_cache_size = max(cache_size, 4096)`、`_frame_cache_size` 128 → 512（`cta/data/roll.py`）。
+- **D-64 附带（CLOSED）**：`_update_universe` / `locked_recent` / `_atr_at` / `_main_at` 改为缓存的 numpy 视图
+  （`Market.splice_arrays` / `splice_day_bounds` / `daily_arrays` / `daily_days`），不再每天为每个品种重建整表切片；
+  合约元数据与 `BacktestMarginSource` 只构造一次。等价性：`tests/test_engine_universe_fastpath.py`
+  （真实数据、rb/c、6 个交易日，`locked_recent`/`_atr_at`/`_main_at` 与旧 pandas 口径逐项相同）。
+- **D-63（CLOSED）**：`backtest/walkforward.py` 的样本内运行未传 `history_start` → 每折从 2016-02 全量重放。
+  修复：`execute_walkforward(..., is_warmup_days=130)`，样本内运行传
+  `history_start = warmup_start(fold.is_start, calendar, 130)`（设计 §7.1 预热要求 1D 120 日 + 10 日缓冲；
+  样本外仍从数据起点预热）；预热天数计入缓存键。测试：`tests/test_walkforward_warmup.py`（3 项，含真实数据
+  `_warmup_day ≤ trade_start`）。
+- 效果（同一 1 个月 / 77 品种窗口，`logs/tmp/stage_timing_out5.txt`）：run 45.2 s → **14.1 s**；
+  `store.load` 27,123 次 → 3,394 次。按此速率估算：24 个月样本内 ≈ 5.6 min/尺度 + 每次 run 准备 ~45 s，
+  12 折 × 3 尺度 ≈ **4–5 h**，样本外 ≈ 20 min（修复前实测第 0 折 1.75 h、推算全程 50–60 h）。
+- 机械复核：`pytest tests -q` **639 passed**（204.55 s）；`check_rules` 0/0/0；`verify_progress` FAILURES 0。
+- 说明：本条目与随后的 00 审查在同一会话内按使用者要求执行；审查结论另见 `progress/audits/`。
+

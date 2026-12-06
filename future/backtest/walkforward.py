@@ -17,12 +17,42 @@ from typing import Mapping, Sequence
 
 from backtest.costs import objective
 from backtest.metrics import build_metrics
+from cta.clock import TradingCalendar
 from cta.data.roll import RollMap
 
 #: 设计 §7.4 第 2 条：样本内 24 个月、样本外 6 个月、步长 6 个月。
 IS_MONTHS = 24
 OOS_MONTHS = 6
 STEP_MONTHS = 6
+
+#: D-63：样本内运行只需在 `is_start` 之前保留预热窗口，不必从数据起点重放整段历史。
+#: 设计 §7.1 的预热要求为 1H 300 根（≈50–100 个交易日）、1D 120 个交易日、H4 200 根；
+#: 取 120 个交易日 + 10 个交易日缓冲。样本外运行仍从数据起点预热（设计 §7.1、§6.6）。
+IS_WARMUP_TRADING_DAYS = 130
+
+
+def warmup_start(day: int, calendar, days: int = IS_WARMUP_TRADING_DAYS) -> int:
+    """`day` 之前第 `days` 个交易日（不足时返回日历最早交易日），用作样本内运行的 `history_start`。"""
+    current = int(day)
+    try:
+        days_value = calendar.days
+        if callable(days_value):
+            days_value = days_value()
+        earliest = int(days_value[0])
+    except (AttributeError, IndexError, TypeError):
+        earliest = None
+    for _ in range(max(int(days), 0)):
+        try:
+            previous = int(calendar.prev_trading_day(current))
+        except (ValueError, KeyError):
+            if earliest is not None:
+                current = min(current, earliest)
+            break
+        if previous >= current:
+            current = min(current, earliest) if earliest is not None else current
+            break
+        current = previous
+    return current
 
 #: 设计 §7.4 第 3 条：只允许三档预设尺度。
 SCALES: tuple[str, ...] = ("conservative", "normal", "aggressive")
@@ -238,6 +268,8 @@ def execute_walkforward(
     fixed_scales: Mapping[int, str] | None = None,
     products: Sequence[str] | None = None,
     cache_key: str | None = None,
+    calendar=None,
+    is_warmup_days: int = IS_WARMUP_TRADING_DAYS,
 ) -> dict:
     """样本内每折每尺度独立运行选尺度；样本外整段连续运行一次、折边界只切换尺度（设计 §7.1、§7.4 第 2 条）。
 
@@ -257,6 +289,10 @@ def execute_walkforward(
     if fold_dir is not None:
         fold_dir.mkdir(parents=True, exist_ok=True)
     key = compute_cache_key(cfg, store, products or ()) if cache_key is None else str(cache_key)
+    # D-63：预热窗口长度进入缓存键，避免调整窗口后复用旧折结果。
+    key = hashlib.sha256(f"{key}:is_warm={int(is_warmup_days)}".encode("utf-8")).hexdigest()
+    if calendar is None and store is not None:
+        calendar = TradingCalendar.load(store.calendar_path)
     decisions: list[str] = []
     is_records: list[dict] = []
     is_trades_by_fold: dict[str, dict[str, int]] = {}
@@ -293,6 +329,12 @@ def execute_walkforward(
                     factory(scale),
                     cost=cost,
                     data_end=fold.is_end,
+                    # D-63：只重放预热窗口 + 样本内区间，不再从数据起点重放（设计 §7.1）。
+                    history_start=(
+                        None
+                        if calendar is None
+                        else warmup_start(fold.is_start, calendar, is_warmup_days)
+                    ),
                     trade_start=fold.is_start,
                     no_universe=no_universe,
                     roll=shared_roll,

@@ -75,9 +75,12 @@ class RollMap:
         # 一次 Walk-Forward 的 36 个样本内 run 与样本外 run 共用同一个 RollMap 时，
         # 每个具体合约 CSV 只读一次（设计 §7.4 第 2 条）。
         self._cache_size = max(1, int(cache_size))
+        # D-64：具体合约序列的缓存必须覆盖全池合约（77 品种 × 数十合约），否则 64 条上限会让
+        # `_series` 逐日抖动、反复重读 CSV（实测一个月窗口读盘 27,123 次、占 90 s 中的 83 s）。
+        self._series_cache_size = max(self._cache_size, 4096)
         #: 拼接与换月价差按 (品种, 周期, end) 缓存：只构造 `trading_day ≤ end` 的结果（设计 01-data.md §3.5 第 8 条），
         #: 一次 wf 的 3 个尺度共用同一 end，命中同一份结果。
-        self._frame_cache_size = max(self._cache_size, 128)
+        self._frame_cache_size = max(self._cache_size, 512)
         self._rolls_cache: dict[str, pd.DataFrame] = {}
         self._traded_cache: dict[tuple[str, str], pd.DataFrame] = {}
         self._series_cache: dict[tuple[str, str], pd.DataFrame] = {}
@@ -104,7 +107,8 @@ class RollMap:
         if frame is None:
             # D-60：加载时即截止在 `read_end`，绝不让 `trading_day > data_end` 的原始行进入内存。
             frame = self.store.load(contract, period, end=self._read_end)
-            self._remember(self._series_cache, key, frame)
+            # D-64：序列缓存按全池合约数设置上限，不再因 64 条上限反复读盘。
+            self._remember(self._series_cache, key, frame, limit=self._series_cache_size)
         return frame
 
     def _invalidate_product(self, product: str) -> None:

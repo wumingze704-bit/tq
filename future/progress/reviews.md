@@ -1332,3 +1332,34 @@ Q3 sanity 生成与 S1~S8 逻辑未改动；P12（fold 缓存键）未改动；P
 **研究闸门**：本次改动触及决策范围（`cta/data/roll.py`、`backtest/engine.py`、`backtest/walkforward.py`），
 按 0-总控 第三节第 6 条 a) 必须重新发送 `00-排查-独立安全审查.txt` 取得 PASS 后才能继续研究运行。
 
+## 2026-12-06 D-60 独立审查发现并修复：D-59 的合约序列缓存读取越过 data_end
+
+- **状态**：CLOSED（修复提交 `7460c3e`）。
+- **现象**：`scripts/audit.py --all` 的 X8（数据边界，§7.3 S6）在真实数据上 FAIL：
+  `读取越过 data_end：20260914 > 20260529`（`file_max_any = 20261204`）。即研究运行实际把
+  `trading_day ∈ (20260529, 20261204]` 的原始 K 线读入内存，其中含留出集区间 `20260601–20261201`。
+- **根因**：D-59 为提升 wf 性能，把 `RollMap._series()` 改为
+  `self.store.load(contract, period)`（**不带 `end`**）全量读取具体合约 CSV 再在 `_slice_end` 处切片。
+  计算仍只用 `trading_day ≤ end`，但**磁盘读取**越过了 `data_end`，违反设计 `01-data.md` §3.5 第 8 条
+  「统一口径是为了保证数据读取不越过 `data_end`」与规则页 Q2；sanity S6 用 `stats["max_data_day"]`
+  （取自切片后的 `_frames`）看不出该问题，只有 X8 用 `store.load` 观测才能发现。
+- **复现（真实数据，直接复现 X8 观测）**：同一 `run_backtest(cfg, store, [], data_end=20260529, products=["c"])`，
+  传入未限界的 `RollMap(store)`（修复前路径）时底层 `store.load` 最大返回交易日 = **20260714**；
+  传入 `RollMap(store, read_end=20260529)`（修复后）时 = **20260529**。
+  回归测试：`tests/test_roll.py::test_series_load_respects_read_end`（修复前 `RollMap(..., read_end=)` 不存在 → 失败）、
+  `tests/test_engine.py::test_market_reads_do_not_cross_data_end`（修复前观测 max 越过 data_end → 失败）。
+- **修复（只收紧读取边界，不改任何数值口径）**：
+  1. `RollMap.__init__` 新增 `read_end`，`_series` 改为 `store.load(contract, period, end=self._read_end)`，
+     缓存的原始 K 线在 `read_end` 处截止；
+  2. `Market.__init__` 在未传入共享 `RollMap` 时用 `RollMap(store, read_end=self.end)`（= 本次运行 `data_end`）；
+  3. `execute_walkforward` 的共享 `RollMap` 用 `read_end = max(折.oos_end)`（= 研究结束日），
+     各 run 的计算仍按各自 `data_end` 切片。
+- **影响**：不改变任何下单、撮合、绩效或指标口径；仅将「先全量读再切片」改为「按上限读再切片」。
+  样本内各 run 的实际计算输入仍为 `trading_day ≤ 该 run 的 data_end`；共享缓存不会把未来 K 线喂给策略。
+- **复检**：`pytest tests -q` **530 passed**；`check_rules` 违规 0/PENDING 0/警告 0；`verify_progress` V1~V23 全 PASS；
+  修复后 `audit.py --all` X1~X10 全 PASS（见 `progress/audits/AUDIT_20261206.md` 第二轮）。
+- **冻结文件**：`cta/data/roll.py` 在 §1.6 冻结清单内，但 `ledger.candidate.status = "none"`（无候选被冻结），
+  按 4-策略研究第七节不触发「新候选」。
+- **研究判定影响**：无。当前 `rounds[]` 无 run（R-A 仅 in_progress、无 `metrics.json`/`sanity.json`），
+  `trials_used` 仍为 27；本次修复不影响任何已作出的 passed/conditional/failed/exhausted。
+

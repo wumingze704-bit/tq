@@ -643,3 +643,17 @@
 - 下一次：发 `0`；开场先 `job.py status`，`r_a_wf2` 完成后读 `runs/R-A/auto-wf-<时间戳>/sanity.json` 与 `meta.json`，
   再跑压力/极端成本、参数平原、固定全池对照等诊断并判定 R-A，随后按队列处理 R-B、R-G。
 
+
+## 2026-12-06 17:25 R-A wf 作业中止与 D-59（性能缺陷）
+
+- `r_a_wf2`（10:19 启动，12 h 上限）到 17:15 只完成 5/12 折，每折耗时 57.7 / 67.2 / 89.2 / 95.9 / 105.8 分钟且线性增长，
+  外推单轮 wf 约 24 h > 上限 → 按 K14 以 PID 23872 结束；`r_a_wf`（4 h 上限）先前连 1 折未完成也已结束。
+  两次运行均无 `metrics.json`/`sanity.json`，**不计试验**（trials_used 仍 27）。
+- 根因：每个样本内 run 新建 `Market → RollMap`，`_series_cache` 键含 `end`，12 折 × 3 尺度 = 36 次冷启动，每次重读 72 品种
+  全部历史合约并前复权拼接；历史合约数随 `data_end` 增加 → 每折递增（旁证：单次 10 年诊断 `diag5_A` 34.7 分钟）。
+- 记录：**D-59 OPEN（owner=ai）**（reviews.md）与 **B-PERF open**（ledger.blockers）。修复触及 `cta/data/roll.py`、`backtest/`
+  （决策范围）→ 修好且测试全绿后须重新发 `00` 取得 PASS 才能继续研究运行。
+- 产物：`runs/R-A/auto-wf-20261206-095220`（空）已删；`runs/R-A/auto-wf-20261206-101900` 保留 `fold_0..4.json`（void，仅作性能证据）。
+- 最新机械复核（本次记录前）：check_rules 违规 0 / PENDING 0 / 警告 0；verify_progress FAILURES 0。
+
+

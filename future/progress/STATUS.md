@@ -25,7 +25,7 @@ R-A 的正式 Walk-Forward 正在后台运行（作业 `r_a_wf2`），R-B、R-G 
 
 ## 研究轮次
 
-- R-A（策略 A）：in_progress，预登记 `7464149`，`runs/R-A/` 下 wf 运行中（作业 `r_a_wf2`）
+- R-A（策略 A）：in_progress，预登记 `7464149`；wf 两次作业均因 D-59（准备阶段性能）中止，待修复后重跑
 - R-B（策略 B）：pending，预登记 `e42c67b`（预期笔数 2436）
 - R-G（策略 G）：pending，预登记 `d28f9c4`（预期笔数 3747）
 - R-C、R-I、R-E（批次 2）、R-D、R-K（批次 3）、R-P、R-H：pending
@@ -35,7 +35,9 @@ R-A 的正式 Walk-Forward 正在后台运行（作业 `r_a_wf2`），R-B、R-G 
 
 - 研究闸门**已通过**：`ledger.audit.verdict = PASS`（audit.head `637c081`，2026-12-06），
   决策范围内 `637c081..HEAD` 无改动。**B-AUDIT 已关闭**（提交 `f90d366`）。
-- 当前无 open blocker。
+- **B-PERF（owner=ai，open）**：D-59 回测准备阶段性能缺陷——一次 wf 的 36 个样本内 run 各自冷启动重读 72 品种
+  全部历史合约，单轮 wf 实测外推约 24 小时，超过作业上限（`r_a_wf2` 只完成 5/12 折后按 PID 结束）。
+  修复涉及 `cta/data/roll.py`、`backtest/`（决策范围）→ 修好且测试全绿后须重新发 `00` 取得 PASS。
 
 ## 数据
 
@@ -52,6 +54,7 @@ R-A 的正式 Walk-Forward 正在后台运行（作业 `r_a_wf2`），R-B、R-G 
 
 ## 待办
 
-- 等 `r_a_wf2` 完成 → 读 `sanity.json` / `meta.json` → 跑压力与极端成本、参数平原、固定全池对照等诊断 → 判定 R-A
+- 修复 D-59（`RollMap` 合约序列缓存按 (合约, 周期) 存全量、`end` 只在切片生效；一次 wf 内共享 Market/RollMap 缓存）→ 测试全绿
+- 修好后重新发 `00-排查-独立安全审查.txt` 取得 PASS（决策范围已变更），再重跑 R-A 并判定
 - 之后按队列处理 R-B、R-G，再进入批次 2、3 与 R-P、R-H
 

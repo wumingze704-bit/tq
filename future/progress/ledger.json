@@ -608,6 +608,12 @@
       "text": "决策代码在 2026-12-05 审查（audit.head=d7fba0c，PASS）后有变更：D-53（scripts/diag_summary.py，诊断工具）与 D-54（backtest/run.py 运行目录原子分配）。已于 2026-12-06 重新审查并取得 PASS（audit.head=637c081；`git diff --name-only 637c081 HEAD` 在决策范围内为空），研究闸门恢复，R-A 可开始预登记与运行",
       "status": "closed",
       "owner": "user"
+    },
+    {
+      "id": "B-PERF",
+      "text": "D-59：研究阶段 wf 在 72 品种池上无法在作业上限内完成（r_a_wf2 5/12 折耗时 57.7~105.8 分钟/折，线性增长，外推约 24 h > 12 h 上限）。根因：每个样本内 run 都新建 Market/RollMap，RollMap 的合约序列缓存键含 end，一次 wf 的 36 个 run 各自冷启动重读 72 品种全部历史合约。修复方向见 reviews.md；修复触及 cta/data/roll.py 与 backtest/（决策范围），修好并通过测试后须重新发 00 取得 PASS 才能继续研究运行",
+      "status": "open",
+      "owner": "ai"
     }
   ]
 }

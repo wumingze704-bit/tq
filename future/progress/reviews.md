@@ -1363,3 +1363,20 @@ Q3 sanity 生成与 S1~S8 逻辑未改动；P12（fold 缓存键）未改动；P
 - **研究判定影响**：无。当前 `rounds[]` 无 run（R-A 仅 in_progress、无 `metrics.json`/`sanity.json`），
   `trials_used` 仍为 27；本次修复不影响任何已作出的 passed/conditional/failed/exhausted。
 
+
+## 2026-12-06 19:05 开场复核（研究阶段，D-60 后的又一次全量自检）
+
+- 环境：`check_environment.py` → ready，python 3.11.9，tqsdk 3.10.6，`module_path` 在 `future/.venv`。
+- 工作区：`git status --short` 干净；HEAD `7ee6eb7`；无 running 后台作业。
+- 研究闸门：`ledger.audit.verdict = PASS`（`audit.head = 7460c3e`），`git diff --name-only 7460c3e HEAD` 只含
+  `progress/`（audit 报告、ledger、reviews）与 `runs/diag/audit-20261206-*`（诊断产物），**决策范围为空** → 闸门通过。
+- 机械复核（第 1 条）：
+  - `pytest tests -q`（job `open_pytest_1206`，900 s 上限）→ **530 passed in 66.36s**，0 failed、0 xfail。
+  - `check_rules.py` → 违规 0 条，PENDING 0 条，警告 0 条。
+  - `verify_progress.py` → V1~V23 全部 PASS，FAILURES 0。
+  - → `ledger.last_green_commit = 7ee6eb7`。
+- 设计一致性（第 2 条）：本轮未改代码，仅自检；D-60 后的冻结清单与 `FROZEN_FILES` 未变（V11 PASS）。
+- TqSdk 口径（第 3 条）：本轮无 TqSdk 相关代码改动；K1~K16 静态检查 R1~R16 通过（check_rules 0 违规）。
+- 量化口径（第 4 条）：无回测/数据/指标/策略/风控改动；`sanity.json` 强制生成与 X8 边界检查仍由 X1~X10 覆盖（上两轮 PASS）。
+- 新缺陷：无。设计变更：无。作废研究判定：无。
+

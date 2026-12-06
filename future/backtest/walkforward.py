@@ -254,6 +254,18 @@ def compute_cache_key(cfg, store, products: Sequence[str] = ()) -> str:
     return digest.hexdigest()
 
 
+def fold_cache_key(
+    cfg, store, products: Sequence[str] = (), is_warmup_days: int = IS_WARMUP_TRADING_DAYS
+) -> str:
+    """fold / 样本外缓存键：`compute_cache_key` + 样本内预热天数（设计 §7.10 P12，D-63）。
+
+    写折文件（`execute_walkforward`）与计算 S7 的期望键（`backtest.run`）必须共用本函数，
+    否则两者口径不同会让每次 wf 运行的 S7 误判为「缓存不一致」（D-65）。
+    """
+    base = compute_cache_key(cfg, store, products)
+    return hashlib.sha256(f"{base}:is_warm={int(is_warmup_days)}".encode("utf-8")).hexdigest()
+
+
 def execute_walkforward(
     cfg,
     store,
@@ -290,8 +302,7 @@ def execute_walkforward(
         fold_dir.mkdir(parents=True, exist_ok=True)
     if cache_key is None:
         # D-63：默认缓存键把预热窗口计入哈希，避免调整窗口后复用旧折结果。
-        base_key = compute_cache_key(cfg, store, products or ())
-        key = hashlib.sha256(f"{base_key}:is_warm={int(is_warmup_days)}".encode("utf-8")).hexdigest()
+        key = fold_cache_key(cfg, store, products or (), is_warmup_days)
     else:
         # 调用方显式给出缓存键时原样使用（审查 X7 的契约：fold 结果的 cache_key 必须等于该键）。
         key = str(cache_key)

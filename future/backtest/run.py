@@ -259,6 +259,37 @@ def load_fold_scales(run_dir: Path) -> dict[int, str]:
     return {int(key): str(value) for key, value in (meta.get("fold_scales") or {}).items()}
 
 
+def collect_fold_cache(
+    fold_dir: Path, cfg, store, products: Sequence[str]
+) -> list[dict]:
+    """读取本次运行的 fold 缓存条目与 S7 的期望键（设计 §7.3 S7、§7.10 P12）。
+
+    期望键必须与 `backtest.walkforward.execute_walkforward` 写折文件用的键完全一致
+    （`fold_cache_key`，含样本内预热天数）；两者口径不同会让每次 wf 运行的 S7
+    误判为「缓存不一致仍被复用」（D-65）。
+    """
+    from backtest.walkforward import fold_cache_key
+
+    directory = Path(fold_dir)
+    if not directory.is_dir():
+        return []
+    expected_key = fold_cache_key(cfg, store, products)
+    entries: list[dict] = []
+    for path in sorted(directory.glob("fold_*.json")):
+        try:
+            body = json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            continue
+        entries.append(
+            {
+                "file": path.name,
+                "cache_key": str(body.get("cache_key", "")),
+                "expected": expected_key,
+            }
+        )
+    return entries
+
+
 def latest_wf_run(round_id: str) -> Path | None:
     """该轮次最近一次 wf 运行目录（用于 `--scale selected`）。"""
     base = ROOT / "runs" / str(round_id)
@@ -519,24 +550,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         prereg = ROOT / "progress" / "rounds" / f"{args.round}.md"
         if prereg.is_file():
             expected = expected_trades_from_text(prereg.read_text(encoding="utf-8"))
-    fold_cache: list[dict] = []
-    fold_dir = run_dir / "folds"
-    if fold_dir.is_dir():
-        from backtest.walkforward import compute_cache_key
-
-        expected_key = compute_cache_key(cfg, store, products)
-        for path in sorted(fold_dir.glob("fold_*.json")):
-            try:
-                body = json.loads(path.read_text(encoding="utf-8"))
-            except json.JSONDecodeError:
-                continue
-            fold_cache.append(
-                {
-                    "file": path.name,
-                    "cache_key": str(body.get("cache_key", "")),
-                    "expected": expected_key,
-                }
-            )
+    fold_cache = collect_fold_cache(run_dir / "folds", cfg, store, products)
     sanity = evaluate_run(
         data_end=int(data_end),
         trades=trades,

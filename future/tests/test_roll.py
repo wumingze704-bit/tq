@@ -329,3 +329,22 @@ def test_roll_gap_events_filtered_by_end(store: KlineStore) -> None:
     assert [event["trading_day"] for event in events] == [20261204]
     assert rollmap.roll_gap_events("c")[0]["gap"] == pytest.approx(events[0]["gap"])
 
+
+def test_series_load_respects_read_end(store: KlineStore) -> None:
+    """D-60 回归：RollMap 的原始 K 线读取截止在 `read_end`，不读越过 data_end 的行（§3.5 第 8 条、§7.3 S6）。"""
+    observed = {"max": 0}
+    original = store.load
+
+    def counting(symbol, period, end=None):
+        frame = original(symbol, period, end=end)
+        if not frame.empty:
+            observed["max"] = max(observed["max"], int(frame["trading_day"].max()))
+        return frame
+
+    store.load = counting  # type: ignore[method-assign]
+    # c2501 的 CSV 含 20261203 行；read_end=20261202 时加载必须截到 20261202。
+    rollmap = RollMap(store, read_end=20261202)
+    frame = rollmap.adjusted("c", "1h", end=20261202)
+    assert int(frame["trading_day"].max()) == 20261202
+    assert observed["max"] <= 20261202
+

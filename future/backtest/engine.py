@@ -125,7 +125,8 @@ class Market:
         self.contracts: dict = dict(store.load_contracts())
         # D-59：同一次 Walk-Forward 的多个 run 可共享同一个 RollMap（全量合约序列只读一次）；
         # 未传入时保持每次运行独立缓存。
-        self.roll = RollMap(store) if roll is None else roll
+        # D-60：独立 RollMap 的原始读取上限 = 本次运行的 `data_end`，不越过数据边界（§3.5 第 8 条、S6）。
+        self.roll = RollMap(store, read_end=self.end) if roll is None else roll
         self._signal: dict[str, pd.DataFrame] = {}
         self._splice: dict[str, pd.DataFrame] = {}
         self._daily: dict[str, pd.DataFrame] = {}

@@ -55,9 +55,20 @@ def index_symbol(product: str, exchange: str) -> str:
 class RollMap:
     """换月表与前复权序列（设计 §3.5、§3.9）。复权一律由原始数据重算，不读 `adjusted/` 缓存。"""
 
-    def __init__(self, store: KlineStore, exchange: str | None = None, cache_size: int = 64) -> None:
+    def __init__(
+        self,
+        store: KlineStore,
+        exchange: str | None = None,
+        cache_size: int = 64,
+        read_end: int | None = None,
+    ) -> None:
         self.store = store
         self._exchange = exchange
+        # D-60：原始 K 线缓存的数据读取上限（YYYYMMDD）。回测/研究运行时传入本次运行的 `data_end`
+        # （一次 Walk-Forward 传最后一折样本外终点），保证 `store.load` 不读取越过 `data_end` 的
+        # 原始行（设计 01-data.md §3.5 第 8 条、05-backtest-rollout.md §7.3 S6、规则页 Q2）。
+        # 为 None 时不设上限（仅供离线同步/查看使用，不进入回测与研究路径）。
+        self._read_end = None if read_end is None else int(read_end)
         # 设计 §3.5：换月价差与拼接会反复读取同一具体合约；全池研究运行必须缓存，
         # 否则每个换月重复读 CSV，单次运行不可完成（D-31）。
         # D-59：缓存的是**全量**合约序列（键不含 end），`end` 只在切片处生效——
@@ -87,11 +98,12 @@ class RollMap:
         return frame.loc[frame["trading_day"].le(int(end))].reset_index(drop=True)
 
     def _series(self, contract: str, period: str) -> pd.DataFrame:
-        """具体合约全量 K 线（键不含 end，D-59）。"""
+        """具体合约 K 线（按 (合约, 周期) 缓存，读取上限 `read_end`；D-59/D-60）。"""
         key = (str(contract), str(period))
         frame = self._series_cache.get(key)
         if frame is None:
-            frame = self.store.load(contract, period)
+            # D-60：加载时即截止在 `read_end`，绝不让 `trading_day > data_end` 的原始行进入内存。
+            frame = self.store.load(contract, period, end=self._read_end)
             self._remember(self._series_cache, key, frame)
         return frame
 

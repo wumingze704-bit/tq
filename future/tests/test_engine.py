@@ -343,6 +343,29 @@ def test_shared_roll_map_across_runs_reads_contract_once(tmp_path: Path) -> None
     assert second.stats == first.stats
 
 
+def test_market_reads_do_not_cross_data_end(tmp_path: Path) -> None:
+    """D-60 回归：回测的原始 K 线读取不越过 data_end（设计 §3.5 第 8 条、§7.3 S6、规则页 Q2）。"""
+    days = trading_days(count=20)
+    days_int = [day_int(day) for day in days]
+    data_end = days_int[5]
+    beyond = trading_days(start="2026-03-02", count=4)
+    frame = bars_frame(days + beyond, OLD)
+    store = make_store(tmp_path, {OLD: frame}, rolls_frame(days))
+    observed = {"max": 0}
+    original = store.load
+
+    def counting(symbol, period, end=None):
+        result = original(symbol, period, end=end)
+        if not result.empty:
+            observed["max"] = max(observed["max"], int(result["trading_day"].max()))
+        return result
+
+    store.load = counting  # type: ignore[method-assign]
+    cost = CostModel(CFG.costs, "base", store.load_contracts())
+    run_backtest(CFG, store, [], cost=cost, data_end=data_end, products=[PRODUCT], no_universe=True)
+    assert observed["max"] <= data_end
+
+
 def test_pool_point_in_time(tmp_path: Path) -> None:
     """交易池只用当时可得数据重算，未来数据不改变历史判定（设计 §4.2、§7.1）。"""
     days = trading_days(count=20)

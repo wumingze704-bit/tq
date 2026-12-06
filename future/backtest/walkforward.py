@@ -249,8 +249,10 @@ def execute_walkforward(
     """
     from backtest.engine import run_backtest
 
-    shared_roll = RollMap(store)
     ordered = list(folds)
+    # D-60：共享 RollMap 的原始读取上限 = 本次 wf 的最大 data_end（最后一折样本外终点 = 研究结束日），
+    # 各 run 的计算仍按各自 `data_end` 切片，绝不读取越过研究区间的原始行（§3.5 第 8 条、S6）。
+    shared_roll = RollMap(store, read_end=max((int(f.oos_end) for f in ordered), default=None))
     fold_dir = None if out_dir is None else Path(out_dir) / "folds"
     if fold_dir is not None:
         fold_dir.mkdir(parents=True, exist_ok=True)

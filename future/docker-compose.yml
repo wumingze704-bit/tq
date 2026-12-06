@@ -1,0 +1,27 @@
+services:
+  trader:
+    build: .
+    image: cta-trader:latest
+    container_name: cta-trader
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      - MODE=${MODE:-shadow}
+      - FROZEN=${FROZEN}
+    command: ["sh", "-c", "python -m cta.app --mode $$MODE --frozen $$FROZEN"]
+    volumes:
+      - ./data:/app/data
+      - ./state:/app/state
+      - ./logs:/app/logs
+      - ./config:/app/config:ro
+    mem_limit: 2g
+    healthcheck:
+      test: ["CMD", "python", "scripts/healthcheck.py"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"

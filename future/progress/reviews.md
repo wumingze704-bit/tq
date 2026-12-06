@@ -1487,3 +1487,28 @@ Q3 sanity 生成与 S1~S8 逻辑未改动；P12（fold 缓存键）未改动；P
   `cta/broker/tq.py`）；c2 仍缺 §6.3 启动对账/离线回放与 §6.6 启动参数（需 `cta/app.py`），c3 需 paper 阶段与凭据，
   c4 需 `test_replay_parity`，c5 需第二代工程项与 `test_app_clock`。`tasks."5"` 保持 in_progress。
 
+
+## 2026-12-06 任务5 部署脚本与容器文件（设计 §6.3、§6.6；研究阶段填充工作）
+
+- 背景：R-A 正式 wf 作业 `r_a_wf3_1206` 仍在后台（worker PID 50772，CPU 5467→5600 s），按 0-总控 第三节第 6 条做任务 5 离线填充。
+- 交付：
+  - `scripts/healthcheck.py`：读 `state/heartbeat`（JSON `time` 纳秒优先，缺失退回文件 `mtime`），超过 90 秒、
+    缺失或时间在未来判不健康，退出码 0/1（设计 §6.6「守护与运维」）。
+  - `scripts/export_journal.py`：`sqlite3.Connection.backup` 在线备份 `state/journal.sqlite` 到
+    `state/journal-export-<时间戳>.sqlite`，源库只读打开，返回各表行数；不修改原始流水（设计 §6.3）。
+  - `scripts/supervise.py`：子进程退出 10 秒后拉起；PID 分别写 `state/supervise.pid` 与 `state/app.pid`；
+    `state/stop.flag` 出现时结束自己启动的子进程并正常退出；只操作自身子进程（规则页 K14）。
+  - `Dockerfile`、`docker-compose.yml`、`.env.example`：按设计 §6.6 逐行落地（`python:3.11-slim`、`TZ=Asia/Shanghai`、
+    `USER trader`、`restart: unless-stopped`、`mem_limit: 2g`、healthcheck 30 s、日志 10m×5、`config` 只读挂载）。
+- 测试 `tests/test_deploy.py`（13 项，离线）：心跳缺失/新鲜/过期/未来四种判定与 CLI 退出码；流水快照行数与源库保留、
+  源库缺失报错；守护进程「已有 stop.flag 不启动」「子进程写 stop.flag 后不再拉起」「退出后按 max_restarts 重启」与
+  CLI 缺命令返回 2；Dockerfile/compose/.env.example 与设计逐项比对（凭据行必须为空，规则页 K13）。
+- 机械复核：`pytest tests -q` **633 passed**（70.74 s，作业 `task5_deploy_test`，exit 0）；
+  `check_rules.py` 违规 0 / PENDING 0 / 警告 0；`verify_progress.py` V1~V23 PASS、FAILURES 0。
+- 设计一致性：§6.6 部署方案（Dockerfile、compose、守护与运维、启动参数所需的环境变量）逐条对应；
+  §6.3 存储与备份口径一致（state/ 为运行时可写目录，导出不改原件）。
+- TqSdk 口径：本模块不连接 TqSdk（K1~K16 无新增风险面）；K13 由 `.env.example` 空值与测试双重保障。
+- 量化口径：不涉及回测、数据、指标、策略与风控计算（P1~P34 无影响）。
+- 检查项状态：`tasks."5".checks.c2` 仍需 `cta/app.py`（§6.1/§6.2/§6.3 启动对账、§6.6 启动参数）与对照表；
+  c4 需 `test_replay_parity`；c5 需 `test_app_clock` 与订阅范围/TqScenario 限时用例。`tasks."5"` 保持 in_progress。
+

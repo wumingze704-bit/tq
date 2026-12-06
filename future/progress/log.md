@@ -692,7 +692,7 @@
   - `cta/alert.py` + `tests/test_alert.py`（13 项）：脱敏、通道报文、主备切换、指数退避 3 次、10 分钟去重、
     队列 + 独立线程。**D-61**（脱敏正则漏 `TQ_AUTH_PASSWORD`）已修复并回归。提交 `68ebe12`。
   - `cta/control.py` + `scripts/ctl.py` + `tests/test_control.py`（12 项）：控制文件读写与 pause/resume/flatten/status，
-    `live` 下 LOCKED 人工复位被拒绝。提交见本次会话最后一次提交。
+    `live` 下 LOCKED 人工复位被拒绝。提交 `c0577d9`。
 - 机械复核（填充工作完成后）：`pytest tests -q` → **573 passed**（63.11 s）；`check_rules` 0/0/0；
   `verify_progress` FAILURES 0；`last_green_commit = 68ebe12`。
 - 推送：`origin`/`tokyo-mirror` 的 push 因禁网窗口 deferred，下次会话（非 18:55–19:35）开场补做。

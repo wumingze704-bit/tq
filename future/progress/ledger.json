@@ -6,7 +6,7 @@
   "stage": "research",
   "halt_reason": "",
   "capital_cny": 30000,
-  "last_green_commit": "776741d",
+  "last_green_commit": "1811f0c",
   "env": {
     "python": "C:/Users/32837/Desktop/tqsdk-python-master/tqsdk-python-master/future/.venv/Scripts/python.exe",
     "python_version": "3.11.9",
@@ -89,9 +89,9 @@
   },
   "audit": {
     "date": "2026-12-06",
-    "head": "7460c3e",
+    "head": "1811f0c",
     "verdict": "PASS",
-    "file": "progress/audits/AUDIT_20261206.md",
+    "file": "progress/audits/AUDIT_20261206_D63_D64.md",
     "open_defects": []
   },
   "tasks": {

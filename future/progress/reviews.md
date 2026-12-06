@@ -1585,3 +1585,28 @@ Q3 sanity 生成与 S1~S8 逻辑未改动；P12（fold 缓存键）未改动；P
   Q3 sanity 由 `backtest/sanity.py` 在运行结束时生成（S8 使用预登记 `预期笔数：2724`）；
   P12 缓存键 = 代码提交 + 配置哈希 + 数据清单哈希（S7 校验，本次为新目录、无旧缓存）。
   未涉及策略、风控、指标代码改动。
+
+## 2026-12-06 23:52 D-65（CLOSED）：wf 的 S7 缓存键口径不一致，任何 wf 的 sanity 都会 FAIL
+
+- **状态**：CLOSED（修复提交 `dffaa47`；R-A 正式 wf 在修复前被中止，不计试验）。
+- **发现**：启动 R-A 正式 wf（`r_a_wf_1206d`）后核对 `backtest/run.py` 的 S7 期望键计算，发现与写折文件的口径不同。
+- **根因**：`backtest/walkforward.py::execute_walkforward` 写进 `folds/fold_*.json` 的缓存键是
+  `sha256(f"{compute_cache_key(...)}:is_warm={130}")`（D-63 加入样本内预热天数），
+  而 `backtest/run.py` 在运行结束时用 `compute_cache_key(...)`（**无预热后缀**）作为期望键，
+  `backtest/sanity.py::evaluate_run` 的 S7 逐条比较两者 → 对任何带折文件的 wf 运行必然判 FAIL，
+  整次运行无效（规则页 Q3）。D-63 修复后没有 wf 跑到结束，所以一直未暴露。
+- **复现（修复前，`logs/tmp/repro_d65.py` → `logs/tmp/repro_d65_out.txt`）**：
+  最小 wf 的 `fold_0.json` `cache_key = ff336041…2e6195`，run.py 期望键 `b0c94d5c…eae3c95`，`match = False`。
+- **修复**：新增 `backtest/walkforward.py::fold_cache_key(cfg, store, products, is_warmup_days)`
+  作为唯一口径；`execute_walkforward` 与 `backtest/run.py::collect_fold_cache` 都用它。
+  新增 `tests/test_fold_cache_key.py`：折文件键 == `fold_cache_key`、刚产出的折文件 S7 判 PASS、
+  真正陈旧的键仍判 FAIL（修复没有把检查放宽成永真）。
+- **复核**：`pytest tests -q`（经 `job.py`，带 UTF-8 环境）见下方机械复核；`check_rules` 0/0/0；
+  `verify_progress` FAILURES 0。
+- **对研究的影响**：被中止的 `r_a_wf_1206d`（23:36:38–23:45，PID 35524 进程树按 K14 结束）只有空 `folds/`，
+  没有 `metrics.json`/`sanity.json` → 不计试验，`trials_used` 仍为 27，R-A 未判定、未作废旧结果。
+- **研究闸门**：修复触及决策范围（`backtest/run.py`、`backtest/walkforward.py`）→ 必须重新发送
+  `00-排查-独立安全审查.txt` 取得 PASS 后才能运行 R-A。
+- **附带运维要求（不是缺陷）**：缓存键含当前提交号（设计 §7.10 P12），因此 **wf 运行期间不得提交任何代码**；
+  本次即因会话内提交导致 HEAD 变化（`9d4a5d1` → `8d55da8`），即便 D-65 不存在也会让 S7 不一致。
+  今后启动 wf 后到作业结束前，只允许读取与等待，提交放到运行完成之后。

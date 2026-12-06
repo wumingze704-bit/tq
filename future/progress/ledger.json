@@ -614,6 +614,12 @@
       "text": "D-59（已修复，2026-12-06）：研究阶段 wf 在 72 品种池上无法在作业上限内完成。修复：RollMap 原始 K 线按 (合约, 周期) 全量缓存、end 只切片；spliced/roll_gap_events 按 (品种, 周期, end) 缓存；run_backtest(roll=) 与 execute_walkforward 让一次 wf 共享同一 RollMap；Market.real/contract_series/_oi_close 复用 raw_series。提交 662f963、564b7fb；新增 4 个复现测试，pytest 528 passed；修复前后真实数据探针输出逐键相同（logs/tmp/d59_*.json）；性能 77 品种准备 198.28 s → 复用 70.95 s（0 次 CSV 读取），见 logs/tmp/d59_perf.json。决策范围已变更，研究闸门要求重新发 00 取得 PASS 后才能重跑 R-A",
       "status": "closed",
       "owner": "ai"
+    },
+    {
+      "id": "B-AUDIT-D65",
+      "text": "D-65 修复（backtest/walkforward.py 新增 fold_cache_key、backtest/run.py 的 collect_fold_cache）触及决策范围，研究闸门要求重新发 00-排查-独立安全审查.txt 取得 PASS 后才能重跑 R-A。另：wf 运行期间不得提交（缓存键含提交号，设计 §7.10 P12）",
+      "status": "open",
+      "owner": "user"
     }
   ]
 }

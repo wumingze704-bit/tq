@@ -832,3 +832,14 @@
   由入池规则剔除，不影响研究窗口）。
 - 会话结束状态：wf 仍在运行（按单折实测 223 s 估算全程 3~4 h）；未做任何判定、未增加 `trials_used`、
   未读取留出集。等待期间没有执行 app.py 等大块填充工作（上下文预算留给判定会话）。
+
+## 2026-12-06 23:52 D-65 修复（R-A 首次正式 wf 中止）
+
+- R-A 正式 wf 于 23:36:38 启动（`r_a_wf_1206d`）后，核对 S7 口径发现
+  `backtest/run.py` 的期望缓存键缺 D-63 的 `:is_warm=130` 后缀 → 任何 wf 运行的 S7 必然 FAIL。
+  已按规则页第五节第 6 条 a) 处理：先复现（`logs/tmp/repro_d65_out.txt`，`match = False`），
+  再写测试 `tests/test_fold_cache_key.py`，再修复（`backtest/walkforward.py::fold_cache_key`、
+  `backtest/run.py::collect_fold_cache`）。
+- 中止的 wf（PID 35524 进程树，K14）无 `metrics.json`/`sanity.json`，不计试验，`trials_used` 仍 27。
+- 本次修复触及决策范围（`backtest/`）→ 研究闸门要求重新发 `00` 取得 PASS 后才能重跑 R-A。
+- 运维要求：wf 运行期间不得提交（缓存键含提交号，设计 §7.10 P12）。

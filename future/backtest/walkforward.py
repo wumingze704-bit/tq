@@ -288,9 +288,13 @@ def execute_walkforward(
     fold_dir = None if out_dir is None else Path(out_dir) / "folds"
     if fold_dir is not None:
         fold_dir.mkdir(parents=True, exist_ok=True)
-    key = compute_cache_key(cfg, store, products or ()) if cache_key is None else str(cache_key)
-    # D-63：预热窗口长度进入缓存键，避免调整窗口后复用旧折结果。
-    key = hashlib.sha256(f"{key}:is_warm={int(is_warmup_days)}".encode("utf-8")).hexdigest()
+    if cache_key is None:
+        # D-63：默认缓存键把预热窗口计入哈希，避免调整窗口后复用旧折结果。
+        base_key = compute_cache_key(cfg, store, products or ())
+        key = hashlib.sha256(f"{base_key}:is_warm={int(is_warmup_days)}".encode("utf-8")).hexdigest()
+    else:
+        # 调用方显式给出缓存键时原样使用（审查 X7 的契约：fold 结果的 cache_key 必须等于该键）。
+        key = str(cache_key)
     if calendar is None and store is not None:
         calendar = TradingCalendar.load(store.calendar_path)
     decisions: list[str] = []

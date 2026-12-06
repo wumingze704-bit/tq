@@ -1512,3 +1512,26 @@ Q3 sanity 生成与 S1~S8 逻辑未改动；P12（fold 缓存键）未改动；P
 - 检查项状态：`tasks."5".checks.c2` 仍需 `cta/app.py`（§6.1/§6.2/§6.3 启动对账、§6.6 启动参数）与对照表；
   c4 需 `test_replay_parity`；c5 需 `test_app_clock` 与订阅范围/TqScenario 限时用例。`tasks."5"` 保持 in_progress。
 
+
+## 2026-12-06 21:30 D-63（OPEN，性能）：Walk-Forward 样本内运行未限定预热窗口，每折从数据起点全量重放
+
+- 现象：R-A 正式 wf（`r_a_wf3_1206`）第 0 折 19:03:40→20:48:37 耗时 6,297 s，按此速率 12 折 + 连续样本外约需 50–60 h，
+  远超作业 12 h 上限。
+- 证据（本次实测，脚本在 `logs/tmp/`，只读）：
+  - `backtest/walkforward.py:290-299` 的样本内调用只传 `data_end=fold.is_end, trade_start=fold.is_start`，
+    **未传 `history_start`**；`BacktestEngine._prepare` 在 `history_start is None` 时保留数据起点（2016-02-15）以来的
+    全部 1H 行并全部进入事件时间线，`trade_start` 之前的 K 线只丢弃信号、仍逐根推进。
+  - 品种·根计数（`data/adjusted/1h/*.csv` 实测）：fold 0 样本内（2016-02-15–2019-12-31）148,544 根/尺度、
+    fold 11（2016-02-15–2025-06-30）651,199 根/尺度；每折 3 个尺度。
+  - 折算：fold 0 = 3 × 148,544 品种·根 / 6,297 s ≈ **14 ms/品种·根**；fold 11 单折 ≈ 3 × 651,199 × 14 ms ≈ 7.6 h。
+  - 分项实测（`logs/tmp/timing_out.txt`）：RollMap 构建 ≈ 0 s（D-59 缓存已生效）、每次 run 的 77 品种数据准备 55.6 s
+    （×37 次 ≈ 34 min，占比很小）、1 个月 77 品种运行 66.3 s（0.39 s/时间步）。
+- 结论：慢在"36 次样本内回测各自从 2016 年重放整段历史 × 逐根 Python/pandas 开销"，不是数据 I/O。
+  设计 §7.1 只要求 `history_start` 覆盖预热窗口；样本内运行不需要 4–10 年历史，样本外（R-H/最终 OOS）才需要。
+- 修复方向（**未实施**）：`execute_walkforward` 的样本内调用传入 `history_start = fold.is_start` 前 N 个交易日
+  （N 取全部启用策略与池统计的最大预热长度 + 余量，引擎已有 `_warmup_requirements` 可复用），预计单折降至 ~1 h，
+  全程 ~14 h（样本外 OOS 仍按设计从数据起点预热，约 3 h 不变）。需先写"预热窗口截断后样本内指标逐项不变"的测试。
+- 阻塞：修改 `backtest/` 属决策范围 → 研究闸门要求重新发 `00-排查-独立安全审查.txt` 取得 PASS 后才能重跑；
+  当前作业若被杀，未产出 `metrics.json`/`sanity.json` 的运行不计试验（同 D-59 的两次中止）。
+- 状态：OPEN（owner=ai，待使用者决定是否现在修）；不影响任何已判定的研究结果（尚无 run 被判定）。
+

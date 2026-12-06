@@ -1410,3 +1410,27 @@ Q3 sanity 生成与 S1~S8 逻辑未改动；P12（fold 缓存键）未改动；P
   打印守卫状态、持仓数、ACTIVE 品种、在途意图数）。测试 `tests/test_control.py`（12 项）。
   `check_rules` 仍 0/0/0。
 
+
+## 2026-12-06 任务5 订单执行状态机与换月两腿（设计 §6.1、§6.2，研究阶段填充工作）
+
+- 背景：继续等待研究后台作业（`r_a_wf3_1206`，19:03 启动）期间做 5 号指令第二节的离线部分。
+- 交付：`cta/execution.py`
+  - `Executor`：`send_order`/`revoke_order` 网关协议（实盘由 `cta.broker.tq.TqBroker` 实现，模块内不出现
+    `insert_order`/`cancel_order` 调用，满足 R12）；订单状态机 NEW→SENT→CANCELING→REPRICE→FILLED/ABANDONED；
+    对手价 + 顺价跳数、按 `price_tick` 取整、夹涨跌停；开仓偏离 `abandon_dev_atr × ATR` 放弃；开仓超时撤单、
+    确认后追价，共 3 次追价后放弃；止损与策略平仓不放弃；`FINISHED` 且 `volume_left > 0` 判未成交；
+    撤单以柜台状态为准（超时不等于撤单）；封板时止损/平仓保持排队不撤单；确定性 `order_id` 与重启接管；
+    SHFE/INE 今仓 `CLOSETODAY`；只有开仓报单/撤单计入 ORDER_RATE；`--dry-run` 不报单。
+  - `RollExecutor`：`roll_plan` 生成的计划 → `StopManager.start_roll`（ROLLING）→ 旧腿平仓 → 风控复核 →
+    新腿开仓（`ref` 与 `stop` 按 gap 换算）→ `StopManager.on_roll_filled` 平移价格；复核失败或新腿放弃 →
+    `ROLL_ABORT` 只平不开。
+  - 测试 `tests/test_execution.py`（24 项，替身 Gateway + 注入时钟，离线）。
+- 机械复核：`pytest tests -q` **597 passed**（59.90 s）；`check_rules.py` 0 违规 / 0 PENDING / 0 警告；
+  `verify_progress.py` FAILURES 0。环境：`.venv` Python 3.11.9、TqSdk 3.10.6。
+- 设计一致性：§6.1 状态图与报价表逐行对应（超时 5/5/3 秒、追价 +1 跳、放弃条件、成交判定、平今平昨、
+  幂等 order_id、封板排队、ORDER_RATE 范围）；§6.2 两腿、止损迁移（`entry/initial_stop/stop/mfe/mae/ladder_stop`
+  平移、`r_price` 不变）、`ROLL_ABORT` 与 `StopManager` 现有实现一致。
+- 量化口径：本次改动不触及回测引擎、指标与策略计算（P1~P34 无影响）。
+- 未完成（保持 pending）：c2 仍需 §6.3 启动对账/离线回放的测试、§6.6 启动参数与 app 主循环测试；c4
+  `test_replay_parity`；c5 第二代工程项与 `test_app_clock`；c1 依赖 `cta/broker/tq.py` 实现。`tasks."5"` 置为 in_progress。
+

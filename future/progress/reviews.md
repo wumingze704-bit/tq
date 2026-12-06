@@ -1275,3 +1275,60 @@ B 的输出见 `round_freq_B_20261205.json`）；A 的诊断在修复后单独�
 
 
 
+## 2026-12-06 18:20 D-59 修复与复核（wf 准备阶段性能缺陷）
+
+**复现测试**（先写测试、修复前确认失败）：
+- `tests/test_roll.py::test_series_cache_reused_across_ends`：同一 `RollMap` 用不同 `end` 调用 `adjusted`，
+  修复前 `DCE.c2501` 被读 3 次 → 失败；
+- `tests/test_roll.py::test_spliced_end_is_slice_of_full_series`：`spliced(end)` 必须等于全量结果按
+  `trading_day ≤ end` 切片（修复前的 read-with-end 路径与它不一致）；
+- `tests/test_roll.py::test_roll_gap_events_filtered_by_end`；
+- `tests/test_engine.py::test_shared_roll_map_across_runs_reads_contract_once`：修复前 `run_backtest` 无 `roll`
+  参数 → `TypeError`。
+修复后 4 个新增测试全部通过（`tests/test_roll.py tests/test_engine.py` 41 passed）。
+
+**修复内容**（不改任何数值口径）：
+1. `RollMap._series_cache` 改为按 (合约, 周期) 缓存**全量**原始 K 线，`end` 只在 `_slice_end` 切片处生效；
+   `_traded`、`rolls` 与新增的 `raw_series` 同口径。
+2. `spliced` 与 `roll_gap_events` 按 (品种, 周期, end) 缓存（LRU 128），每次只构造 `trading_day ≤ end` 的
+   拼接与换月价差；`adjusted` 仍逐次由二者重算——不读 `adjusted/` 缓存，锚点（E 之前最新一段 `adj = 0`）不变。
+3. `Market` / `BacktestEngine` / `run_backtest` 增加可选 `roll=`；`execute_walkforward` 让一次 wf 的全部
+   样本内 run 与样本外 run 共享同一 `RollMap`；`Market.real`、`contract_series`、`_oi_close` 改走
+   `RollMap.raw_series`（同一缓存）。
+4. `main_contract` / `on_daily_close` 仍直接读盘；写盘后丢弃该品种的派生缓存，避免覆盖其他进程的换月表更新。
+
+**等价性核验（真实数据）**：用 `git archive 57a5d48` 生成修复前代码树，同一探针 `logs/tmp/probe_d59.py`
+在两边各跑一次（c / rb / MA × end=20220531、20260529 的 `adjusted`、`spliced` 摘要、换月价差事件、
+`Market.signal_frame`、`Market.real`、单品种空策略回测）。结果：`logs/tmp/d59_baseline.json` 与
+`logs/tmp/d59_fixed.json` 全部键逐项相同（`diff_keys = []`）。
+
+**性能核验（真实数据，77 个候选品种）** `logs/tmp/d59_perf.json`：
+
+| 准备 | 耗时 | `store.load` 次数 |
+| --- | --- | --- |
+| 首个 run（新建 `RollMap`） | 198.28 s | 3247 |
+| 第二个 run（复用同一 `RollMap`） | 70.95 s | **0** |
+| 另一个 run（新建 `RollMap`，等价修复前） | 197.54 s | 3247 |
+
+CSV 解析从"每个 run 一次"变为"每次 wf 一次"；复用缓存时准备阶段降到约 71 s（剩余为拼接切片、复权、
+ATR/量能与缺口/跳变统计的纯计算）。按 12 折 × 3 尺度 + 样本外估算，单轮 wf 准备阶段约 40~50 分钟
+（修复前实测 57.7~105.8 分钟/折且随折递增），可在 12 小时作业上限内完成；实际耗时以重跑 R-A 的结果为准。
+
+**机械复核**：`pytest tests -q` → 528 passed（52.12 s）；`scripts/check_rules.py` → 违规 0 / PENDING 0 /
+警告 0；`scripts/verify_progress.py` → V1~V23 全 PASS、FAILURES 0。
+
+**设计一致性**：01-data.md §3.5 第 8 条（每次由原始数据重算、只用 `trading_day ≤ E` 的换月记录、E 之前
+最新一段 `adj = 0`、不读 `adjusted/` 缓存）；§3.9 研究边界（`end` 切片）；05-backtest-rollout.md §7.1「数据」、
+§7.4 第 2 条（逐折读取上限、样本外整段连续运行）均未改变。无设计变更（DC）。
+
+**TqSdk 口径**：改动只在本地 CSV 数据层与回测准备路径，不新增 TqSdk 调用，K1~K16 不涉及。
+
+**量化口径**：Q2（预热与样本边界）——拼接仍只用换月切段边界，`end` 切片与 `trade_start` 无关；
+Q3 sanity 生成与 S1~S8 逻辑未改动；P12（fold 缓存键）未改动；P13/P24 不涉及。
+
+**缺陷状态**：D-59 OPEN → CLOSED（修复提交 `662f963`、`564b7fb`）。
+**研究成果影响**：两次中止的 wf 均无 `metrics.json`/`sanity.json`，不计试验；R-A 保持 in_progress，
+`trials_used` 仍为 27。
+**研究闸门**：本次改动触及决策范围（`cta/data/roll.py`、`backtest/engine.py`、`backtest/walkforward.py`），
+按 0-总控 第三节第 6 条 a) 必须重新发送 `00-排查-独立安全审查.txt` 取得 PASS 后才能继续研究运行。
+

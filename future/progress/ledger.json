@@ -1,7 +1,7 @@
 {
   "project": "cta-futures",
   "schema_version": 2,
-  "updated": "2026-12-05",
+  "updated": "2026-12-06",
   "setup_done": true,
   "stage": "research",
   "halt_reason": "",
@@ -611,8 +611,8 @@
     },
     {
       "id": "B-PERF",
-      "text": "D-59：研究阶段 wf 在 72 品种池上无法在作业上限内完成（r_a_wf2 5/12 折耗时 57.7~105.8 分钟/折，线性增长，外推约 24 h > 12 h 上限）。根因：每个样本内 run 都新建 Market/RollMap，RollMap 的合约序列缓存键含 end，一次 wf 的 36 个 run 各自冷启动重读 72 品种全部历史合约。修复方向见 reviews.md；修复触及 cta/data/roll.py 与 backtest/（决策范围），修好并通过测试后须重新发 00 取得 PASS 才能继续研究运行",
-      "status": "open",
+      "text": "D-59（已修复，2026-12-06）：研究阶段 wf 在 72 品种池上无法在作业上限内完成。修复：RollMap 原始 K 线按 (合约, 周期) 全量缓存、end 只切片；spliced/roll_gap_events 按 (品种, 周期, end) 缓存；run_backtest(roll=) 与 execute_walkforward 让一次 wf 共享同一 RollMap；Market.real/contract_series/_oi_close 复用 raw_series。提交 662f963、564b7fb；新增 4 个复现测试，pytest 528 passed；修复前后真实数据探针输出逐键相同（logs/tmp/d59_*.json）；性能 77 品种准备 198.28 s → 复用 70.95 s（0 次 CSV 读取），见 logs/tmp/d59_perf.json。决策范围已变更，研究闸门要求重新发 00 取得 PASS 后才能重跑 R-A",
+      "status": "closed",
       "owner": "ai"
     }
   ]

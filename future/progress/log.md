@@ -657,3 +657,18 @@
 - 最新机械复核（本次记录前）：check_rules 违规 0 / PENDING 0 / 警告 0；verify_progress FAILURES 0。
 
 
+## 2026-12-06 18:20 D-59 修复（wf 准备阶段性能）与复核
+
+- 复现测试 4 个（`test_series_cache_reused_across_ends`、`test_spliced_end_is_slice_of_full_series`、
+  `test_roll_gap_events_filtered_by_end`、`test_shared_roll_map_across_runs_reads_contract_once`），
+  修复前 3 个失败；修复后 `tests -q` 528 passed / 52.12 s，check_rules 0/0/0，verify_progress FAILURES 0。
+- 修复：`RollMap` 原始 K 线按 (合约, 周期) 全量缓存、`end` 只切片；`spliced`/`roll_gap_events` 按
+  (品种, 周期, end) 缓存；`run_backtest(roll=)` + `execute_walkforward` 一次 wf 共享一个 `RollMap`；
+  `Market.real` / `contract_series` / `_oi_close` 复用 `RollMap.raw_series`。
+- 等价性：修复前代码树（`git archive 57a5d48`）与修复后同一探针输出逐键相同（`logs/tmp/d59_*.json`，diff 为空）。
+- 性能：77 品种准备 首个 run 198.28 s / 复用共享 RollMap 70.95 s（0 次 CSV 读取）/ 新建 RollMap 197.54 s
+  （`logs/tmp/d59_perf.json`）。
+- 提交：`662f963`（缓存 + wf 共享 + 测试）、`564b7fb`（派生缓存按 end 键控）。
+- 研究闸门：决策范围变更 → 下次必须发 `00-排查-独立安全审查.txt` 取得 PASS 后才能重跑 R-A。
+- 下一次：发 `00`，PASS 后发 `0`（重跑 R-A wf）。
+

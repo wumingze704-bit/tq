@@ -1380,3 +1380,27 @@ Q3 sanity 生成与 S1~S8 逻辑未改动；P12（fold 缓存键）未改动；P
 - 量化口径（第 4 条）：无回测/数据/指标/策略/风控改动；`sanity.json` 强制生成与 X8 边界检查仍由 X1~X10 覆盖（上两轮 PASS）。
 - 新缺陷：无。设计变更：无。作废研究判定：无。
 
+
+## 2026-12-06 19:4x 任务 5 离线填充：D-61（告警脱敏正则）
+
+- 背景：研究阶段等待 R-A wf 后台作业（`r_a_wf3_1206`）期间，按 4-策略研究 第三节第 8 条与
+  0-总控 第三节第 6 条做「研究阶段允许的填充工作」——任务 5 的离线部分（5 号指令第二节 c1/c2/c4/c5 中不依赖凭据与候选的模块）。
+- 本次交付：
+  - `cta/state.py`：`StateStore`（`state.json` 原子写、写入前轮转 10 份备份、主文件损坏回退最近可解析备份、
+    全部不可解析抛 `StateCorruptError`）与 `Journal`（设计 §6.3 的 8 张流水表、追加接口、`dump_table`/`count`）、
+    `write_downtime`（离线区间写 `events` type=`DOWNTIME`）。测试 `tests/test_state.py`（18 项）。
+  - `cta/alert.py`：`redact` 脱敏、`detect_channel`/`build_payload`（企业微信/钉钉/飞书/Telegram/通用）、
+    `Dispatcher`（主备通道、指数退避 3 次、10 分钟同类型同品种去重、失败写 `events` `ALERT_FAIL`）、
+    `Alerter`（内存队列 + 独立线程、非阻塞入队、`drain` 供 `--dry-run`）。测试 `tests/test_alert.py`（13 项）。
+- **D-61（CLOSED）**：告警脱敏正则使用 `\b(password|...)\b`，遇到 `TQ_AUTH_PASSWORD=abc123` 这类带下划线前缀的
+  变量名时 `\b` 不成立，明文未被替换（违反 K13「日志与告警中不含凭据」）。
+  复现：`tests/test_alert.py::test_redact_masks_credentials_account_and_ip`（修复前 FAILED）。
+  修复：去掉词边界、把模式改为 `(password|passwd|secret|token|auth_pass|auth_user)\s*[=:]\s*\S+`
+  与 `(account_id|account|资金账号|账号)\s*[=:]\s*\S+`；修复后 `pytest tests/test_alert.py tests/test_state.py -q` 31 passed。
+  修复提交见本条目的 `git log`（提交信息 `future: 任务5 告警模块（设计 6.4）`）。
+- 机械复核：`pytest tests -q` **561 passed**（0 failed、0 xfail，61.31 s）；`check_rules.py` 0/0/0；
+  `verify_progress.py` FAILURES 0。
+- 未完成（保持 pending）：c2 仍需 §6.1 执行状态机、§6.2 换月执行、§6.3 启动对账与离线回放、§6.6 启动参数的测试；
+  c4 `test_replay_parity`、c5 第二代工程项与 `test_app_clock`、c3（需 paper 阶段与凭据）。tasks."5" 状态不变（pending）。
+- 量化口径：本次改动不涉及回测、指标、策略与风控口径（P1~P34 无影响）；不涉及 TqSdk 调用（K1~K16 无新增风险）。
+

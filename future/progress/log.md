@@ -670,5 +670,7 @@
   （`logs/tmp/d59_perf.json`）。
 - 提交：`662f963`（缓存 + wf 共享 + 测试）、`564b7fb`（派生缓存按 end 键控）。
 - 研究闸门：决策范围变更 → 下次必须发 `00-排查-独立安全审查.txt` 取得 PASS 后才能重跑 R-A。
+- 推送：`tokyo-mirror` 成功（57a5d48..e02b9d4）；`origin` 首次推送后本地 `origin/develop` 已到 `e02b9d4`，
+  随后一次重试 `fatal: unable to connect to server`（网络，未重试）。
 - 下一次：发 `00`，PASS 后发 `0`（重跑 R-A wf）。
 

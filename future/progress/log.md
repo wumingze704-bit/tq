@@ -782,3 +782,24 @@
   `runs/R-A/auto-wf-20261206-190342/` 的 `sanity.json` / `meta.json` 并做诊断与判定；未完成时继续任务 5
   填充（下一模块：`cta/app.py`：`--mode`/`--frozen` 校验、overlay 收紧、`CANDIDATE.json` conditional、主循环与日终调度）。
 
+
+## 2026-12-06 22:10–23:25 停旧作业 → 修复 D-63/D-64 → 独立审查 PASS
+
+- 停作业：`r_a_wf3_1206`（PID 26820 树）22:12 结束；仅完成 fold_0，未产出 metrics/sanity → 不计试验。
+- D-64（性能，CLOSED）：profile 显示一个月/77 品种窗口 `store.load` 被调用 **27,123 次、占 90 s 中 83 s**；
+  根因是 `RollMap._series` 缓存上限 64 条 → 缓存抖动。修复：`_series_cache_size=4096`、`_frame_cache_size=512`
+  （`cta/data/roll.py`），并把 `_update_universe`/`locked_recent`/`_atr_at`/`_main_at` 改为缓存的 numpy 视图
+  （`backtest/engine.py`）。等价性：`tests/test_engine_universe_fastpath.py`（旧 pandas 口径作 oracle）。
+- D-63（性能，CLOSED）：`execute_walkforward` 的样本内运行改传
+  `history_start = warmup_start(fold.is_start, calendar, 130)`（设计 §7.1 预热 120 日 + 10 日缓冲；样本外不变），
+  预热天数计入默认缓存键；测试 `tests/test_walkforward_warmup.py`。
+- 效果：1 个月/77 品种 45.2 s → **14.1 s**；24 个月样本内单尺度实测 **223.4 s**（旧代码约 35 min），
+  且该折 normal 尺度成交 43 笔与旧跑 `fold_0.json` 的 `normal: 43` 一致 → 全程估算 **3–4 h**。
+- 审查（00，独立流程）：`scripts/audit.py --all` 首轮 X7 FAIL（实现把调用方 `cache_key` 二次哈希，契约偏差）
+  → 修复 `1811f0c` → 重跑 X1~X10 **全 PASS**（run `audit-20261206-231618`）；A 组：pytest **639 passed**、
+  check_rules 0/0/0、verify_progress FAILURES 0；结论 **PASS**，`audit.head = 1811f0c`，
+  报告 `progress/audits/AUDIT_20261206_D63_D64.md`。
+- 提交：`fa36ddf`（D-63/D-64 修复）、`0a7b711`（审查 A/B）、`1811f0c`（X7 修复）、`af1e96c`（单折实测）、
+  `0b52e5d`（审查 PASS）。
+- 下一次：发 `0` → 重跑 R-A wf（job.py 用更长 timeout，一次跑完 ~3–4 h；电脑保持开机）。
+

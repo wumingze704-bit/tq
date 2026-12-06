@@ -45,16 +45,18 @@ R-A 的正式 Walk-Forward 作业 `r_a_wf3_1206`（2026-12-06 19:03:40 启动，
 - 研究区间：20180116–20260529；留出集 20260601–20261201（未使用）
 - 全市场候选 77 个主连品种；交易池规则 2 使部分品种 EXCLUDED
 
-## 复核基线（2026-12-06 本会话）
+## 复核基线（2026-12-06 D-63/D-64 修复 + 审查后）
 
-- `pytest tests -q`：**633 passed**（70.74 s，含 `tests/test_deploy.py` 13 项）
+- `pytest tests -q`：**639 passed**（151.72 s，含 D-63/D-64 新增 6 项）
 - `check_rules.py`：违规 0 / PENDING 0 / 警告 0
 - `verify_progress.py`：V1~V23 全部 PASS，FAILURES 0
+- `audit`：**PASS**（`head = 1811f0c`，`progress/audits/AUDIT_20261206_D63_D64.md`，X1~X10 全 PASS）
 - `last_green_commit` 见 ledger.json
 
 ## 待办
 
-- 等 `r_a_wf3_1206` 完成 → 读 `sanity.json` / `meta.json` → 压力与极端成本、蒙特卡洛、参数平原、
-  跨品种一致性、分组、固定全池对照、TqBacktest 交叉验证 → 按设计 §7.5 判定 R-A
+- 旧 wf 作业 `r_a_wf3_1206` 已于 22:12 停止（仅 fold_0，未产出 metrics/sanity，不计试验；代码变更后缓存不再复用）。
+- 下一步：发 `0` 重跑 R-A wf（新代码：样本内只重放 130 个交易日预热窗口 + 合约序列缓存修复；
+  实测 24 个月样本内单尺度 223 s，全程约 3–4 h）
 - 之后按队列处理 R-B、R-G、批次 2/3、R-P、R-H
 - 任务 5 下一模块：`cta/app.py`（启动参数、主循环、日终调度），随后 `test_app_clock`、`test_app_args`、`test_replay_parity`

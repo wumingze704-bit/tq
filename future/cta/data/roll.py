@@ -60,15 +60,52 @@ class RollMap:
         self._exchange = exchange
         # 设计 §3.5：换月价差与拼接会反复读取同一具体合约；全池研究运行必须缓存，
         # 否则每个换月重复读 CSV，单次运行不可完成（D-31）。
+        # D-59：缓存的是**全量**合约序列（键不含 end），`end` 只在切片处生效——
+        # 一次 Walk-Forward 的 36 个样本内 run 与样本外 run 共用同一个 RollMap 时，
+        # 每个具体合约 CSV 只读一次（设计 §7.4 第 2 条）。
         self._cache_size = max(1, int(cache_size))
-        self._rolls_cache: dict[tuple[str, int | None], pd.DataFrame] = {}
+        self._rolls_cache: dict[str, pd.DataFrame] = {}
         self._traded_cache: dict[tuple[str, str], pd.DataFrame] = {}
-        self._series_cache: dict[tuple[str, str, int | None], pd.DataFrame] = {}
+        self._series_cache: dict[tuple[str, str], pd.DataFrame] = {}
+        self._spliced_cache: dict[tuple[str, str], pd.DataFrame] = {}
+        self._gap_events_cache: dict[tuple[str, str], list[dict[str, Any]]] = {}
 
     def _remember(self, cache: dict, key, value) -> None:
         if len(cache) >= self._cache_size and key not in cache:
             cache.pop(next(iter(cache)))
         cache[key] = value
+
+    @staticmethod
+    def _slice_end(frame: pd.DataFrame, end: int | None) -> pd.DataFrame:
+        """只保留 `trading_day ≤ end` 的行（设计 §3.5 第 8 条、§3.9 研究边界）。"""
+        if frame is None or frame.empty or end is None:
+            return frame
+        return frame.loc[frame["trading_day"].le(int(end))].reset_index(drop=True)
+
+    def _series(self, contract: str, period: str) -> pd.DataFrame:
+        """具体合约全量 K 线（键不含 end，D-59）。"""
+        key = (str(contract), str(period))
+        frame = self._series_cache.get(key)
+        if frame is None:
+            frame = self.store.load(contract, period)
+            self._remember(self._series_cache, key, frame)
+        return frame
+
+    def _invalidate_product(self, product: str) -> None:
+        """换月表更新后丢弃该品种的派生缓存（日终追加换月记录时调用）。"""
+        name = str(product)
+        self._rolls_cache.pop(name, None)
+        for cache in (self._spliced_cache, self._gap_events_cache):
+            for key in [item for item in cache if item[0] == name]:
+                cache.pop(key, None)
+
+    def raw_series(self, contract: str, period: str = "1h", end: int | None = None) -> pd.DataFrame:
+        """具体合约原始 K 线（全量缓存 + `end` 切片）。
+
+        供回测 `Market.real` / `contract_series` / `close_oi` 复用同一份缓存：同一次 Walk-Forward
+        内重复读取同一合约不再触发 CSV 解析（D-59）。
+        """
+        return self._slice_end(self._series(contract, period), end)
 
     # -- 换月表 ---------------------------------------------------------------
     def exchange_for(self, product: str) -> str:
@@ -84,21 +121,16 @@ class RollMap:
 
     def rolls(self, product: str, end: int | None = None) -> pd.DataFrame:
         """换月表，只保留 `trading_day ≤ end` 的记录（设计 §3.5 第 8 条）。"""
-        key = (str(product), None if end is None else int(end))
-        cached = self._rolls_cache.get(key)
-        if cached is not None:
-            return cached
-        frame = self.store.load_rolls(product)
-        if frame.empty or end is None:
-            out = frame
-        else:
-            out = frame[frame["trading_day"] <= int(end)].reset_index(drop=True)
-        self._remember(self._rolls_cache, key, out)
-        return out
+        key = str(product)
+        frame = self._rolls_cache.get(key)
+        if frame is None:
+            frame = self.store.load_rolls(product)
+            self._remember(self._rolls_cache, key, frame)
+        return frame if end is None or frame.empty else self._slice_end(frame, end)
 
     def main_contract(self, product: str, trading_day: int) -> str:
         """某交易日的主力合约：换月表中 `trading_day ≤ day` 的最后一条（无记录时返回空串）。"""
-        frame = self.store.load_rolls(product)
+        frame = self.rolls(product)
         if frame.empty:
             return ""
         usable = frame[frame["trading_day"] <= int(trading_day)]
@@ -107,10 +139,11 @@ class RollMap:
 
     def on_daily_close(self, product: str, underlying: str, trading_day: int) -> RollEvent | None:
         """日终把当日主力合约写入换月表；主力变化时返回 `RollEvent`（设计 §3.5 第 1、3 条）。"""
-        frame = self.store.load_rolls(product)
+        frame = self.rolls(product)
         if frame.empty:
             new_row = pd.DataFrame({"trading_day": [int(trading_day)], "contract": [str(underlying)]})
             self.store.save_rolls(product, new_row)
+            self._invalidate_product(product)
             return None
         previous = str(frame["contract"].iloc[-1])
         if previous == str(underlying):
@@ -118,6 +151,7 @@ class RollMap:
         gap = self.gap_between(previous, str(underlying), int(trading_day))
         new_row = pd.DataFrame({"trading_day": [int(trading_day)], "contract": [str(underlying)]})
         self.store.save_rolls(product, pd.concat([frame, new_row], ignore_index=True))
+        self._invalidate_product(product)
         return RollEvent(product=product, trading_day=int(trading_day), old=previous, new=str(underlying), gap=gap)
 
     # -- 价差与前复权 ---------------------------------------------------------
@@ -179,29 +213,39 @@ class RollMap:
 
     def _traded(self, contract: str, period: str, end: int | None = None) -> pd.DataFrame:
         """该合约的有成交行（`volume > 0`）：无成交行的收盘价是占位/陈旧价（规则页 K4）。"""
-        key = (str(contract), str(period), None if end is None else int(end))
+        key = (str(contract), str(period))
         cached = self._traded_cache.get(key)
-        if cached is not None:
-            return cached
-        series = self.store.load(contract, period, end=end)
-        out = series if series.empty else series[series["volume"] > 0]
-        self._remember(self._traded_cache, key, out)
-        return out
+        if cached is None:
+            series = self._series(contract, period)
+            cached = series if series.empty else series[series["volume"] > 0]
+            self._remember(self._traded_cache, key, cached)
+        return cached if end is None or cached.empty else self._slice_end(cached, end)
 
     def roll_gap_events(self, product: str, end: int | None = None, period: str = "1h") -> list[dict[str, Any]]:
-        """每次换月的价差与是否回退（设计 §3.5 第 3 条、§3.9 数据报告口径）。"""
-        frame = self.rolls(product, end)
-        out: list[dict[str, Any]] = []
-        previous: str | None = None
-        for _, row in frame.iterrows():
-            day, contract = int(row["trading_day"]), str(row["contract"])
-            if previous is not None and contract != previous:
-                gap, fallback = self.gap_between_detail(previous, contract, day, period, end=end)
-                out.append(
-                    {"trading_day": day, "old": previous, "new": contract, "gap": gap, "fallback": fallback}
-                )
-            previous = contract
-        return out
+        """每次换月的价差与是否回退（设计 §3.5 第 3 条、§3.9 数据报告口径）。
+
+        D-59：价差只看换月日之前的数据，与 `end` 无关，因此按 (品种, 周期) 缓存全量事件，
+        `end` 只在返回时按 `trading_day ≤ end` 过滤。
+        """
+        key = (str(product), str(period))
+        events = self._gap_events_cache.get(key)
+        if events is None:
+            frame = self.rolls(product)
+            events = []
+            previous: str | None = None
+            for _, row in frame.iterrows():
+                day, contract = int(row["trading_day"]), str(row["contract"])
+                if previous is not None and contract != previous:
+                    gap, fallback = self.gap_between_detail(previous, contract, day, period)
+                    events.append(
+                        {"trading_day": day, "old": previous, "new": contract, "gap": gap, "fallback": fallback}
+                    )
+                previous = contract
+            self._gap_events_cache[key] = events
+        if end is None:
+            return [dict(event) for event in events]
+        limit = int(end)
+        return [dict(event) for event in events if int(event["trading_day"]) <= limit]
 
     def roll_gap_stats(self, product: str, end: int | None = None, period: str = "1h") -> dict[str, Any]:
         """`roll_gap_fallback` 统计（设计 §3.10 第 7 条数据报告必含项）。"""
@@ -253,18 +297,8 @@ class RollMap:
         def series_of(contract: str) -> pd.DataFrame:
             if contract in loaded:
                 return loaded[contract]
-            key = (str(contract), str(period), None if end is None else int(end))
-            series = self._series_cache.get(key)
-            if series is None:
-                series = self.store.load(contract, period, end=end)
-                self._remember(self._series_cache, key, series)
+            series = self._slice_end(self._series(contract, period), end)
             loaded[contract] = series
-            # 供换月价差（_traded）复用，避免同一合约按每个换月重复读 CSV（D-31）。
-            self._remember(
-                self._traded_cache,
-                (str(contract), str(period), None if end is None else int(end)),
-                series if series.empty else series[series["volume"] > 0],
-            )
             return series
 
         days = [int(day) for day in rolls["trading_day"].to_numpy(dtype="int64")]
@@ -289,8 +323,23 @@ class RollMap:
 
         每根 K 线取换月表归属合约自身的 1H 行；`volume == 0` 的无成交行剔除（其收盘价是占位/陈旧价，
         不可作为信号输入，K4）。同一 datetime 只保留最后一根。
+
+        D-59：按 (品种, 周期) 缓存全量拼接结果，`end` 只在切片处生效——每行所属合约只由
+        `trading_day ≤ 行日期` 的换月记录决定，因此 `spliced(end)` 与全量结果按 `trading_day ≤ end`
+        切片逐列相同（设计 §3.5 第 8 条锚点不变）。
         """
-        _rolls, parts = self._splice_parts(product, period, end)
+        key = (str(product), str(period))
+        full = self._spliced_cache.get(key)
+        if full is None:
+            full = self._build_spliced(product, period)
+            self._spliced_cache[key] = full
+        if end is None:
+            return full.copy()
+        return self._slice_end(full, end)
+
+    def _build_spliced(self, product: str, period: str) -> pd.DataFrame:
+        """全量拼接（不做 end 切片）；只用换月切段边界，不受 trade_start 影响（规则页 Q2）。"""
+        _rolls, parts = self._splice_parts(product, period, None)
         frames: list[pd.DataFrame] = []
         for contract, part in parts:
             if part.empty:

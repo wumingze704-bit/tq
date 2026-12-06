@@ -311,6 +311,38 @@ def test_roll_isomorphic_with_roll_plan(tmp_path: Path) -> None:
     assert trade["commission"] == pytest.approx(expected_fee)  # 换月两腿各计手续费
 
 
+def test_shared_roll_map_across_runs_reads_contract_once(tmp_path: Path) -> None:
+    """D-59 回归：一次 wf 内跨 run 共享 RollMap，具体合约 CSV 只读一次（设计 §7.4 第 2 条）。"""
+    from cta.data.roll import RollMap
+
+    days = trading_days(count=20)
+    days_int = [day_int(day) for day in days]
+    frame = bars_frame(days, OLD)
+    store = make_store(tmp_path, {OLD: frame}, rolls_frame(days))
+    reads: dict[tuple[str, str], int] = {}
+    original = store.load
+
+    def counting(symbol, period, end=None):
+        key = (str(symbol), str(period))
+        reads[key] = reads.get(key, 0) + 1
+        return original(symbol, period, end=end)
+
+    store.load = counting  # type: ignore[method-assign]
+    roll = RollMap(store)
+    cost = CostModel(CFG.costs, "base", store.load_contracts())
+    first = run_backtest(
+        CFG, store, [], cost=cost, data_end=days_int[-1], products=[PRODUCT], roll=roll
+    )
+    second = run_backtest(
+        CFG, store, [], cost=cost, data_end=days_int[-1], products=[PRODUCT], roll=roll
+    )
+    # 第二个 run 完全复用缓存：同一 (合约, 周期) 只读一次 CSV
+    assert reads.get((OLD, "1h")) == 1
+    assert reads.get((OLD, "1d")) == 1
+    assert second.equity_daily == first.equity_daily
+    assert second.stats == first.stats
+
+
 def test_pool_point_in_time(tmp_path: Path) -> None:
     """交易池只用当时可得数据重算，未来数据不改变历史判定（设计 §4.2、§7.1）。"""
     days = trading_days(count=20)

@@ -287,3 +287,45 @@ def test_roll_map_caches_contract_reads(store: KlineStore) -> None:
     assert calls["n"] == after_first            # 第二次完全命中缓存
     pd.testing.assert_frame_equal(first, second)
 
+
+def test_series_cache_reused_across_ends(store: KlineStore) -> None:
+    """D-59 回归：同一具体合约的 CSV 只读一次，`end` 只在切片处生效（设计 §3.5 第 8 条）。"""
+    fresh = {end: RollMap(store).adjusted("c", "1h", end=end) for end in (20261203, 20261204)}
+    reads: dict[str, int] = {}
+    original = store.load
+
+    def counting(symbol, period, end=None):
+        reads[str(symbol)] = reads.get(str(symbol), 0) + 1
+        return original(symbol, period, end=end)
+
+    store.load = counting  # type: ignore[method-assign]
+    rollmap = RollMap(store)
+    first = rollmap.adjusted("c", "1h", end=20261203)
+    second = rollmap.adjusted("c", "1h", end=20261204)
+    third = rollmap.adjusted("c", "1h", end=20261204)
+    # 不同 end 不得重读同一个具体合约（一次 wf 的 36 个 run 共用同一缓存）
+    assert reads.get("DCE.c2501") == 1
+    assert reads.get("DCE.c2505") == 1
+    # 缓存只影响读取次数，不改变口径：与新建 RollMap 重算的结果逐列一致
+    pd.testing.assert_frame_equal(first, fresh[20261203])
+    pd.testing.assert_frame_equal(second, fresh[20261204])
+    pd.testing.assert_frame_equal(second, third)
+
+
+def test_spliced_end_is_slice_of_full_series(store: KlineStore) -> None:
+    """`end` 只影响切片、不改变拼接口径（设计 §3.5 第 8 条；D-59）。"""
+    full = RollMap(store).spliced("c", "1h")
+    cut = RollMap(store).spliced("c", "1h", end=20261203)
+    expected = full[full["trading_day"] <= 20261203].reset_index(drop=True)
+    pd.testing.assert_frame_equal(cut, expected)
+    assert int(cut["trading_day"].max()) == 20261202  # 20261203 只有无成交行（volume=0 已剔除）
+
+
+def test_roll_gap_events_filtered_by_end(store: KlineStore) -> None:
+    """换月价差与 end 无关（只看换月日之前的数据），但事件按 `trading_day ≤ end` 过滤。"""
+    rollmap = RollMap(store)
+    assert rollmap.roll_gap_events("c", end=20261203) == []
+    events = rollmap.roll_gap_events("c", end=20261204)
+    assert [event["trading_day"] for event in events] == [20261204]
+    assert rollmap.roll_gap_events("c")[0]["gap"] == pytest.approx(events[0]["gap"])
+

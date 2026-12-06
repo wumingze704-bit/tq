@@ -17,6 +17,7 @@ from typing import Mapping, Sequence
 
 from backtest.costs import objective
 from backtest.metrics import build_metrics
+from cta.data.roll import RollMap
 
 #: 设计 §7.4 第 2 条：样本内 24 个月、样本外 6 个月、步长 6 个月。
 IS_MONTHS = 24
@@ -242,9 +243,13 @@ def execute_walkforward(
 
     缓存键 = 代码提交 + 配置哈希 + 数据清单哈希；任一不同即重算（设计 §7.10 P12）。
     结果写入 `out_dir/folds/`（逐折样本内选择）与 `out_dir/folds/oos.json`（连续样本外），支持续跑。
+
+    D-59：本次 wf 的全部样本内 run 与样本外 run 共享同一个 `RollMap`，具体合约 CSV 只读一次
+    （原先每个 run 各自冷启动、36 次重读 72 品种全部历史合约，单轮 wf 无法在作业上限内完成）。
     """
     from backtest.engine import run_backtest
 
+    shared_roll = RollMap(store)
     ordered = list(folds)
     fold_dir = None if out_dir is None else Path(out_dir) / "folds"
     if fold_dir is not None:
@@ -288,6 +293,7 @@ def execute_walkforward(
                     data_end=fold.is_end,
                     trade_start=fold.is_start,
                     no_universe=no_universe,
+                    roll=shared_roll,
                 )
                 metrics = build_metrics(result.trades, result.equity_daily, cfg=cfg, stats=result.stats)
                 summary = metrics["summary"]
@@ -335,6 +341,7 @@ def execute_walkforward(
             trade_start=ordered[0].oos_start if ordered else 0,
             scale_plan=scale_plan,
             no_universe=no_universe,
+            roll=shared_roll,
         )
         body = {
             "cache_key": key,

@@ -116,12 +116,16 @@ class BacktestResult:
 class Market:
     """本地数据视图（设计 §7.1「数据」）：复权信号序列、具体合约真实价、日线聚合与合约元数据。"""
 
-    def __init__(self, store: KlineStore, cfg: Config, end: int) -> None:
+    def __init__(
+        self, store: KlineStore, cfg: Config, end: int, *, roll: RollMap | None = None
+    ) -> None:
         self.store = store
         self.cfg = cfg
         self.end = int(end)
         self.contracts: dict = dict(store.load_contracts())
-        self.roll = RollMap(store)
+        # D-59：同一次 Walk-Forward 的多个 run 可共享同一个 RollMap（全量合约序列只读一次）；
+        # 未传入时保持每次运行独立缓存。
+        self.roll = RollMap(store) if roll is None else roll
         self._signal: dict[str, pd.DataFrame] = {}
         self._splice: dict[str, pd.DataFrame] = {}
         self._daily: dict[str, pd.DataFrame] = {}
@@ -224,7 +228,8 @@ class Market:
         """具体合约真实 1H（设计 §3.5 第 7 条）：按 `datetime` 二分查找。"""
         symbol = str(symbol)
         if symbol not in self._real:
-            frame = self.store.load(symbol, "1h", end=self.end)
+            # D-59：与 RollMap 共用全量原始缓存，`end` 只在切片处生效。
+            frame = self.roll.raw_series(symbol, "1h", self.end)
             if frame.empty:
                 self._real[symbol] = {"dt": np.zeros(0, dtype="int64")}
             else:
@@ -498,6 +503,7 @@ class BacktestEngine:
         calendar: TradingCalendar | None = None,
         products: Sequence[str] | None = None,
         scale_plan: Mapping[int, str] | None = None,
+        roll: RollMap | None = None,
     ) -> None:
         self.cfg = cfg
         self.store = store
@@ -511,7 +517,7 @@ class BacktestEngine:
         self.data_start = self.trade_start
         self.scale_plan = sorted((int(day), str(scale)) for day, scale in (scale_plan or {}).items())
         self.no_universe = bool(no_universe)
-        self.market = Market(store, cfg, self.data_end)
+        self.market = Market(store, cfg, self.data_end, roll=roll)
         self.calendar = calendar or TradingCalendar.load(store.calendar_path)
         self.strategies = {strategy.name: strategy for strategy in strategies}
         names = set(products or ())
@@ -866,7 +872,7 @@ class BacktestEngine:
             # 设计 §5.7：E 的日收益用真实价格；用内存日线聚合避免逐次读 CSV。
             frame = self.market.real_daily_frame(str(contract))
         else:
-            frame = self.store.load(str(contract), period, end=self.data_end)
+            frame = self.market.roll.raw_series(str(contract), period, self.data_end)
         if frame.empty:
             return frame
         usable = frame[frame["trading_day"] <= int(self.current_day)]
@@ -2000,7 +2006,7 @@ class BacktestEngine:
         """具体合约某交易日日线 `close_oi`（优先读 1d 小文件，缺失时由 1h 聚合；设计 §4.5 第 13 条）。"""
         table = self._oi_tables.get(str(contract))
         if table is None:
-            frame = self.store.load(str(contract), "1d", end=self.data_end)
+            frame = self.market.roll.raw_series(str(contract), "1d", self.data_end)
             if frame.empty:
                 row = self.market.real_daily(str(contract)).get(int(day))
                 return None if row is None else int(row["close_oi"])
@@ -2239,8 +2245,13 @@ def run_backtest(
     calendar: TradingCalendar | None = None,
     products: Sequence[str] | None = None,
     scale_plan: Mapping[int, str] | None = None,
+    roll: RollMap | None = None,
 ) -> BacktestResult:
-    """构造引擎并运行一次回测（设计 §7.1）。`data_start` 为第一代参数名，等价于 `trade_start`。"""
+    """构造引擎并运行一次回测（设计 §7.1）。`data_start` 为第一代参数名，等价于 `trade_start`。
+
+    `roll` 为可选的共享 `RollMap`：一次 Walk-Forward 的多个 run 传入同一实例时，具体合约 CSV 只读一次
+    （D-59，设计 §7.4 第 2 条）；不传时每次运行独立缓存，结果完全相同。
+    """
     engine = BacktestEngine(
         cfg,
         store,
@@ -2255,6 +2266,7 @@ def run_backtest(
         calendar=calendar,
         products=products,
         scale_plan=scale_plan,
+        roll=roll,
     )
     return engine.run()
 

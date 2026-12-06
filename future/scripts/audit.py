@@ -40,7 +40,7 @@ from backtest.engine import BacktestEngine, run_backtest  # noqa: E402
 from backtest.metrics import build_metrics  # noqa: E402
 from backtest.run import research_window_days  # noqa: E402
 from backtest.sanity import FAIL, evaluate_run  # noqa: E402
-from backtest.walkforward import Fold, compute_cache_key, execute_walkforward, make_folds  # noqa: E402
+from backtest.walkforward import Fold, compute_cache_key, execute_walkforward, fold_cache_key, make_folds  # noqa: E402
 from cta.clock import TradingCalendar, from_ns  # noqa: E402
 from cta.config import Config, build_from_raw, load_research, read_config_dir  # noqa: E402
 from cta.data.store import KlineStore  # noqa: E402
@@ -228,7 +228,10 @@ def check_x2(ctx) -> dict:
             if positions.size == 0:
                 continue
             index = int(positions[0])
-            if index < need_days:
+            # 数据可用起点是否早于「样本外首根 − 预热所需交易日」（设计 §7.1）：
+            # 必须按交易日计数，不能用 1H 根数下标（每交易日 3~7 根，下标会高估可用天数）。
+            available_days = int(np.unique(frame_days[:index]).size)
+            if available_days < need_days:
                 continue  # 数据可用起点不足，按 §7.1 不要求预热完成
             checked += 1
             day = int(frame_days[index])
@@ -536,10 +539,12 @@ def check_x7(ctx) -> dict:
     cfg2 = build_from_raw(raw2, source=str(ROOT / "config"))
     key1 = compute_cache_key(cfg, store, products)
     key2 = compute_cache_key(cfg2, store, products)
-    root = Path(tempfile.mkdtemp(prefix="audit-x7-"))
+    # 生产路径的默认键（fold_cache_key）同样必须随配置变化，且包含样本内预热天数。
+    default1 = fold_cache_key(cfg, store, products)
+    default2 = fold_cache_key(cfg2, store, products)
+    out = Path(tempfile.mkdtemp(prefix="audit-x7-"))
 
-    def run(config, key: str, name: str) -> Path:
-        out = root / name
+    def run(config, key: str) -> Path:
         execute_walkforward(
             config,
             store,
@@ -547,23 +552,18 @@ def check_x7(ctx) -> dict:
             cost=CostModel(config.costs, "base", store.load_contracts()),
             folds=[fold],
             scales=("normal",),
-            out_dir=out,
+            out_dir=out,  # 同一目录：第二次运行必须因键变化而重算，不得复用旧折
             resume=True,
             products=products,
             cache_key=key,
         )
         return out
 
-    out1 = run(cfg, key1, "a")
-    out2 = run(cfg2, key2, "b")
-    first = json.loads((out1 / "folds" / "fold_0.json").read_text(encoding="utf-8"))
-    second = json.loads((out2 / "folds" / "fold_0.json").read_text(encoding="utf-8"))
-    ok = (
-        key1 != key2
-        and first.get("cache_key") == key1
-        and second.get("cache_key") == key2
-    )
-    shutil.rmtree(root, ignore_errors=True)
+    run(cfg, key1)
+    run(cfg2, key2)
+    second = json.loads((out / "folds" / "fold_0.json").read_text(encoding="utf-8"))
+    ok = key1 != key2 and default1 != default2 and second.get("cache_key") == key2
+    shutil.rmtree(out, ignore_errors=True)
     return _result(
         "X7",
         ok,

@@ -5,6 +5,7 @@
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 from backtest.costs import CostModel
@@ -12,7 +13,7 @@ from backtest.engine import BacktestEngine
 from backtest.run import build_strategies
 from backtest.walkforward import IS_WARMUP_TRADING_DAYS, warmup_start
 from cta.clock import TradingCalendar
-from cta.config import load_research
+from cta.config import STRATEGY_NAMES, load_research
 from cta.data.store import KlineStore
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,7 +38,12 @@ def test_warmup_start_clamps_to_first_trading_day() -> None:
 
 
 def test_warmup_window_satisfies_design_warmup() -> None:
-    """设计 §7.1：预热完成后才允许开仓；有限窗口必须让 `_warmup_day ≤ trade_start`。"""
+    """设计 §7.1：预热完成后才允许开仓；有限窗口必须让 `_warmup_day ≤ trade_start`。
+
+    `_warmup_day` 由构造函数内的 `BacktestEngine._prepare` 用真实 1H 数据计算，
+    与事件推进无关；此处不再跑整段 `run()`（旧版完整重放 130 个预热交易日 + 3 个月样本，
+    单测耗时 > 120 s 会触发 pytest-timeout，见 D-66）。
+    """
     calendar = TradingCalendar.load(ROOT / "data" / "calendar.csv")
     trade_start = 20190701
     data_end = 20190930
@@ -55,6 +61,28 @@ def test_warmup_window_satisfies_design_warmup() -> None:
         products=["rb", "c"],
         calendar=calendar,
     )
-    engine.run()
     for product in ("rb", "c"):
         assert engine._warmup_day[product] <= trade_start, (product, engine._warmup_day[product])
+
+
+def test_is_warmup_window_covers_all_strategy_requirements() -> None:
+    """设计 §7.1：样本内预热窗口 ≥ 全部启用策略与池统计的最大预热需求 + 10 个交易日缓冲。
+
+    该断言把 `IS_WARMUP_TRADING_DAYS` 与 `warmup_bars()` 绑定：任何策略未来的预热需求
+    超过窗口时测试失败，必须同步调整窗口，不能静默让样本内指标从半预热状态开始。
+    """
+    need_days = 0
+    need_1h = 0
+    for name in STRATEGY_NAMES:
+        for scale in ("conservative", "normal", "aggressive"):
+            strategy = build_strategies(CFG, [name], scale)[0]
+            need = strategy.warmup_bars()
+            need_days = max(
+                need_days,
+                int(need.get("1d", 0) or 0),
+                int(math.ceil(int(need.get("h4", 0) or 0) / 3.0)),
+            )
+            need_1h = max(need_1h, int(need.get("1h", 0) or 0))
+    assert IS_WARMUP_TRADING_DAYS >= need_days + 10, (IS_WARMUP_TRADING_DAYS, need_days)
+    # 单个交易日最少有 3 根 1H（无夜盘品种的日盘时段），窗口必须覆盖 1H 根数需求。
+    assert IS_WARMUP_TRADING_DAYS * 3 >= need_1h, (IS_WARMUP_TRADING_DAYS, need_1h)

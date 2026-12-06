@@ -206,3 +206,22 @@ P1 71.5s、P2 61.8s、P4 5.8s、P5 223.2s、P6 6.6s、P7 10.7s、P8 9.5s、P9 57
   在尺度选择之后计算并报告；折内尺度选择用 `Calmar_IS − penalty_trades`。§7.4 第 4 条仍是 §7.5 的
   强制验收条件，门槛不放松。
 - 影响章节：`05-backtest-rollout.md` §7.2、§7.4 第 4 条。
+
+## DC-12 样本内 Walk-Forward 的预热窗口（2026-12-07）
+
+- 问题：§7.1 原文要求样本内选尺度时 `history_start` = 数据最早交易日，样本外整段运行也从数据起点预热。
+  实测（`logs/tmp/timing_out.txt`、`logs/tmp/stage_timing_out5.txt`）每折每尺度从数据起点全量重放时，
+  第 0 折 6,297 s、按此推算 12 折 × 3 尺度需 50–60 h，超出作业 12 h 上限；而样本内选尺度只需要一个
+  足以完成全部预热的窗口（预热完成后各窗口满长度，递推类指标已收敛到需求 + 10 日缓冲以内）。
+- 证据：`backtest/walkforward.py::warmup_start` 与 `execute_walkforward(is_warmup_days=130)`；
+  `backtest/engine.py::_warmup_requirements` 计算全部启用策略与池统计的最大需求为 1D 120 个交易日
+  （`warmup_bars()` 全策略全尺度实测最大 1d 120、h4 200≈67 日、1h 300 根≈43 日；另含 Regime EMA60+5=65、
+  流动性 20、相关性 60），130 个交易日 ≥ 120 + 10 个交易日缓冲。
+- 改法：§7.1 明确样本内 `history_start` = max(数据最早交易日, 折内起点前 `IS_WARMUP_TRADING_DAYS`=130 个交易日)，
+  样本外仍从数据最早交易日预热；入口把预热窗口计入 fold 缓存键，并用
+  `tests/test_walkforward_warmup.py::test_is_warmup_window_covers_all_strategy_requirements` 断言
+  `130 ≥ 最大预热需求 + 10`，策略预热需求增大时测试失败、必须同步扩窗。
+  预热充分性的既有保证（§7.1 预热充分测试、`scripts/audit.py` X2）不放松。
+- 影响章节：`05-backtest-rollout.md` §7.1（预热与样本边界）。
+- 不涉及规则页第四节的不可变约束，不放松 §7.5 门槛。
+

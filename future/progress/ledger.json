@@ -188,7 +188,7 @@
         "batch": 1,
         "status": "pending",
         "trials": 0,
-        "prereg_commit": "",
+        "prereg_commit": "e42c67b",
         "selected_scale": "",
         "runs": []
       },
@@ -198,7 +198,7 @@
         "batch": 1,
         "status": "pending",
         "trials": 0,
-        "prereg_commit": "",
+        "prereg_commit": "d28f9c4",
         "selected_scale": "",
         "runs": []
       },

@@ -1221,3 +1221,25 @@ B 的输出见 `round_freq_B_20261205.json`）；A 的诊断在修复后单独�
 
 附注：`tests/test_engine.py::test_mark_to_market_state_updated_before_arbitration` 原以"每日连续入场"制造回撤；D-55 冷却期生效后该构造不再成立，改为跳空缺口构造，仍验证"同一根先盯市迁移、再仲裁"。
 
+
+## 2026-12-06 研究阶段开场复核、研究闸门恢复与 R-A~R-G 预登记
+
+- 机械复核（开场，HEAD=`9f63371`）：`pytest tests -q` **524 passed**（54.92 s，job `pytest_s1`，exit 0）；
+  `check_rules` 违规 0 / PENDING 0 / 警告 0；`verify_progress` V1~V23 全 PASS，FAILURES 0。
+- 研究闸门（0-总控 三.6 a）：`ledger.audit.verdict = PASS`（audit.head = `637c081`，2026-12-06），
+  `git diff --name-only 637c081 HEAD -- future/cta future/backtest future/config/{settings,universe,strategies,costs}.toml future/scripts/audit.py` 为空 → 闸门通过；
+  据此关闭 **B-AUDIT**（commit `f90d366`）。本次会话只改 progress/ 下的文档与 ledger，不触及决策范围。
+- 预登记（各单独提交，`prereg_commit` 已入 ledger）：R-A `7464149`、R-B `e42c67b`、R-G `d28f9c4`。
+  三份预登记的「预期笔数」来自 `--round diag --mode single` 的 `funnel.json` 信号计数（A 2724、B 2436、G 3747），
+  未读取、未记录该诊断运行的任何盈亏指标。
+- 运行与作业：首次 R-A wf（作业 `r_a_wf`，09:52 启动，超时 4 h）在 72 个品种规模下无法在超时前完成 12 折 × 3 尺度的
+  样本内选择（首折 > 30 分钟），按规则页 K14 只按该作业 PID（12668 / 43424）结束，空的运行目录
+  `runs/R-A/auto-wf-20261206-095220`（仅空 folds/）已删除；该次运行未产生任何结果、**不计试验**、`trials_used` 不变（27）。
+  随即以 12 小时超时重启：作业 `r_a_wf2`（PID 40160，10:19:00 启动），日志 `logs/jobs/r_a_wf2.log`。
+- 口径自查（本次涉及回测/量化）：P12（缓存键含 commit，运行期内不改 HEAD）；P23/Q4（结果反常先排查，见下）；
+  P24（sanity 强制生成）；P30（未改任何指标或策略代码）；Q2（预热与样本边界由 `backtest/walkforward.py` 保证，未改动）。
+- 观察（不改代码）：单策略诊断中 `REJECT_RISK:SYSTEM_STATE:guard_halt_new` 占被拒原因 86%~96%（A 自 2019 起长期 HALT_NEW），
+  影子账本累计 R 未转正。这与设计 §4.7「HALT_NEW → CAUTION 需冷却满且影子期间累计 > 0R」一致，属策略无正期望时的
+  保护性停开仓，不是缺陷；其后果是单策略轮次的样本外笔数会显著低于预登记预期（S8 < 0.6），判定时须按 Q4 写明此结论。
+
+

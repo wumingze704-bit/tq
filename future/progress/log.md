@@ -627,3 +627,19 @@
 
 
 - diag5_A（修复后单独重跑，normal/single/base）完成：runs/diag/normal-diagnostic-20261205-235801，sanity WARN；研究期前 24 个月 TRIGGERED 合计 908（月均 37.83），样本外 72 个月 → 预期笔数 2724（progress/probe/round_freq_A_20261205.json）。
+
+
+## 2026-12-06 09:48 研究阶段会话（开场复核 → 研究闸门 → R-A 预登记与运行）
+
+- 开场：环境 ready（3.11.9 / TqSdk 3.10.6）；凭据可用；不在运维时段；无运行中作业；工作区干净（HEAD `9f63371`）。
+- 机械复核：pytest **524 passed**（job `pytest_s1`，54.92 s，exit 0）；check_rules 违规 0 / PENDING 0 / 警告 0；
+  verify_progress V1~V23 PASS、FAILURES 0 → `last_green_commit = 9f63371`（提交 `f90d366`）。
+- 研究闸门：audit 结论 PASS（audit.head `637c081`）且决策范围内 `637c081..HEAD` 无改动 → 通过；关闭 **B-AUDIT**。
+- 预登记（单独提交）：R-A `7464149`、R-B `e42c67b`、R-G `d28f9c4`；预期笔数 2724 / 2436 / 3747（仅信号计数）。
+  R-A 状态置 in_progress（`3ff567b`）；R-B、R-G 保持 pending，`prereg_commit` 已写入 ledger。
+- R-A 正式 wf（`--scale auto --mode wf --cost base`）：首次作业 `r_a_wf`（09:52，超时 4 h）在 72 品种规模下首折 > 30 分钟、
+  无法在超时前完成，按 K14 以作业 PID 结束（未产生结果、不计试验、空运行目录已删除）；10:19 以 12 小时超时重启为
+  作业 `r_a_wf2`（PID 40160，日志 `logs/jobs/r_a_wf2.log`），本会话结束时仍在运行。
+- 下一次：发 `0`；开场先 `job.py status`，`r_a_wf2` 完成后读 `runs/R-A/auto-wf-<时间戳>/sanity.json` 与 `meta.json`，
+  再跑压力/极端成本、参数平原、固定全池对照等诊断并判定 R-A，随后按队列处理 R-B、R-G。
+

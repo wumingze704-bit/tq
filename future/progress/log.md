@@ -749,3 +749,13 @@
   `sanity.json` / `meta.json`，再按 4 号指令第三节第 3 步第 2) 项做诊断并按设计 §7.5 判定；作业未完成时继续
   任务 5 填充（下一模块：`cta/app.py` 与 `cta/report.py`）。
 
+- 追加填充：`cta/report.py`（日报/周报，设计 §6.4）+ `tests/test_report.py`（4 项）。栏目覆盖权益、净值、峰值净值、
+  回撤、当日盈亏、持仓明细（品种/策略/方向/成本/止损/阶段/浮动 R）、当日成交、被拒信号、交易池入池与出池、
+  系统健康（断线/最大延迟/内存）；周报做区间、周盈亏、周内最大回撤、成交与被拒合计、入池/出池去重。
+- **D-62（CLOSED）**：`cta/report.py` 文档字符串含 `progress/` 字样触发 R7（cta/ 不得引用进度文件）；
+  `check_rules` 报 `FAIL R7 cta/report.py:4` → 删除该措辞后 0/0/0。
+- 机械复核：`pytest tests -q` **620 passed**（59.19 s）；`check_rules` 0/0/0；`verify_progress` FAILURES 0。
+- 下一次：发 `0`；开场先 `job.py status r_a_wf3_1206`；作业完成后读
+  `runs/R-A/auto-wf-20261206-190342/` 的 `sanity.json` / `meta.json` 并做诊断与判定；未完成时继续任务 5
+  填充（下一模块：`cta/app.py` 与 `scripts/supervise.py`/部署文件核对）。
+

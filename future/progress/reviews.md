@@ -1435,7 +1435,27 @@ Q3 sanity 生成与 S1~S8 逻辑未改动；P12（fold 缓存键）未改动；P
   `test_replay_parity`；c5 第二代工程项与 `test_app_clock`；c1 依赖 `cta/broker/tq.py` 实现。`tasks."5"` 置为 in_progress。
 
 
+## 2026-12-06 任务5 日报与周报（设计 §6.4；研究阶段填充工作）
+
+- 背景：`r_a_wf3_1206` 仍在运行；继续 5 号指令第二节第 6 项（`cta/report.py`）。
+- 交付：`cta/report.py`（纯逻辑，不导入 tqsdk）
+  - `DailyInputs` / `PositionLine` / `TradeLine` / `Health`：日报输入口径，字段对应设计 §6.4 的
+    “权益、净值、回撤、当日盈亏、持仓明细（品种、策略、方向、成本、止损、阶段、浮动 R）、当日成交、
+    被拒信号数、交易池变化、系统健康（断线次数、最大延迟、内存）”。
+  - `build_daily_report`：空仓与无成交日显式写“无持仓 / 无成交”，不留空白栏。
+  - `build_weekly_report`：区间、期末权益与净值、周内最大回撤、周盈亏合计、成交与被拒信号合计、入池/出池去重。
+  - 测试 `tests/test_report.py`（4 项）。
+- **D-62（CLOSED）**：`cta/report.py` 文档字符串中出现 `progress/` 字样，违反规则页 R7（cta/ 不得引用进度文件）。
+  发现方式：`scripts/check_rules.py` → `FAIL R7 cta/report.py:4`；修复：删除该措辞（内容不变）。修复后
+  `check_rules` 0 违规 / 0 PENDING / 0 警告。
+- 机械复核：`pytest tests -q` **620 passed**（59.19 s）；`check_rules` 0/0/0；`verify_progress` FAILURES 0。
+- 设计一致性：日报/周报栏目与 §6.4 对齐；本模块不参与调度（15:30 与夜盘收盘 +15 分钟由 `cta/app.py` 调用）。
+- TqSdk 口径：不涉及 TqSdk 调用（K1~K16 无新增风险）。
+- 量化口径：不涉及回测、数据、指标、策略与风控计算（P1~P34 无影响）。
+
+
 ## 2026-12-06 任务5 TqSdk 账户适配层（设计 §2.1、§4.2、§6.1、§6.6；研究阶段填充工作）
+
 
 - 背景：研究后台作业 `r_a_wf3_1206`（19:03 启动）仍在运行，按 0-总控 第三节第 6 条做任务 5 的离线填充工作。
 - 交付：`cta/broker/tq.py`（全工程唯一下单/撤单与账户构造位置，规则页 K8、K9、K13）

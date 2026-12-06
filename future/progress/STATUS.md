@@ -50,7 +50,7 @@ D-60（缓存越过 data_end）修复后第二轮独立审查 PASS（`audit.head
 
 ## 复核基线（2026-12-06 本会话）
 
-- `pytest tests -q`：**616 passed**（69.03 s，含 `tests/test_tq_broker.py` 19 项）
+- `pytest tests -q`：**620 passed**（59.19 s，含 `tests/test_tq_broker.py` 19 项、`tests/test_report.py` 4 项）
 - `check_rules.py`：违规 0 / PENDING 0 / 警告 0
 - `verify_progress.py`：V1~V23 全部 PASS，FAILURES 0
 - `last_green_commit` 见 ledger.json

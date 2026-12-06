@@ -720,6 +720,9 @@
   提交 `247e885`。
 - 注：本会话中一次 PowerShell `Set-Content -Encoding UTF8` 回写导致两个文件中文乱码，已整体重写修正（内容不变），
   复核后测试与规则检查均全绿；后续不再用该方式改写 UTF-8 源码。
+- 推送（19:50 后已离开禁网窗口）：`origin/develop` 与 `tokyo-mirror/develop` 均为 `d24a612`（`git ls-remote` 核实）。
+- 作业观察（19:55）：回测子进程 CPU 约 50 分钟（单核满载），`runs/R-A/auto-wf-20261206-190342/` 仍为空 ——
+  `backtest.run` 在数据准备完成后才 `allocate_run_dir`，说明仍在首个样本内回测阶段；作业可续跑（fold 缓存）。
 - 下一次：发 `0`；开场先 `job.py status r_a_wf3_1206`，完成（或超时）后读 `runs/R-A/auto-wf-20261206-190342/` 的
   `sanity.json` / `meta.json`，再执行 R-A 第 3 步第 2) 项诊断并按设计 §7.5 判定；作业未完成时继续任务 5 离线填充
   （下一模块：`cta/broker/tq.py` 与 `cta/app.py`）。

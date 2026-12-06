@@ -766,10 +766,19 @@
   module_path 在 `future/.venv`）；凭据可用；分支 develop，工作区干净（HEAD `78238d8`）。
 - 机械复核（HEAD ≠ 上次 last_green，全量跑）：`pytest tests -q` **620 passed**（72.95 s，作业 `open_pytest`，exit 0）
   → `check_rules` 违规 0 / PENDING 0 / 警告 0 → `verify_progress` V1~V23 PASS、FAILURES 0 →
-  `last_green_commit = 78238d8`。
+  `last_green_commit = 78238d8`（提交 `820a86b`）。
 - 研究闸门：`audit.verdict = PASS`（`audit.head = 7460c3e`）；`git diff --name-only 7460c3e HEAD` 在 `cta/` 下只有
   `alert.py`、`broker/tq.py`、`control.py`、`execution.py`、`report.py`、`state.py`（均不在 `cta.config.FROZEN_FILES`，
   属执行/持久化/告警工程代码），`backtest/`、`config/*.toml`、`scripts/audit.py` 无变更 → 决策范围为空，闸门通过。
 - 后台作业：`r_a_wf3_1206`（job PID 26820 → worker PID 50772，19:03:40 启动，12 h 上限）仍在运行：
-  worker CPU 累计 5467 s、内存 292 MB、`stdout` 仍缓冲（日志 0 字节），run 目录仍只有空 `folds/`，不作判定。
+  worker CPU 累计 5467→5939 s、内存 292→224 MB、`stdout` 仍缓冲（日志 0 字节），run 目录仍只有空 `folds/`，不作判定。
+- 填充工作（本轮）：部署侧脚本与容器文件 —— `scripts/healthcheck.py`（心跳 90 秒判定）、
+  `scripts/export_journal.py`（sqlite 在线备份一致性快照）、`scripts/supervise.py`（子进程退出 10 秒后拉起、
+  `stop.flag` 退出、PID 写 `state/`）、`Dockerfile` / `docker-compose.yml` / `.env.example`（设计 §6.6 逐行落地）
+  + `tests/test_deploy.py`（13 项离线用例）。
+- 机械复核（本轮完成后）：`pytest tests -q` **633 passed**（70.74 s，作业 `task5_deploy_test`，exit 0）；
+  `check_rules` 违规 0 / PENDING 0 / 警告 0；`verify_progress` V1~V23 PASS、FAILURES 0。提交 `34f8991`。
+- 下一次：发 `0`；开场先 `job.py status r_a_wf3_1206`，完成（或超时）后读
+  `runs/R-A/auto-wf-20261206-190342/` 的 `sanity.json` / `meta.json` 并做诊断与判定；未完成时继续任务 5
+  填充（下一模块：`cta/app.py`：`--mode`/`--frozen` 校验、overlay 收紧、`CANDIDATE.json` conditional、主循环与日终调度）。
 

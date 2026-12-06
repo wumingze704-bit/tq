@@ -803,3 +803,32 @@
   `0b52e5d`（审查 PASS）。
 - 下一次：发 `0` → 重跑 R-A wf（job.py 用更长 timeout，一次跑完 ~3–4 h；电脑保持开机）。
 
+## 2026-12-06 23:26 研究阶段会话（开场复核 → R-A 正式 wf 启动）
+
+- 开场：北京时间 23:26（不在 K12 的 18:55–19:35 运维窗口）；`check_environment.py` → ready（Python 3.11.9 / TqSdk 3.10.6，
+  module_path 在 `future/.venv`）；凭据 TQ_AUTH_USER / TQ_AUTH_PASSWORD 可用（只检测存在性，未打印）。
+- git：HEAD `9d4a5d1`，工作区有上一会话遗留的未跟踪产物（`runs/R-A/auto-wf-20261206-190342`、
+  `runs/diag/audit-20261206-230521`、`runs/diag/audit-20261206-231618`）→ 原样保留并提交 `07cac31`
+  （`future: 接收未提交改动`）；未覆盖、未丢弃。
+- 机械复核（HEAD ≠ last_green，按要求全量重跑）：
+  `pytest tests -q` **639 passed**（189.84 s，经 `guard_run` 900 s）；`check_rules` 违规 0 / PENDING 0 / 警告 0；
+  `verify_progress` V1~V23 全 PASS、FAILURES 0 → `last_green_commit = 07cac31`。
+- 假失败排查（非缺陷）：本会话首次用 `job.py` 启动 pytest 时 shell 未设 `PYTHONUTF8/PYTHONIOENCODING`，
+  子进程（check_rules / verify_progress）中文输出为 GBK、测试以 utf-8 解码 → 40 failed，全部集中在
+  `test_check_rules.py` / `test_verify_progress.py` / `test_net_preflight.py`；按规则页第六节第 1 条重新设置环境后全绿。
+  该现象此前已在 `reviews.md`（2026-12-03）记录，本次再次触发，复核记录已补充。
+- 研究闸门：`audit.verdict = PASS`（`audit.head = 1811f0c`）；
+  `git diff --name-only 1811f0c HEAD` 只有 `progress/` 下 4 个文档（STATUS、审计报告、ledger、log），
+  决策范围（`cta.config.FROZEN_FILES` 源码、`backtest/`、`config/*.toml`、`scripts/audit.py`）为空 → 闸门通过。
+- R-A 预检：预登记 `progress/rounds/R-A.md`（`7464149`，V5 通过）；`预期笔数：2724` 由
+  `backtest.sanity.expected_trades_from_text` 读取核对一致；`classify_kind(wf, base, R-A) = wf`、
+  `resolve_trials(wf, auto) = 3`；`trials_used` 27 + 3 = 30 ≤ 100 − 7 = 93，预算满足。
+- 启动正式 Walk-Forward（后台作业，规则页第七节）：`r_a_wf_1206d`（2026-12-06 23:36:38，PID 35524，超时 43,200 s），
+  run 目录 `runs/R-A/auto-wf-20261206-233639/`；命令
+  `.venv/Scripts/python.exe -m backtest.run --round R-A --strategies A --scale auto --mode wf --cost base`。
+- 数据抽检（只数覆盖面，不涉及盈亏）：`data/calendar.csv` 覆盖 2014-01-01~2027-01-02；
+  `data/adjusted/1h` 77 个品种，最早 20160215、最晚 20261204（磁盘含留出集数据，回测按 `data_end = 20260529`
+  切片，越界由 S6 校验）；JR、LR、PM、RI、WH、ZC 六个品种的数据在 20260529 之前结束（流动性差/退市，
+  由入池规则剔除，不影响研究窗口）。
+- 会话结束状态：wf 仍在运行（按单折实测 223 s 估算全程 3~4 h）；未做任何判定、未增加 `trials_used`、
+  未读取留出集。等待期间没有执行 app.py 等大块填充工作（上下文预算留给判定会话）。

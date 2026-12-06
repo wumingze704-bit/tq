@@ -1564,4 +1564,24 @@ Q3 sanity 生成与 S1~S8 逻辑未改动；P12（fold 缓存键）未改动；P
   墙钟 **223.4 s**、成交 **43** 笔；旧跑 `fold_0.json` 记录的 `is_trades_by_scale.normal = 43` 与之相同
   —— 有界预热窗口未改变该折该尺度的成交集合规模。按此速率估算 R-A 全程（12 折 × 3 尺度 + 样本外）约 **3–4 h**。
 
+## 2026-12-06 23:30 开场机械复核（research 阶段，R-A 启动前）
 
+| 命令 | 结果 |
+| --- | --- |
+| `scripts/guard_run.py --timeout 900 -- .venv/Scripts/python.exe -m pytest tests -q` | `639 passed in 189.84s`（exit 0） |
+| `.venv/Scripts/python.exe scripts/check_rules.py` | `违规 0 条，PENDING 0 条，警告 0 条`（exit 0） |
+| `.venv/Scripts/python.exe scripts/verify_progress.py` | `V1~V23 全 PASS，FAILURES 0`（exit 0） |
+
+- 环境：Python 3.11.9、TqSdk 3.10.6（module_path 在 `future/.venv`），`check_environment.py` = ready。
+- 非缺陷排查（重复现象）：不加 `PYTHONUTF8=1` / `PYTHONIOENCODING=utf-8` 运行 pytest 时，
+  `tests/test_check_rules.py`、`tests/test_verify_progress.py`、`tests/test_net_preflight.py`
+  共 40 项失败，根因是子进程以 GBK 输出中文、测试以 utf-8 解码（`UnicodeDecodeError` →
+  `proc.stdout = None` → `TypeError`）。同一测试在带 UTF-8 环境时全绿；结论：环境问题，不计缺陷，
+  按规则页第六节第 1 条处理（与 2026-12-03 记录一致）。
+- 研究闸门复核：`audit.head = 1811f0c` → HEAD `9d4a5d1` 的差异仅 `progress/` 文档，决策范围为空；
+  HEAD 现为 `07cac31`（只新增 runs/ 产物），决策范围仍为空。
+- 量化口径自查（本次未改代码，仅启动运行）：Q2 预热与样本边界由 `execute_walkforward` 的
+  `history_start = warmup_start(fold.is_start, calendar, 130)` 与样本外整段连续运行保证（D-63 修复版）；
+  Q3 sanity 由 `backtest/sanity.py` 在运行结束时生成（S8 使用预登记 `预期笔数：2724`）；
+  P12 缓存键 = 代码提交 + 配置哈希 + 数据清单哈希（S7 校验，本次为新目录、无旧缓存）。
+  未涉及策略、风控、指标代码改动。

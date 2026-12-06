@@ -1404,3 +1404,9 @@ Q3 sanity 生成与 S1~S8 逻辑未改动；P12（fold 缓存键）未改动；P
   c4 `test_replay_parity`、c5 第二代工程项与 `test_app_clock`、c3（需 paper 阶段与凭据）。tasks."5" 状态不变（pending）。
 - 量化口径：本次改动不涉及回测、指标、策略与风控口径（P1~P34 无影响）；不涉及 TqSdk 调用（K1~K16 无新增风险）。
 
+- 后续交付（同一填充工作）：`cta/control.py`（`ControlFile` 原子写/读取/清除；`ControlHandler` 的 pause / resume /
+  flatten / status 语义，`resume` 在 `LOCKED` 下仅 `paper`/`shadow` 允许人工复位、`live` 返回
+  `resume_rejected_live_locked`）与 `scripts/ctl.py`（`pause|resume|flatten|status`，`status` 只读 `state.json`
+  打印守卫状态、持仓数、ACTIVE 品种、在途意图数）。测试 `tests/test_control.py`（12 项）。
+  `check_rules` 仍 0/0/0。
+

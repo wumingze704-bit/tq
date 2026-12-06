@@ -674,3 +674,28 @@
   随后一次重试 `fatal: unable to connect to server`（网络，未重试）。
 - 下一次：发 `00`，PASS 后发 `0`（重跑 R-A wf）。
 
+
+## 2026-12-06 19:00 研究阶段会话（开场复核 → 研究闸门 → 重启 R-A wf → 任务 5 离线填充）
+
+- 开场：北京时间 18:55–19:10，处于 18:55–19:35 禁网窗口（K12），本会话**未执行任何联网步骤**（net_preflight、git push 均 deferred）。
+  环境 `check_environment.py` → ready（3.11.9 / TqSdk 3.10.6，module_path 在 `future/.venv`）；凭据注入当前 shell 成功（不打印值）；
+  `job.py status` 无 running 作业；工作区干净（HEAD `7ee6eb7`）。
+- 机械复核：`pytest tests -q`（job `open_pytest_1206`，900 s）→ **530 passed**（66.36 s）；
+  `check_rules` 0/0/0；`verify_progress` V1~V23 PASS、FAILURES 0 → `last_green_commit = 7ee6eb7`（提交 `0bde1a3`）。
+- 研究闸门：`audit.verdict = PASS`（`audit.head = 7460c3e`），`git diff --name-only 7460c3e HEAD` 只含 `progress/` 与
+  `runs/diag/audit-20261206-*` → 决策范围为空，闸门通过。
+- R-A 正式 wf 重启：作业 `r_a_wf3_1206`（PID 26820，19:03:40 启动，超时 43200 s），
+  `runs/R-A/auto-wf-20261206-190342/`；会话结束时仍在运行（尚无 folds 输出）。
+- 研究阶段填充工作（4-策略研究 第三节第 8 条 / 0-总控 第三节第 6 条，任务 5 离线部分）：
+  - `cta/state.py` + `tests/test_state.py`（18 项）：state.json 原子写与 10 份轮转备份、损坏回退、
+    journal.sqlite 8 张表与追加接口、DOWNTIME 事件。提交 `8a1e51d`。
+  - `cta/alert.py` + `tests/test_alert.py`（13 项）：脱敏、通道报文、主备切换、指数退避 3 次、10 分钟去重、
+    队列 + 独立线程。**D-61**（脱敏正则漏 `TQ_AUTH_PASSWORD`）已修复并回归。提交 `68ebe12`。
+  - `cta/control.py` + `scripts/ctl.py` + `tests/test_control.py`（12 项）：控制文件读写与 pause/resume/flatten/status，
+    `live` 下 LOCKED 人工复位被拒绝。提交见本次会话最后一次提交。
+- 机械复核（填充工作完成后）：`pytest tests -q` → **573 passed**（63.11 s）；`check_rules` 0/0/0；
+  `verify_progress` FAILURES 0；`last_green_commit = 68ebe12`。
+- 推送：`origin`/`tokyo-mirror` 的 push 因禁网窗口 deferred，下次会话（非 18:55–19:35）开场补做。
+- 下一次：发 `0`；开场先 `job.py status r_a_wf3_1206`，完成后读 `runs/R-A/auto-wf-20261206-190342/` 的
+  `sanity.json` 与 `meta.json`，再跑 R-A 第 3 步第 2) 项诊断并按设计 §7.5 判定。
+

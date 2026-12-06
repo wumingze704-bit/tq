@@ -1560,3 +1560,8 @@ Q3 sanity 生成与 S1~S8 逻辑未改动；P12（fold 缓存键）未改动；P
 - 机械复核：`pytest tests -q` **639 passed**（204.55 s）；`check_rules` 0/0/0；`verify_progress` FAILURES 0。
 - 说明：本条目与随后的 00 审查在同一会话内按使用者要求执行；审查结论另见 `progress/audits/`。
 
+- 单折实测（新代码，`logs/jobs/timing_fold0.log`）：fold 0 样本内窗口（2018-01-16–2019-12-31，77 品种，normal 尺度）
+  墙钟 **223.4 s**、成交 **43** 笔；旧跑 `fold_0.json` 记录的 `is_trades_by_scale.normal = 43` 与之相同
+  —— 有界预热窗口未改变该折该尺度的成交集合规模。按此速率估算 R-A 全程（12 折 × 3 尺度 + 样本外）约 **3–4 h**。
+
+

@@ -4,8 +4,8 @@ stage: research
 
 ## 当前状态
 
-第二代，**research 阶段**（build 已完成）：任务 1~4 全部 done；任务 5（实盘工程与本地模拟）pending，
-research 阶段只做不依赖凭据与候选的离线填充（已完成状态持久化、告警、人工控制三个模块）。
+第二代，**research 阶段**（build 已完成）：任务 1~4 全部 done；任务 5（实盘工程与本地模拟）in_progress，
+research 阶段只做不依赖凭据与候选的离线填充（已完成状态持久化、告警、人工控制、订单执行与换月四个模块）。
 
 R-A 的正式 Walk-Forward 因 D-59（wf 准备阶段性能缺陷）两次中止，2026-12-06 已修复（`662f963`、`564b7fb`），
 D-60（缓存越过 data_end）修复后第二轮独立审查 PASS（`audit.head = 7460c3e`）。
@@ -24,7 +24,7 @@ D-60（缓存越过 data_end）修复后第二轮独立审查 PASS（`audit.head
 | 2 风控与组合 | done | c1~c9 全 pass |
 | 3 回测引擎 | done | c1~c11 全 pass |
 | 4 策略实现 | done | c1~c6 全 pass；8 个策略真实数据诊断 WARN、无 FAIL |
-| 5 实盘工程与本地模拟 | pending | 已交付 `cta/state.py`、`cta/alert.py`、`cta/control.py`、`scripts/ctl.py` 及测试；其余（执行、换月、对账、app、部署）待做 |
+| 5 实盘工程与本地模拟 | in_progress | 已交付 `cta/state.py`、`cta/alert.py`、`cta/control.py`、`scripts/ctl.py`、`cta/execution.py` 及测试；其余（broker 适配、对账、app、部署）待做 |
 
 ## 研究轮次
 
@@ -47,7 +47,7 @@ D-60（缓存越过 data_end）修复后第二轮独立审查 PASS（`audit.head
 
 ## 复核基线（2026-12-06 本会话）
 
-- `pytest tests -q`：**573 passed**（63.11 s）
+- `pytest tests -q`：**597 passed**（59.90 s，含 `tests/test_execution.py` 24 项）
 - `check_rules.py`：违规 0 / PENDING 0 / 警告 0
 - `verify_progress.py`：V1~V23 全部 PASS，FAILURES 0
 - `last_green_commit` 见 ledger.json

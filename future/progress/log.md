@@ -699,3 +699,28 @@
 - 下一次：发 `0`；开场先 `job.py status r_a_wf3_1206`，完成后读 `runs/R-A/auto-wf-20261206-190342/` 的
   `sanity.json` 与 `meta.json`，再跑 R-A 第 3 步第 2) 项诊断并按设计 §7.5 判定。
 
+
+## 2026-12-06 19:10–19:55 研究阶段会话（开场复核 → 研究闸门 → R-A wf 仍在跑 → 任务5 订单执行模块）
+
+- 开场（19:14，处于 18:55–19:35 禁网窗口，K12）：未做任何联网步骤（net_preflight、git push、TqSdk 连接均 deferred）。
+  环境 `check_environment.py` → ready（3.11.9 / TqSdk 3.10.6，module_path 在 `future/.venv`）；凭据注入本次在禁网窗口内未使用。
+- 机械复核：`pytest tests -q` 573 passed（62.06 s）→ `check_rules` 0/0/0 → `verify_progress` FAILURES 0 →
+  `last_green_commit = 8477527`（提交 `9b580e5`）。
+- 研究闸门：`audit.verdict = PASS`（`audit.head = 7460c3e`，是 HEAD 祖先）；决策范围内 diff 为空
+  （`7460c3e..HEAD` 只含 `cta/alert.py`、`cta/control.py`、`cta/state.py` 等工程文件）→ 闸门通过。
+- 后台作业：`r_a_wf3_1206`（PID 26820 → 真实回测子进程 50772）19:03:40 启动、12 h 上限，本会话结束时仍在运行，
+  `runs/R-A/auto-wf-20261206-190342/` 尚无 fold 输出（首折未完成），日志为空（stdout 缓冲）。不计试验。
+- 填充工作（5 号指令第二节离线部分）：交付 `cta/execution.py`（`Executor` 订单状态机 + `RollExecutor` 换月两腿）
+  与 `tests/test_execution.py`（24 项，替身 Gateway + 注入时钟）。要点：对手价/tick 取整/夹板、开仓偏离放弃、
+  超时先撤单再追价（开仓 3 次后放弃）、`FINISHED` 但 `volume_left > 0` 判未成交、撤单以柜台状态为准、
+  SHFE/INE 平今平昨、确定性 order_id 与重启接管、封板不撤单、ORDER_RATE 只计开仓、dry-run 不报单、
+  `roll_plan` 两腿与止损平移、风控复核失败/新腿放弃 → `ROLL_ABORT`。
+  R12 复核要求 `insert_order`/`cancel_order` 只出现在 `cta/broker/tq.py`，故网关方法命名为 `send_order`/`revoke_order`。
+- 机械复核（填充完成后）：`pytest tests -q` **597 passed**（59.90 s）；`check_rules` 0/0/0；`verify_progress` FAILURES 0。
+  提交 `247e885`。
+- 注：本会话中一次 PowerShell `Set-Content -Encoding UTF8` 回写导致两个文件中文乱码，已整体重写修正（内容不变），
+  复核后测试与规则检查均全绿；后续不再用该方式改写 UTF-8 源码。
+- 下一次：发 `0`；开场先 `job.py status r_a_wf3_1206`，完成（或超时）后读 `runs/R-A/auto-wf-20261206-190342/` 的
+  `sanity.json` / `meta.json`，再执行 R-A 第 3 步第 2) 项诊断并按设计 §7.5 判定；作业未完成时继续任务 5 离线填充
+  （下一模块：`cta/broker/tq.py` 与 `cta/app.py`）。
+

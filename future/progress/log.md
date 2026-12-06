@@ -843,3 +843,17 @@
 - 中止的 wf（PID 35524 进程树，K14）无 `metrics.json`/`sanity.json`，不计试验，`trials_used` 仍 27。
 - 本次修复触及决策范围（`backtest/`）→ 研究闸门要求重新发 `00` 取得 PASS 后才能重跑 R-A。
 - 运维要求：wf 运行期间不得提交（缓存键含提交号，设计 §7.10 P12）。
+
+## 2026-12-07 07:12 00-排查 独立安全审查（D-65 后重审）
+
+- 指令：`plan/00-排查-独立安全审查.txt`；HEAD 起 `533551f`，结论提交前 `a484c91`；stage=research，trials_used=27/100。
+- 机械项：A1 ready/3.11.9/3.10.6（module_path 在 future/.venv）；A2 首轮因 D-66 超时，修复后
+  `audit1207_pytest2` → **643 passed**（117.93 s，0 failed/xfail）；A3 check_rules 0/0/0、verify_progress V1~V23 PASS；
+  A4 `scripts/audit.py --all` → `runs/diag/audit-20261207-073957`（419.8 s，X1~X10 全 PASS）。
+- 新发现并修复（提交 `a484c91`）：D-66 预热测试超时（去掉无用的 `engine.run()`，新增窗口守卫测试）；
+  D-67 audit X7 未覆盖同目录缓存复用 + X2 用根数下标（已改为同目录与交易日计数）；
+  D-68 样本内 WF 有界预热窗口与 §7.1 原文不一致 → 设计变更 DC-12（§7.1 写明窗口与 +10 日约束）。
+- 结论：**PASS**；`ledger.audit.head = a484c91`；`B-AUDIT-D65` 关闭（研究闸门恢复）。
+  未作废运行、未改回任何轮次（当前 rounds 无 run）。详细报告：`progress/audits/AUDIT_20261207.md`。
+- git：修复提交 `a484c91`；结论提交 `future: 审查 2026-12-07 PASS`（仅 progress/ 与审查产物）。
+

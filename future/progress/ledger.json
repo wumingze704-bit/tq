@@ -88,10 +88,10 @@
     "pending_checks": []
   },
   "audit": {
-    "date": "2026-12-06",
-    "head": "1811f0c",
+    "date": "2026-12-07",
+    "head": "a484c91",
     "verdict": "PASS",
-    "file": "progress/audits/AUDIT_20261206_D63_D64.md",
+    "file": "progress/audits/AUDIT_20261207.md",
     "open_defects": []
   },
   "tasks": {
@@ -617,8 +617,8 @@
     },
     {
       "id": "B-AUDIT-D65",
-      "text": "D-65 修复（backtest/walkforward.py 新增 fold_cache_key、backtest/run.py 的 collect_fold_cache）触及决策范围，研究闸门要求重新发 00-排查-独立安全审查.txt 取得 PASS 后才能重跑 R-A。另：wf 运行期间不得提交（缓存键含提交号，设计 §7.10 P12）",
-      "status": "open",
+      "text": "D-65 修复（backtest/walkforward.py 新增 fold_cache_key、backtest/run.py 的 collect_fold_cache）触及决策范围，研究闸门要求重新发 00-排查-独立安全审查.txt 取得 PASS 后才能重跑 R-A。已重新审查并取得 PASS（audit.head=a484c91，progress/audits/AUDIT_20261207.md；决策范围自 a484c91 起为空），研究闸门恢复。另：wf 运行期间不得提交（缓存键含提交号，设计 §7.10 P12）",
+      "status": "closed",
       "owner": "user"
     }
   ]

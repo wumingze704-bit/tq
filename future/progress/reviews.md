@@ -1610,3 +1610,47 @@ Q3 sanity 生成与 S1~S8 逻辑未改动；P12（fold 缓存键）未改动；P
 - **附带运维要求（不是缺陷）**：缓存键含当前提交号（设计 §7.10 P12），因此 **wf 运行期间不得提交任何代码**；
   本次即因会话内提交导致 HEAD 变化（`9d4a5d1` → `8d55da8`），即便 D-65 不存在也会让 S7 不一致。
   今后启动 wf 后到作业结束前，只允许读取与等待，提交放到运行完成之后。
+
+## 2026-12-07 07:22 D-66（CLOSED）：真实数据预热测试超过 pytest 单测 120 s 上限，A2 全量运行超时
+
+- **现象**：00-排查 A2（`pytest tests -q`，作业 `audit1207_pytest`）在
+  `tests/test_walkforward_warmup.py::test_warmup_window_satisfies_design_warmup` 触发 pytest-timeout（120 s），
+  进程以退出码 1 结束且没有测试汇总。单跑该文件 3 项 79.9 s，其中该用例 78.9 s；全量运行叠加负载后越线。
+- **根因**：`BacktestEngine.__init__` 已调用 `_prepare()` 计算 `_warmup_day`（`backtest/engine.py:687`），
+  测试却额外执行整段 `engine.run()`，把 130 个预热交易日 + 3 个月样本逐根重放（约 1,700 品种·根），
+  对断言没有贡献。
+- **修复**（提交 `a484c91`）：`tests/test_walkforward_warmup.py::test_warmup_window_satisfies_design_warmup`
+  不再调用 `run()`，直接用构造后的 `_warmup_day` 断言 ≤ `trade_start`；同时新增
+  `test_is_warmup_window_covers_all_strategy_requirements`（DC-12 的守卫）。修复后该文件 4 项 33 s
+  （该用例 29.7 s）、全量 643 passed（117.93 s）。
+- **影响**：仅测试耗时，不涉及决策代码或已有研究结果；断言未放宽（仍是 `_warmup_day ≤ trade_start`，
+  使用相同真实数据 rb/c 与相同窗口），也没有改 pytest 的 120 s 上限。
+
+## 2026-12-07 07:29 D-67（CLOSED）：scripts/audit.py 的 X7 未真正覆盖"缓存复用"，X2 用根数下标代替交易日数
+
+- **X7 问题**：旧实现把两次运行写进两个不同目录并显式传入 `cache_key`，因此不存在"同一目录里复用旧折"
+  的场景；断言只证明配置哈希变化与折文件记录了给定键，无法证明 P12 要求的"修改参数后 fold 缓存不得被复用"。
+- **X7 修复**（提交 `a484c91`）：两次 `execute_walkforward` 写入**同一目录**（`resume=True`），第二次用
+  改变 `liq_active` 的配置与不同键；折文件必须记录新键（若复用了旧折，文件仍是旧键，检查失败）。
+  同时断言生产默认键 `fold_cache_key(cfg)` ≠ `fold_cache_key(cfg2)`（含样本内预热天数）。
+  单独运行 `scripts/audit.py --checks X7` → PASS（64.6 s）。
+- **X2 问题**：判断"数据可用起点足够早"时用 1H 行下标与 `need_days`（交易日）比较；每交易日 3~7 根，
+  下标会高估可用天数，对短历史品种可能误报 NaN。
+- **X2 修复**：改用 `np.unique(frame_days[:index]).size`（真实可用交易日数）与 `need_days` 比较，
+  按设计 §7.1 跳过起点不足的样本。
+- **影响**：只改审查工具，不涉及决策代码与已有运行。
+
+## 2026-12-07 07:40 D-68（CLOSED，设计变更 DC-12）：样本内 WF 的 history_start 与设计 §7.1 原文不一致
+
+- **问题**：设计 §7.1 原文要求样本内选尺度 `history_start = 数据最早交易日`；
+  `backtest/walkforward.py::execute_walkforward` 自 D-63 起使用 `warmup_start(fold.is_start, calendar, 130)`
+  （有界预热窗口），而 `decisions.md` 当时没有对应设计变更。代码与设计文本不一致，B13 不能判"一致"。
+- **量化核对**：全部策略全尺度 `warmup_bars()` 实测最大 1d 120、h4 200（≈67 日）、1h 300（≈43 日）；
+  引擎 `_warmup_requirements` 另含 Regime EMA60+5=65、流动性 20、相关性 60，故最大需求 120 个交易日，
+  130 = 120 + 10 缓冲。
+- **处理**（提交 `a484c91`）：按规则页第五节第 4 条做设计变更 **DC-12**，§7.1 写明样本内有界预热窗口、
+  "≥ 全部策略与池统计最大预热需求 + 10 个交易日"的约束，样本外仍从数据最早交易日预热；不放松预热
+  充分性与 §7.5 门槛。新增 `test_is_warmup_window_covers_all_strategy_requirements` 把窗口与
+  `warmup_bars()` 绑定，未来策略预热需求增大时测试失败、必须同步扩窗。
+- **影响**：不改运行结果；被中止的 R-A wf 仍不计试验（`trials_used = 27`），无已判定轮次需要作废。
+

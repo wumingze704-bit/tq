@@ -1434,3 +1434,36 @@ Q3 sanity 生成与 S1~S8 逻辑未改动；P12（fold 缓存键）未改动；P
 - 未完成（保持 pending）：c2 仍需 §6.3 启动对账/离线回放的测试、§6.6 启动参数与 app 主循环测试；c4
   `test_replay_parity`；c5 第二代工程项与 `test_app_clock`；c1 依赖 `cta/broker/tq.py` 实现。`tasks."5"` 置为 in_progress。
 
+
+## 2026-12-06 任务5 TqSdk 账户适配层（设计 §2.1、§4.2、§6.1、§6.6；研究阶段填充工作）
+
+- 背景：研究后台作业 `r_a_wf3_1206`（19:03 启动）仍在运行，按 0-总控 第三节第 6 条做任务 5 的离线填充工作。
+- 交付：`cta/broker/tq.py`（全工程唯一下单/撤单与账户构造位置，规则页 K8、K9、K13）
+  - `auth_from_env` / `build_account` / `open_api`：paper→`TqSim(init_balance=30000)`、shadow→`TqKq()`、
+    live→`TqAccount(...)`；缺环境变量抛 `CredentialError`（只报变量名）；登录失败抛 `AccountLoginError`，
+    不构造替代账户、错误信息不含密码（设计 §6.6“启动参数”）。
+  - `TqBroker`：主连 `KQ.m@` 1H+1D 与具体合约 quote+1H 订阅，全部幂等（规则页 K2 `data_length=8000`、K3）；
+    `current_contract` 取 `underlying_symbol`，为空即数据未就绪（K6）；`subscribe_day` 为 ACTIVE/WATCH/持仓
+    补订阅具体合约，主力未就绪时留给 15:15 日终任务（设计 §6.6 主机配置第 5 条、§6.2）。
+  - `send_order` 报单前断言：非 `KQ.`、`volume == 1`（约束 C2）、方向 ±1；`order_id` 由 `Executor` 传入并原样使用；
+    `revoke_order` 走 `cancel_order`；报文均在下一次 `wait_update()` 发出（规则页 K8）。
+  - `order_state` 把 `order.trade_records` 映射为 `TradeRecord`，`trading_day` 由注入的
+    `trading_day_of`（`BarClock.trading_day_of`）换算，未注入时按北京时间自然日近似（报告注明）。
+  - 保证金：`margin_source()` = `ScenarioMarginSource(TqScenario 试算 → QuoteMarginSource(quote.margin) 回退)`，
+    试算合计限时 180 秒、超预算抛 `TimeoutError` 由回退路径告警 WARN（设计 §4.2、§6.6，规则页 K10）；
+    `reset_scenario_budget()` 供 15:15 日终任务重新计时。
+  - 测试 `tests/test_tq_broker.py`（19 项，`FakeApi`/`FakeScenario` 替身，离线，不建连接）。
+- 机械复核：`pytest tests -q` **616 passed**（69.03 s）；`check_rules.py` 0 违规 / 0 PENDING / 0 警告；
+  `verify_progress.py` V1~V23 PASS，FAILURES 0。
+- 设计一致性：§6.6“启动参数”与“主机配置”逐条对应（`--frozen` 校验在 app，本模块只提供校验后的连接；
+  订阅范围、data_length、TqScenario 限时、回退告警）；§6.1 报价与成交判定由 `Executor` 负责，本模块只做适配。
+- TqSdk 口径：K2（8000/3600/86400）、K3（只订阅一次、`wait_update` 带 deadline）、K6（主连只看）、
+  K8（`insert_order`/`cancel_order` 唯一位置、成交按 `volume_left`+`trade_records`）、K9（账户矩阵）、
+  K10（`quote.margin` 是金额、`TqScenario` 只在日终）、K13（凭据只从环境变量、无字面量）、K16（单一会话）。
+  已用 `inspect.signature` 核实：`insert_order(order_id=)`、`cancel_order`、`get_order(order_id=)`、
+  `TqScenario(account=, positions=, init_balance=)`、`scenario_insert_order/scenario_get_account`。
+- 量化口径：不涉及回测引擎、数据、指标、策略与风控计算（P1~P34 无影响）。
+- 检查项状态：`tasks."5".checks.c1` 置 pass（pytest 全绿 + `insert_order`/`cancel_order` 仅出现在
+  `cta/broker/tq.py`）；c2 仍缺 §6.3 启动对账/离线回放与 §6.6 启动参数（需 `cta/app.py`），c3 需 paper 阶段与凭据，
+  c4 需 `test_replay_parity`，c5 需第二代工程项与 `test_app_clock`。`tasks."5"` 保持 in_progress。
+

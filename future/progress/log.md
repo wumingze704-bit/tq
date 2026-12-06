@@ -727,3 +727,25 @@
   `sanity.json` / `meta.json`，再执行 R-A 第 3 步第 2) 项诊断并按设计 §7.5 判定；作业未完成时继续任务 5 离线填充
   （下一模块：`cta/broker/tq.py` 与 `cta/app.py`）。
 
+
+## 2026-12-06 20:0x 研究阶段会话（开场复核 → 闸门 → R-A 作业仍在跑 → 任务5 TqSdk 适配层）
+
+- 开场：北京时间 19:56（已过 18:55–19:35 禁网窗口）；`check_environment.py` → ready（3.11.9 / TqSdk 3.10.6，
+  module_path 在 `future/.venv`）；凭据可用；`git pull --rebase` Already up to date；工作区干净（HEAD `26889d7`）。
+- 机械复核：`pytest tests -q` 597 passed（61.26 s）→ `check_rules` 0/0/0 → `verify_progress` FAILURES 0 →
+  `last_green_commit = 26889d7`（提交 `9f04b9f`）。
+- 研究闸门：`audit.verdict = PASS`（`audit.head = 7460c3e`）；`git diff --name-only 7460c3e HEAD` 只含
+  `cta/alert.py`、`cta/control.py`、`cta/execution.py`、`cta/state.py`、`scripts/ctl.py`、`tests/`、`progress/`、
+  `runs/diag/`（工程与诊断）→ 决策范围为空，闸门通过。R-A（in_progress）继续。
+- 后台作业：`r_a_wf3_1206`（PID 26820，19:03:40 启动，12 h 上限）仍在运行；`runs/R-A/auto-wf-20261206-190342/`
+  仍只有空 `folds/` 目录（首折未完成，stdout 缓冲），不作判定、不计试验。
+- 填充工作（5 号指令第二节离线部分）：交付 `cta/broker/tq.py` + `tests/test_tq_broker.py`（19 项）——
+  账户构造（K9）、订阅幂等（K2/K3）、`underlying_symbol`（K6）、唯一 `insert_order/cancel_order` 位置（K8）、
+  `TradeRecord.trading_day` 注入、TqScenario 限时 180 秒与 `quote.margin` 回退告警（K10、§4.2）。
+- 机械复核（填充完成后）：`pytest tests -q` **616 passed**（69.03 s）；`check_rules` 0/0/0；`verify_progress` FAILURES 0。
+  `tasks."5".checks.c1` 置 pass；`tasks."5"` 保持 in_progress。
+- 量化口径：本模块不涉及回测、数据、指标、策略与风控计算（P1~P34 无影响）。
+- 下一次：发 `0`；开场先 `job.py status r_a_wf3_1206`，作业完成后读 `runs/R-A/auto-wf-20261206-190342/` 的
+  `sanity.json` / `meta.json`，再按 4 号指令第三节第 3 步第 2) 项做诊断并按设计 §7.5 判定；作业未完成时继续
+  任务 5 填充（下一模块：`cta/app.py` 与 `cta/report.py`）。
+

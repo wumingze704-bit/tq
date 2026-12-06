@@ -11,6 +11,9 @@ R-A 的正式 Walk-Forward 因 D-59（wf 准备阶段性能缺陷）两次中止
 D-60（缓存越过 data_end）修复后第二轮独立审查 PASS（`audit.head = 7460c3e`）。
 本轮研究闸门复核：`git diff --name-only 7460c3e HEAD` 在决策范围内为空 → 闸门通过，R-A wf 已重新启动。
 
+任务 5 离线填充已交付：`cta/state.py`、`cta/alert.py`、`cta/control.py`、`cta/execution.py`、`cta/broker/tq.py`
+及对应测试；c1 已 pass，其余（`cta/app.py`、`cta/report.py`、对账、部署文件）待做。
+
 ## 环境
 
 - 解释器：`future\.venv\Scripts\python.exe`（Python 3.11.9）；TqSdk 3.10.6
@@ -24,7 +27,7 @@ D-60（缓存越过 data_end）修复后第二轮独立审查 PASS（`audit.head
 | 2 风控与组合 | done | c1~c9 全 pass |
 | 3 回测引擎 | done | c1~c11 全 pass |
 | 4 策略实现 | done | c1~c6 全 pass；8 个策略真实数据诊断 WARN、无 FAIL |
-| 5 实盘工程与本地模拟 | in_progress | 已交付 `cta/state.py`、`cta/alert.py`、`cta/control.py`、`scripts/ctl.py`、`cta/execution.py` 及测试；其余（broker 适配、对账、app、部署）待做 |
+| 5 实盘工程与本地模拟 | in_progress | c1 pass；已交付 `cta/state.py`、`cta/alert.py`、`cta/control.py`、`scripts/ctl.py`、`cta/execution.py`、`cta/broker/tq.py` 及测试；c2/c4/c5 待 `cta/app.py`，c3 待 paper 阶段 |
 
 ## 研究轮次
 
@@ -47,7 +50,7 @@ D-60（缓存越过 data_end）修复后第二轮独立审查 PASS（`audit.head
 
 ## 复核基线（2026-12-06 本会话）
 
-- `pytest tests -q`：**597 passed**（59.90 s，含 `tests/test_execution.py` 24 项）
+- `pytest tests -q`：**616 passed**（69.03 s，含 `tests/test_tq_broker.py` 19 项）
 - `check_rules.py`：违规 0 / PENDING 0 / 警告 0
 - `verify_progress.py`：V1~V23 全部 PASS，FAILURES 0
 - `last_green_commit` 见 ledger.json

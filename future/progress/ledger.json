@@ -160,7 +160,7 @@
       "name": "实盘工程与本地模拟",
       "status": "in_progress",
       "checks": {
-        "c1": "pending",
+        "c1": "pass",
         "c2": "pending",
         "c3": "pending",
         "c4": "pending",

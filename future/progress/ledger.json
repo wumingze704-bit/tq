@@ -6,7 +6,7 @@
   "stage": "research",
   "halt_reason": "",
   "capital_cny": 30000,
-  "last_green_commit": "f5e10ae",
+  "last_green_commit": "9f63371",
   "env": {
     "python": "C:/Users/32837/Desktop/tqsdk-python-master/tqsdk-python-master/future/.venv/Scripts/python.exe",
     "python_version": "3.11.9",
@@ -605,8 +605,8 @@
     },
     {
       "id": "B-AUDIT",
-      "text": "决策代码在 2026-12-05 审查（audit.head=d7fba0c，PASS）后有变更：D-53（scripts/diag_summary.py，诊断工具）与 D-54（backtest/run.py 运行目录原子分配）。研究闸门要求重新发送 00-排查-独立安全审查.txt 并取得 PASS，之后才能进行 R-A 的正式 wf 运行与轮次判定",
-      "status": "open",
+      "text": "决策代码在 2026-12-05 审查（audit.head=d7fba0c，PASS）后有变更：D-53（scripts/diag_summary.py，诊断工具）与 D-54（backtest/run.py 运行目录原子分配）。已于 2026-12-06 重新审查并取得 PASS（audit.head=637c081；`git diff --name-only 637c081 HEAD` 在决策范围内为空），研究闸门恢复，R-A 可开始预登记与运行",
+      "status": "closed",
       "owner": "user"
     }
   ]

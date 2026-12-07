@@ -857,3 +857,17 @@
   未作废运行、未改回任何轮次（当前 rounds 无 run）。详细报告：`progress/audits/AUDIT_20261207.md`。
 - git：修复提交 `a484c91`；结论提交 `future: 审查 2026-12-07 PASS`（仅 progress/ 与审查产物）。
 
+
+## 2026-12-07 20:06 研究阶段开场复核（R-A 重跑前）
+
+- 开场：北京时间 20:03（不在 K12 运维窗口 18:55–19:35）；`check_environment.py` → ready
+  （Python 3.11.9 / TqSdk 3.10.6，module_path 在 `future/.venv`）；凭据可用（未打印值）。
+- git：HEAD `2559b0c`，工作区干净，`origin/develop` 同步；无 remote 拉取需要（已最新）。
+- 后台作业：`job.py status` 全部历史作业已结束（无 running）；`r_a_wf_1206d` 为失败（D-65 期间按 K14 结束，
+  无 metrics/sanity，不计试验）。
+- 机械复核（HEAD ≠ last_green → 全量）：`check_pytest_1207` → **643 passed**（111.47 s）；
+  `check_rules` 0/0/0；`verify_progress` V1~V23 PASS、FAILURES 0 → `last_green_commit = 2559b0c`。
+- 研究闸门：`audit.verdict = PASS`（`audit.head = a484c91`），`git diff --name-only a484c91 HEAD`
+  仅 progress/ 与 diag 报告 → 决策范围为空 → 通过。
+- 下一步：按 4 号指令第四节重跑 R-A 正式 wf（`--scale auto`，trials += 3），运行期间不提交。
+

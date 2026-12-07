@@ -1654,3 +1654,17 @@ Q3 sanity 生成与 S1~S8 逻辑未改动；P12（fold 缓存键）未改动；P
   `warmup_bars()` 绑定，未来策略预热需求增大时测试失败、必须同步扩窗。
 - **影响**：不改运行结果；被中止的 R-A wf 仍不计试验（`trials_used = 27`），无已判定轮次需要作废。
 
+
+## 2026-12-07 20:06 开场机械复核（研究阶段，D-65/D-66/D-67/D-68 与审查 PASS 之后）
+
+- 环境：`check_environment.py` → ready（Python 3.11.9、TqSdk 3.10.6，module_path 在 future/.venv）；
+  凭据 TQ_AUTH_USER / TQ_AUTH_PASSWORD 可用（只检测存在性，未打印）。
+- HEAD = `2559b0c` ≠ `last_green_commit = f327977` 且工作区干净 → 按 0-总控 第二节第 7 条全量重跑：
+  - `pytest tests -q`（job.py `check_pytest_1207`，900 s 上限）→ **643 passed**，111.47 s，0 failed / 0 xfail；
+  - `scripts/check_rules.py` → 违规 0 / PENDING 0 / 警告 0；
+  - `scripts/verify_progress.py` → V1~V23 全部 PASS，FAILURES 0。
+- 研究闸门（0-总控 第三节第 6 条 a）：`audit.verdict = PASS`（`audit.head = a484c91`）；
+  `git diff --name-only a484c91 HEAD` 仅 `progress/`（审计报告、ledger、log、reviews）与
+  `runs/diag/audit-20261207-073957/` 两份报告 → 决策范围为空 → 闸门通过，R-A 可重跑。
+- 结论：无新缺陷；`last_green_commit` 更新为 `2559b0c`。
+

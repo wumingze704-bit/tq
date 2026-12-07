@@ -889,6 +889,9 @@
   `checks_1208` 出现 40 failed 属已知环境假失败）；`check_rules` 0/0/0；`verify_progress` V1~V23 PASS、FAILURES 0。
 - 研究闸门：`backtest/sanity.py` 属决策范围 → 闸门失效，登记 blocker `B-AUDIT-D69`（owner=user）；
   需重新发送 `00-排查-独立安全审查.txt` 取得 PASS 后再重跑 R-A。
-- 本次提交：`5bed6a8`（接收改动）、D-69/DC-13 修复与 ledger/reviews/rounds/STATUS 更新（本次提交）。
+- 本次提交：`5bed6a8`（接收改动）、`14b19ab`（D-69/DC-13 修复与 ledger/reviews/rounds/STATUS 更新）、
+  `44b80ea`（last_green_commit 14b19ab）。
+- push：`origin`（GitHub）失败——`Recv failure: Connection was reset`（网络问题，未重试超过 2 次，未 force）；
+  `tokyo-mirror` 成功（`9d4a5d1..44b80ea develop -> develop`）。下次会话开场复核时再试 `origin`。
 
 

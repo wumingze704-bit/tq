@@ -1,0 +1,35 @@
+{
+  "note": "DC-13 证据：S3 口径修复后对同一运行重算的结果；仅 S3 有意义，其余各项因缺少原始 stats 明细不参与比较。不用于研究判定。",
+  "run": "runs/R-A/auto-wf-20261207-200839",
+  "expected_trades": 2724,
+  "original": {
+    "verdict": "FAIL",
+    "S3": {
+      "status": "FAIL",
+      "detail": "首笔信号距折起点过远：折6:首信号+49日/ACTIVE 26"
+    },
+    "S4": {
+      "status": "PASS",
+      "detail": "状态机未停滞（最长非 NORMAL 1414 个交易日，最长暂停 0 个交易日）"
+    },
+    "S8": {
+      "status": "WARN",
+      "detail": "样本外实际 11 笔 / 预期 2724 笔 = 0.00 < 0.6"
+    }
+  },
+  "recheck": {
+    "verdict": "FAIL",
+    "S3": {
+      "status": "PASS",
+      "detail": "样本外首信号距 trade_start 1 个交易日，逐折首笔：折0:+1日/ACTIVE 9，折1:+8日/ACTIVE 14，折2:+1日/ACTIVE 16，折3:+0日/ACTIVE 16，折4:+12日/ACTIVE 18，折5:+0日/ACTIVE 22"
+    },
+    "S4": {
+      "status": "FAIL",
+      "detail": "AccountGuard 连续 1414 个交易日非 NORMAL 且无影子交易（20200309–20251231）"
+    },
+    "S8": {
+      "status": "WARN",
+      "detail": "样本外实际 11 笔 / 预期 2724 笔 = 0.00 < 0.6"
+    }
+  }
+}

@@ -1,7 +1,7 @@
 {
   "project": "cta-futures",
   "schema_version": 2,
-  "updated": "2026-12-07",
+  "updated": "2026-12-08",
   "setup_done": true,
   "stage": "research",
   "halt_reason": "",
@@ -170,17 +170,42 @@
   },
   "research": {
     "trial_budget": 100,
-    "trials_used": 27,
+    "trials_used": 30,
     "rounds": [
       {
         "id": "R-A",
         "strategy": "A",
         "batch": 1,
         "status": "in_progress",
-        "trials": 0,
+        "trials": 3,
         "prereg_commit": "7464149",
         "selected_scale": "",
-        "runs": []
+        "runs": [
+          {
+            "dir": "runs/R-A/auto-wf-20261207-200839",
+            "kind": "wf",
+            "trials": 3,
+            "cost": "base",
+            "data_end": 20260529,
+            "pass": null,
+            "sanity": "FAIL",
+            "void": "D-69",
+            "note": "sanity FAIL（唯一 FAIL 项 S3：折6 首信号 +49 日）→ 运行作废，仍计 3 次试验；DC-13 修正 S3 冷启动口径后重跑",
+            "metrics": {
+              "cagr": -0.023892336470767273,
+              "max_dd": 0.133292458371299,
+              "calmar": -0.17924747403347357,
+              "sharpe": -0.6525251686364477,
+              "pf": 0.07309669710383325,
+              "win_rate": 0.18181818181818182,
+              "payoff": 0.3289351369672496,
+              "trades": 11,
+              "cost_ratio": 0.16153730439735564,
+              "exp_r": -1.004274956097077
+            },
+            "gen": 2
+          }
+        ]
       },
       {
         "id": "R-B",
@@ -619,6 +644,12 @@
       "id": "B-AUDIT-D65",
       "text": "D-65 修复（backtest/walkforward.py 新增 fold_cache_key、backtest/run.py 的 collect_fold_cache）触及决策范围，研究闸门要求重新发 00-排查-独立安全审查.txt 取得 PASS 后才能重跑 R-A。已重新审查并取得 PASS（audit.head=a484c91，progress/audits/AUDIT_20261207.md；决策范围自 a484c91 起为空），研究闸门恢复。另：wf 运行期间不得提交（缓存键含提交号，设计 §7.10 P12）",
       "status": "closed",
+      "owner": "user"
+    },
+    {
+      "id": "B-AUDIT-D69",
+      "text": "D-69（sanity S3 冷启动口径，设计变更 DC-13）修改了 backtest/sanity.py 与 tests/test_sanity.py，属决策范围：研究闸门要求重新发 00-排查-独立安全审查.txt 取得 PASS 后才能重跑 R-A（当前 audit.head=a484c91 已过期）",
+      "status": "open",
       "owner": "user"
     }
   ]

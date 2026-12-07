@@ -871,3 +871,24 @@
   仅 progress/ 与 diag 报告 → 决策范围为空 → 通过。
 - 下一步：按 4 号指令第四节重跑 R-A 正式 wf（`--scale auto`，trials += 3），运行期间不提交。
 
+## 2026-12-08 02:05 研究阶段会话（开场复核 → 接收 r_a_wf_1207 结果 → 作废 D-69 → DC-13）
+
+- 开场：北京时间 01:33:40（不在 K12 的 18:55–19:35 运维窗口）；`check_environment.py` → ready（Python 3.11.9 /
+  TqSdk 3.10.6，module_path 在 `future/.venv`）；凭据可用（只检测存在性，未打印）。工作区只有上一会话遗留的
+  未跟踪产物 `runs/R-A/auto-wf-20261207-200839/` → 原样提交 `future: 接收未提交改动（r_a_wf_1207 作业输出）`（`5bed6a8`）。
+- 后台作业：`r_a_wf_1207` 已 done（exit 0，12-07 20:08:38 → 12-08 00:09:47）；接收 R-A 正式 wf 结果。
+- 结果：`runs/R-A/auto-wf-20261207-200839`，`--scale auto`（trials 3，`trials_used` 27 → 30），`selected_scale = normal`；
+  `sanity.json` = **FAIL**，唯一 FAIL 项 S3「折6:首信号+49日/ACTIVE 26」；S8 WARN（11 / 2724 = 0.00）、
+  S5 WARN（`guard_halt_new` 88%）。⇒ 运行按 Q3 作废（`void = D-69`），不得据此判定 R-A。
+- 缺陷与设计变更：**D-69（CLOSED）/ DC-13**——S3 的冷启动口径改为「样本外首笔 TRIGGERED 距 `trade_start`」
+  （逐折首笔距离降为报告指标），并新增「整折零信号而其他折正常」的 FAIL 条件；
+  `backtest/sanity.py` 与 `design/05-backtest-rollout.md` §7.3 同步，`tests/test_sanity.py` 新增 4 项回归。
+- Q4 排查：HALT_NEW 自 2020-06-17 起 1414 个交易日未恢复（影子累计 R 未转正，属保护性停开仓）+ 逐折 9/12 为
+  conservative 尺度 → 完整原因见 `progress/rounds/R-A.md` §10，未发现数据/引擎/状态机缺陷。
+- 机械复核：`pytest tests -q` **647 passed**（140.86 s，job `checks_1208c`，UTF-8 环境；首次未带 UTF-8 的
+  `checks_1208` 出现 40 failed 属已知环境假失败）；`check_rules` 0/0/0；`verify_progress` V1~V23 PASS、FAILURES 0。
+- 研究闸门：`backtest/sanity.py` 属决策范围 → 闸门失效，登记 blocker `B-AUDIT-D69`（owner=user）；
+  需重新发送 `00-排查-独立安全审查.txt` 取得 PASS 后再重跑 R-A。
+- 本次提交：`5bed6a8`（接收改动）、D-69/DC-13 修复与 ledger/reviews/rounds/STATUS 更新（本次提交）。
+
+

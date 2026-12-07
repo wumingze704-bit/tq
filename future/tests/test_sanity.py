@@ -68,12 +68,12 @@ def test_s3_first_signal_too_late_fails() -> None:
 
 
 def test_s3_uses_active_count_in_first_window() -> None:
-    """D-34 回归：S3 的「同期 ACTIVE」只看折起点起 40 个交易日窗口（设计 §7.3 S3）。"""
+    """D-34 回归：S3 的「同期 ACTIVE」只看起点起 40 个交易日窗口（设计 §7.3 S3）。"""
     body = payload()
     body["stats"]["funnel"] = [
         {"day": DAYS[100], "strategy": "A", "counts": {"TRIGGERED": 12}},
     ]
-    # 折起点后 40 个交易日内池子尚未建立（ACTIVE = 0），之后才 ≥ 3：不算冷启动缺陷
+    # 起点后 40 个交易日内池子尚未建立（ACTIVE = 0），之后才 ≥ 3：不算冷启动缺陷
     body["equity_daily"] = [
         {"trading_day": day, "nav": 1.0, "guard_state": "NORMAL", "paused": [], "active": (0 if index < 50 else 45)}
         for index, day in enumerate(DAYS)
@@ -88,6 +88,86 @@ def test_s3_uses_active_count_in_first_window() -> None:
     ]
     result = evaluate_run(**body)
     assert result["items"]["S3"]["status"] == FAIL
+
+
+def _three_fold_payload(funnel: list[dict]) -> dict:
+    """三段折的载荷（D-69：逐折首笔距离只是报告指标，样本外起点才是冷启动点）。"""
+    body = payload()
+    body["stats"]["funnel"] = funnel
+    body["fold_ranges"] = [
+        {"index": 0, "start": DAYS[0], "end": DAYS[9]},
+        {"index": 1, "start": DAYS[10], "end": DAYS[29]},
+        {"index": 2, "start": DAYS[30], "end": DAYS[119]},
+    ]
+    body["equity_daily"] = [
+        {"trading_day": day, "nav": 1.0, "guard_state": "NORMAL", "paused": [], "active": 26} for day in DAYS
+    ]
+    return body
+
+
+def test_s3_late_first_signal_in_later_fold_passes() -> None:
+    """D-69 回归：样本外连续运行时，后面某一折的稀疏信号区间不判 FAIL（设计 §7.3 S3）。"""
+    body = _three_fold_payload(
+        [
+            {"day": DAYS[1], "strategy": "A", "counts": {"TRIGGERED": 30}},
+            {"day": DAYS[12], "strategy": "A", "counts": {"TRIGGERED": 3}},
+            {"day": DAYS[79], "strategy": "A", "counts": {"TRIGGERED": 7}},
+        ]
+    )
+    result = evaluate_run(**body)
+    assert result["items"]["S3"]["status"] == PASS, result["items"]["S3"]
+    assert "折2:+49日" in result["items"]["S3"]["detail"]
+
+
+def test_s3_late_first_signal_at_run_start_fails() -> None:
+    """样本外起点才是冷启动点：首笔信号距 trade_start > 40 个交易日且池子已建立 → FAIL。"""
+    body = payload()
+    body["stats"]["funnel"] = [
+        {"day": DAYS[45], "strategy": "A", "counts": {"TRIGGERED": 30}},
+        {"day": DAYS[90], "strategy": "A", "counts": {"TRIGGERED": 10}},
+    ]
+    result = evaluate_run(**body)
+    assert result["items"]["S3"]["status"] == FAIL
+
+
+def test_s3_empty_fold_while_others_normal_fails() -> None:
+    """某折整折无 TRIGGERED 而其他折正常 → 数据/状态缺陷特征（§7.4 第 11 条）。"""
+    body = _three_fold_payload(
+        [
+            {"day": DAYS[1], "strategy": "A", "counts": {"TRIGGERED": 30}},
+            {"day": DAYS[45], "strategy": "A", "counts": {"TRIGGERED": 0}},
+            {"day": DAYS[85], "strategy": "A", "counts": {"TRIGGERED": 12}},
+        ]
+    )
+    result = evaluate_run(**body)
+    assert result["items"]["S3"]["status"] == FAIL
+    assert "折1:整折无 TRIGGERED" in result["items"]["S3"]["detail"]
+
+
+def test_s3_empty_fold_without_pool_passes() -> None:
+    """整折无信号但该折窗口内池子未建立 → 不计为缺陷。"""
+    body = _three_fold_payload(
+        [
+            {"day": DAYS[1], "strategy": "A", "counts": {"TRIGGERED": 30}},
+            {"day": DAYS[85], "strategy": "A", "counts": {"TRIGGERED": 12}},
+        ]
+    )
+    body["equity_daily"] = [
+        {
+            "trading_day": day,
+            "nav": 1.0,
+            "guard_state": "NORMAL",
+            "paused": [],
+            "active": (0 if 10 <= index <= 50 else 26),
+        }
+        for index, day in enumerate(DAYS)
+    ]
+    body["stats"]["funnel"] = [
+        {"day": DAYS[1], "strategy": "A", "counts": {"TRIGGERED": 30}},
+        {"day": DAYS[85], "strategy": "A", "counts": {"TRIGGERED": 12}},
+    ]
+    result = evaluate_run(**body)
+    assert result["items"]["S3"]["status"] == PASS, result["items"]["S3"]
 
 
 def test_s4_stagnation_without_shadow_fails() -> None:

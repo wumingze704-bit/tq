@@ -141,3 +141,30 @@ oi_sma_len = 20
   统计落档 `progress/probe/round_freq_A_20261205.json`。
 - 样本外月数 = 12 折 × 6 个月 = 72。
 - 72 × 37.8333 = 2724（四舍五入取整）。该测算值 ≥ 100，笔数门槛在信号层面可达。
+
+## 10. 2026-12-08 正式 wf 运行与作废（D-69）
+
+- 运行：`runs/R-A/auto-wf-20261207-200839`（`--scale auto --mode wf --cost base`；后台作业 `r_a_wf_1207`，
+  2026-12-07 20:08:38 启动、2026-12-08 00:09:47 结束，exit 0）；逐折尺度 = 折0 aggressive、折1/2 conservative、
+  折3 aggressive、折4~7 conservative、折8~10 aggressive、折11 normal；`selected_scale = normal`。
+- 计试验 3 次（`trials_used` 27 → 30）；本次运行作废后仍计入。
+- `sanity.json`：`verdict = FAIL`，唯一 FAIL 项为 S3「折6:首信号+49日/ACTIVE 26」。其余：S1 PASS（68 个品种，
+  最长无效连续交易日 < 20）、S2 PASS、S4 PASS（最长非 NORMAL 1414 个交易日，影子账本有交易）、
+  S5 WARN（`REJECT_RISK:SYSTEM_STATE:guard_halt_new` 占 88%，共 7461 条）、S6 PASS（20251231 ≤ 20260529）、
+  S7 PASS、S8 WARN（11 / 2724 = 0.00）。
+- 处理：按设计 §7.3 与规则页 Q3，运行判为无效（`void = D-69`），不得据此判定 passed / failed / exhausted；
+  S3 的判定口径与设计依据见 D-69 / DC-13（`progress/reviews.md`、`progress/decisions.md`）。
+- Q4 漏斗诊断（S8 < 0.6 的排查结论，只解释原因，不用于判定）：
+  - 账户风控 2020-03-09 进入 CAUTION（回撤 8.76%）、2020-06-17 进入 HALT_NEW（回撤 13.33%），
+    此后至 2025-12-31 共 1414 个交易日未恢复；期间 ENTRY 全部被 `guard_halt_new` 拒绝，实际成交只在 2020 年（11 笔）。
+  - 设计 §4.7 的恢复条件是「冷却 ≥ 5 交易日 且 影子账本期间累计 > 0R」。影子账本 2020–2025 年持续交易
+    （S4 PASS，每日累计笔数由 0 增至约 1900），但累计 R 未转正，属策略无正期望时的保护性停开仓，
+    不是恢复路径缺失（`tests/test_guard.py::test_halt_recovery_requires_positive_shadow_r` 覆盖该迁移）。
+  - 预登记预期笔数由 `--round diag --mode single --scale normal` 的月均 TRIGGERED（37.83）推算；本轮逐折实际
+    9/12 折使用 conservative，其信号密度显著低于 normal（同一折样本内笔数示例 fold 6：conservative 5 / normal 17 /
+    aggressive 36），因此 11 笔与 2724 笔的差距主要来自尺度选择与账户停开仓，而不是数据缺口（S1、S6 PASS）
+    或预热不足（逐折首笔距离与样本外首笔距离见 DC-13 的证据表）。
+  - 上述排查未发现数据、引擎或状态机缺陷；S8 WARN 有明确解释。
+- 下一步：D-69 / DC-13 的修复已提交（复核见 `progress/reviews.md`）；因决策范围变更，需重新发送
+  `00-排查-独立安全审查.txt` 取得 PASS 后，再按第四节第 3 步重跑本轮的正式 wf（trials += 3）。
+

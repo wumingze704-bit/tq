@@ -21,7 +21,8 @@ FAIL = "FAIL"
 INVALID_RUN_LIMIT = 20
 #: S2：一折的一侧 TRIGGERED 为 0、另一侧不少于该值即 FAIL（冷启动或边界缺陷特征）。
 TRIGGERED_SPLIT_LIMIT = 10
-#: S3：首笔 TRIGGERED 距折起点超过该交易日数（且同期 ACTIVE 品种 ≥ 3）即 FAIL。
+#: S3：样本外首笔 TRIGGERED 距 trade_start 超过该交易日数（且同期 ACTIVE 品种 ≥ 3）即 FAIL；
+#: 逐折首笔信号距离作为报告指标（设计 §7.3 S3，§7.1 折边界不重置状态，逐折不存在冷启动）。
 FIRST_SIGNAL_LIMIT = 40
 ACTIVE_MIN = 3
 #: S4：非 NORMAL 状态连续停留超过该交易日数且影子账本无交易即 FAIL。
@@ -69,6 +70,38 @@ def _first_trigger_index(funnel: Sequence[Mapping[str, object]], strategy: str |
     first = index.get(min(days))
     base = index.get(int(start))
     return None if first is None or base is None else first - base
+
+
+def _active_max_in_window(
+    equity_daily: Sequence[Mapping[str, object]],
+    index: Mapping[int, int],
+    begin: int,
+    limit: int,
+) -> int:
+    """`begin` 起 `limit` 个交易日窗口内 ACTIVE 品种数的最大值（设计 §7.3 S3「同期」）。"""
+    base = index.get(int(begin))
+    if base is None:
+        return 0
+    window_end = base + int(limit)
+    out = 0
+    for row in equity_daily:
+        day = int(row.get("trading_day", 0))
+        if day < int(begin):
+            continue
+        position = index.get(day)
+        if position is None or position > window_end:
+            continue
+        out = max(out, int(row.get("active", 0) or 0))
+    return out
+
+
+def _triggered_total(funnel: Sequence[Mapping[str, object]], start: int, end: int) -> int:
+    """区间内全策略 TRIGGERED 合计（设计 §7.3 S3「整折无信号」判定）。"""
+    return sum(
+        int((item.get("counts") or {}).get("TRIGGERED", 0))  # type: ignore[union-attr]
+        for item in funnel
+        if int(start) <= int(item.get("day", 0)) <= int(end)
+    )
 
 
 def _longest_state_run(rows: Sequence[Mapping[str, object]], key: str) -> tuple[int, int, int]:
@@ -170,32 +203,40 @@ def evaluate_run(
     else:
         ok("S2", "各折前半 / 后半 TRIGGERED 未出现单侧为 0 而另一侧 ≥ 10")
 
-    # S3 交易时间分布：首笔 TRIGGERED 距折起点的交易日数（同期 ACTIVE 品种 ≥ 3）。
-    # 「同期」= 折起点起 FIRST_SIGNAL_LIMIT 个交易日的窗口：只有该窗口内已有 ≥ 3 个 ACTIVE 品种，
-    # 长时间没有信号才是冷启动缺陷；窗口内池子尚未建立（ACTIVE < 3）时不计为缺陷。
+    # S3 交易时间分布（设计 §7.3 S3）。样本外整段连续运行、折边界只切换尺度（§7.1、§5.14），
+    # 因此唯一的冷启动点是 trade_start：FAIL 判定看样本外首笔 TRIGGERED 与 trade_start 的距离；
+    # 逐折首笔信号距离只作报告指标。另：某折整折无 TRIGGERED 而其他折正常（≥ TRIGGERED_SPLIT_LIMIT），
+    # 且该折窗口内池子已建立 → 数据或状态缺陷特征（§7.4 第 11 条），同样判 FAIL。
+    run_start, run_end = (days[0], days[-1]) if days else (0, 0)
+    run_distance = _first_trigger_index(funnel, None, run_start, run_end, index) if days else None
+    run_active = _active_max_in_window(equity_daily, index, run_start, FIRST_SIGNAL_LIMIT) if days else 0
     s3: list[str] = []
+    if run_active >= ACTIVE_MIN and run_distance is None:
+        s3.append(f"样本外无 TRIGGERED/ACTIVE {run_active}")
+    elif run_active >= ACTIVE_MIN and run_distance is not None and run_distance > FIRST_SIGNAL_LIMIT:
+        s3.append(f"样本外首信号+{run_distance}日/ACTIVE {run_active}")
+    per_fold: list[str] = []
+    fold_triggered: list[tuple[int, int, int]] = []
     for fold in folds:
         begin, end = int(fold["start"]), int(fold["end"])
         distance = _first_trigger_index(funnel, None, begin, end, index)
-        base = index.get(begin)
-        window_end = None if base is None else base + FIRST_SIGNAL_LIMIT
-        active = 0
-        for row in equity_daily:
-            day = int(row.get("trading_day", 0))
-            if not (begin <= day <= end):
-                continue
-            position = index.get(day)
-            if position is None or (window_end is not None and position > window_end):
-                continue
-            active = max(active, int(row.get("active", 0)))
-        if distance is not None and distance > FIRST_SIGNAL_LIMIT and active >= ACTIVE_MIN:
-            s3.append(f"折{fold.get('index')}:首信号+{distance}日/ACTIVE {active}")
-        elif distance is None and active >= ACTIVE_MIN:
-            s3.append(f"折{fold.get('index')}:无 TRIGGERED/ACTIVE {active}")
+        total = _triggered_total(funnel, begin, end)
+        active = _active_max_in_window(equity_daily, index, begin, FIRST_SIGNAL_LIMIT)
+        fold_triggered.append((int(fold.get("index", 0)), total, active))
+        per_fold.append(f"折{fold.get('index')}:{'无' if distance is None else f'+{distance}'}日/ACTIVE {active}")
+    others_normal = any(total >= TRIGGERED_SPLIT_LIMIT for _, total, _ in fold_triggered)
+    if others_normal:
+        for fold_index, total, active in fold_triggered:
+            if total == 0 and active >= ACTIVE_MIN:
+                s3.append(f"折{fold_index}:整折无 TRIGGERED/ACTIVE {active}")
+    fold_detail = "，".join(per_fold[:6])
     if s3:
-        fail("S3", "首笔信号距折起点过远：" + "，".join(s3[:6]))
+        fail("S3", "信号时间分布异常：" + "；".join(s3[:6]) + f"（逐折首笔：{fold_detail}）")
     else:
-        ok("S3", "各折首笔 TRIGGERED 距折起点均在 40 个交易日内（或同期 ACTIVE < 3）")
+        ok(
+            "S3",
+            f"样本外首信号距 trade_start {run_distance} 个交易日，逐折首笔：{fold_detail}",
+        )
 
     # S4 状态机停滞：非 NORMAL 状态连续 > 60 交易日且影子账本无交易。
     run, begin, end = _longest_state_run(equity_daily, "guard_state")

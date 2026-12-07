@@ -1668,3 +1668,58 @@ Q3 sanity 生成与 S1~S8 逻辑未改动；P12（fold 缓存键）未改动；P
   `runs/diag/audit-20261207-073957/` 两份报告 → 决策范围为空 → 闸门通过，R-A 可重跑。
 - 结论：无新缺陷；`last_green_commit` 更新为 `2559b0c`。
 
+
+## 2026-12-08 02:05 研究阶段：R-A 正式 wf 结果接收 → 作废（D-69）与设计变更 DC-13
+
+- 开场检查：北京时间 01:33:40（不在 K12 的 18:55–19:35 运维窗口）；`check_environment.py` → ready
+  （Python 3.11.9、TqSdk 3.10.6，module_path 在 `future/.venv`）；凭据 TQ_AUTH_USER / TQ_AUTH_PASSWORD 可用
+  （只判存在性，未打印）。`git -C future status --short` 只有上一会话遗留的未跟踪产物
+  `runs/R-A/auto-wf-20261207-200839/` → 原样提交 `5bed6a8`（`future: 接收未提交改动（r_a_wf_1207 作业输出）`），
+  未覆盖、未丢弃；`progress/approvals/` 无改动。
+- 后台作业：`job.py status` → `r_a_wf_1207` 已 done（exit 0；2026-12-07 20:08:38 → 2026-12-08 00:09:47）。
+  按 0-总控 第二节第 6 条接收结果并写入 `ledger.research.rounds[0].runs`（R-A，gen=2，trials=3，
+  `trials_used` 27 → 30）。
+- 机械复核（HEAD `5bed6a8` ≠ `last_green_commit` `2559b0c`，按 0-总控 第二节第 7 条全量重跑）：
+
+| 命令 | 结果 |
+| --- | --- |
+| `pytest tests -q`（job `checks_1208`，shell 未设 UTF-8） | `40 failed, 603 passed`——已知假失败（子进程中文输出 GBK、测试按 utf-8 解码；与 2026-12-03/12-06/12-07 记录一致），非缺陷 |
+| `pytest tests -q`（`PYTHONUTF8=1`/`PYTHONIOENCODING=utf-8`，job `checks_1208c`，900 s） | **647 passed**（140.86 s，0 failed / 0 xfail） |
+| `scripts/check_rules.py` | 违规 0 条，PENDING 0 条，警告 0 条 |
+| `scripts/verify_progress.py` | V1~V23 全部 PASS，FAILURES 0 |
+
+- **D-69（CLOSED，设计变更 DC-13）**：sanity S3 的冷启动口径按「每折」判定，与 §7.1「样本外整段连续运行、
+  折边界只切换尺度、不重置状态」矛盾：折边界是人为切点，单策略在保守尺度下 40 个交易日无信号属正常分布，
+  逐折口径会产生假告警并把整次运行判为无效。
+  - 复现（真实运行）：`runs/R-A/auto-wf-20261207-200839/sanity.json` → `verdict=FAIL`，唯一 FAIL 项
+    S3「折6:首信号+49日/ACTIVE 26」。同一次运行的漏斗显示：样本外首笔 TRIGGERED 在 `20200103`
+    （距 `trade_start` `20200102` 仅 1 个交易日）；逐折首笔距离 = +1/+8/+1/+0/+12/+0/+49/+0/+1/+0/+1/+0，
+    折内 TRIGGERED 合计 = 936/88/49/1395/36/26/23/23/1473/1708/1508/429；折 6 为 conservative 尺度
+    （该折样本内笔数 conservative 5 / normal 17 / aggressive 36）。统计脚本 `logs/tmp/diag_ra_1208b.py`
+    → `logs/tmp/diag_ra_1208b.txt`；修复后口径对同一运行的重算（S3 PASS）作为证据落档
+    `progress/probe/sanity_recheck_20261208.json`（**只作证据，不改变本运行的作废状态**）。
+  - 修复：`backtest/sanity.py` 的 S3 判定改为「样本外首笔 TRIGGERED 距 `trade_start` > 40 个交易日
+    且同期 ACTIVE ≥ 3」，逐折首笔距离改为报告指标；同时新增更严条件「某折整折 TRIGGERED = 0 而其他折
+    TRIGGERED ≥ 10，且该折起点起 40 个交易日窗口内 ACTIVE ≥ 3」判 FAIL（对应 §7.4 第 11 条的反常特征）。
+    `tests/test_sanity.py` 新增 4 项（后折稀疏 PASS、样本外起点稀疏 FAIL、整折零信号 FAIL、窗口内池子未建立 PASS），
+    原 D-34 回归（同期 ACTIVE 只看 40 日窗口）保留。
+  - 设计变更 **DC-13** 写入 `progress/decisions.md`，`design/05-backtest-rollout.md` §7.3 的 S3 行同步更新；
+    §7.4、§7.5 的收益/风险判据与门槛未改动，规则页第四节不可变约束未触及。
+  - 影响：本次运行按规则页 Q3 判无效（`void = D-69`，仍计 3 次试验，`trials_used = 30`），
+    不得据此判定 R-A 为 passed / failed / exhausted。
+- 设计一致性：S3 行与 `backtest/sanity.py` 实现逐条对应（40 日阈值、ACTIVE ≥ 3、窗口取起点起 40 个交易日、
+  整折零信号条件、逐折值只进报告）；`scripts/audit.py` 的 X 检查只用 S4，不受影响；`verify_progress` V20
+  仍要求已判定运行的 sanity ≠ FAIL（本运行 `pass = null`，按作废处理）。
+- TqSdk 口径：本次改动不涉及 TqSdk 调用与取数（K1~K16 无新增风险面；本会话未联网）。
+- 量化口径：Q2 预热与样本边界未改动（本运行 S1 PASS：68 个品种、最长无效连续交易日 < 20；S6 PASS：
+  最大 K 线交易日 20251231 ≤ data_end 20260529）；Q3 按要求把 FAIL 运行作废并记缺陷；Q4 的 S8 排查结论
+  写入 `progress/rounds/R-A.md` §10——账户 2020-03-09 CAUTION、2020-06-17 进入 HALT_NEW（回撤 13.33%），
+  此后 1414 个交易日未恢复（影子累计 R 未转正，按 §4.7 属保护性停开仓；`tests/test_guard.py::
+  test_halt_recovery_requires_positive_shadow_r` 覆盖恢复迁移），且逐折 9/12 使用 conservative 尺度导致信号稀疏，
+  未发现数据、引擎或状态机缺陷；P1（预热）由 S1 与逐折首笔距离排除，P2（HALT_NEW 恢复）由 S4 与上述测试覆盖。
+- 数字核对：本条目数字均来自 `runs/R-A/auto-wf-20261207-200839/` 下的 `sanity.json`、`meta.json`、
+  `metrics.json`、`funnel.json`、`folds/oos.json` 与 `logs/tmp/diag_ra_1208b.txt`；ledger.runs 的 metrics
+  与 `metrics.json.summary` 一致（V3 PASS）。
+- 研究闸门：本次修改 `backtest/sanity.py`（决策范围）→ 闸门失效，需重新发送 `00-排查-独立安全审查.txt`
+  取得 PASS 后才能重跑 R-A；已登记 blocker `B-AUDIT-D69`（owner=user）。
+

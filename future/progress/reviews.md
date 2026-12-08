@@ -1723,3 +1723,32 @@ Q3 sanity 生成与 S1~S8 逻辑未改动；P12（fold 缓存键）未改动；P
 - 研究闸门：本次修改 `backtest/sanity.py`（决策范围）→ 闸门失效，需重新发送 `00-排查-独立安全审查.txt`
   取得 PASS 后才能重跑 R-A；已登记 blocker `B-AUDIT-D69`（owner=user）。
 
+
+## 2026-12-08 08:00 独立审查（00）：D-70（S3 样本外起点）与 D-71（X4 退化）
+
+- 开场：环境 ready（Python 3.11.9 / TqSdk 3.10.6，module_path 在 future/.venv）；schema 2、migration.done = true；
+  stage = research；未联网、未下单、未跑计试验回测（仅 kind=diagnostic、trials=0 的 audit.py）。
+- 机械复核（修复后）：`pytest tests -q`（job audit1208_pytest3，PYTHONUTF8=1，guard_run 900 s）**648 passed**
+  （117.67 s，0 failed / 0 xfail）；`check_rules.py` 违规 0 / PENDING 0 / 警告 0；`verify_progress.py` FAILURES 0。
+- **D-70（CLOSED，决策范围）**：`backtest/sanity.py` 的 S3 run 级冷启动起点取 `trading_days[0]`，而
+  `backtest/run.py:501` 在 WF 传的是研究窗口（含样本内，20180116 起），引擎却只在 `trade_start`
+  （首折样本外 20200102）起记录 `equity_daily`；漏斗还记录 `trade_start` 之前的 TRIGGERED（`funnel.json`
+  首日 20160215）。后果：样本内信号被当成样本外首信号，40 个交易日的冷启动检查在生产接线下不再生效
+  （只会退化地判 PASS）。
+  - 复现：`tests/test_sanity.py::test_s3_run_start_uses_first_equity_day_not_research_window`
+    （构造 2018 样本内信号 + 2020 样本外首信号 +45 日；修复前 S3=PASS 且 detail 为"距 trade_start 1 日"，
+    修复后 FAIL）。运行记录 `logs/tmp/d70_red.txt`。
+  - 修复：`evaluate_run` 的 `run_start` 改为实际样本外首日——`equity_daily` 的首个交易日（引擎的
+    `_trading()` 门保证从 `trade_start` 起记录），无净值时回退 `days[0]`。
+  - 影响：R-A 的唯一运行已因 D-69 作废（`void = D-69`，trials 仍计 3）；修复后用同一产物重算
+    S3 仍为 PASS（+1 日，`logs/tmp/audit_check_s3b.txt`），不改变作废决定，也不影响任何已判定轮次。
+  - 修复提交：`69de379`。
+- **D-71（CLOSED，scripts/audit.py）**：X4 只加载 4 个基准品种，单手保证金全部低于 3 万元对应的安全线，
+  `margin_band` 为空，检查退化成"30k 池 == 60k 池"（`runs/diag/audit-20261208-074439` 的 X4 data 可证）。
+  - 修复：X4 改用全部候选品种（77 个）并要求夹层非空；`bool(band) or low == high` 的回退删除。
+  - 证据：`scripts/audit.py --checks X4` → `runs/diag/audit-20261208-075531`：夹层 19 个品种，
+    30k 池 ⊂ 60k 池（CF/OI/i/p/y 由 EXCLUDED 变 ACTIVE），入金日 E_ref 30000 → 30050 不跳升；X4 PASS。
+  - 修复提交：`69de379`。
+- 设计一致性：D-70 只让代码回到设计 §7.3 S3 的"距 trade_start"口径，不需要设计变更；D-71 只改审查脚本。
+- 量化口径：D-70 属 P1/P24 的防护修复；X1~X10 在最终代码上全部 PASS（见
+  `progress/audits/AUDIT_20261208.md`）。

@@ -88,10 +88,10 @@
     "pending_checks": []
   },
   "audit": {
-    "date": "2026-12-07",
-    "head": "a484c91",
+    "date": "2026-12-08",
+    "head": "69de379",
     "verdict": "PASS",
-    "file": "progress/audits/AUDIT_20261207.md",
+    "file": "progress/audits/AUDIT_20261208.md",
     "open_defects": []
   },
   "tasks": {
@@ -648,8 +648,8 @@
     },
     {
       "id": "B-AUDIT-D69",
-      "text": "D-69（sanity S3 冷启动口径，设计变更 DC-13）修改了 backtest/sanity.py 与 tests/test_sanity.py，属决策范围：研究闸门要求重新发 00-排查-独立安全审查.txt 取得 PASS 后才能重跑 R-A（当前 audit.head=a484c91 已过期）",
-      "status": "open",
+      "text": "D-69（sanity S3 冷启动口径，设计变更 DC-13）修改了 backtest/sanity.py 与 tests/test_sanity.py，属决策范围：研究闸门要求重新发 00-排查-独立安全审查.txt 取得 PASS 后才能重跑 R-A（当前 audit.head=a484c91 已过期）；2026-12-08 重审 PASS（audit.head=69de379，progress/audits/AUDIT_20261208.md；本轮同时修复 D-70/D-71），闸门恢复",
+      "status": "closed",
       "owner": "user"
     }
   ]

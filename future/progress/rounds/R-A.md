@@ -168,3 +168,35 @@ oi_sma_len = 20
 - 下一步：D-69 / DC-13 的修复已提交（复核见 `progress/reviews.md`）；因决策范围变更，需重新发送
   `00-排查-独立安全审查.txt` 取得 PASS 后，再按第四节第 3 步重跑本轮的正式 wf（trials += 3）。
 
+## 11. 2026-12-08 重跑（有效运行）
+
+- 审查：`00` 已 PASS（`audit.head = 69de379`，`progress/audits/AUDIT_20261208.md`）；决策范围 `69de379..71ac797` 为空。
+- 运行：`runs/R-A/auto-wf-20261208-190439`（`--scale auto --mode wf --cost base`；后台作业 `r_a_wf_1208`，
+  19:04:37 启动、23:01:31 写出 `oos.json`、23:14 status=done、exit 0）；trials += 3（`trials_used` 30 → 33）。
+- 逐折尺度：折0 aggressive、折1/2 conservative、折3 aggressive、折4~7 conservative、折8~10 aggressive、折11 normal；
+  `selected_scale = normal`；`scale_usage`：A = conservative 9 折 / normal 2 折（时间占比 conservative 1414 日 / normal 41 日）。
+- `sanity.json`：`verdict = WARN`。S1 PASS（68 个品种，最长无效连续交易日 < 20）、S2 PASS、S3 PASS（样本外首信号距
+  `trade_start` 1 个交易日）、S4 PASS（最长非 NORMAL 1414 个交易日，影子账本有交易）、S5 WARN（`REJECT_RISK:SYSTEM_STATE:guard_halt_new`
+  占 88%，7461 条）、S6 PASS（20251231 ≤ 20260529）、S7 PASS、S8 WARN（11 / 2724 = 0.00）。
+- 样本外指标（base 成本，**样本外回测，不代表未来收益**）：CAGR −2.39%、最大回撤 13.33%、Calmar −0.179、
+  Sharpe −0.653、PF 0.073、胜率 18.18%、盈亏比 0.329、笔数 11、成本占毛利 16.15%、`exp_r` −1.004；
+  入场跳空超 1R 2 笔、`entry_abandon` 0。
+- 蒙特卡洛（`meta.monte_carlo`，seed 0）：独立重抽样 p95 = 20.54%、回撤 > 25% 概率 0.4%；平稳块自助 p95 = 19.97%、
+  0.1%；取更差者 p95 = 20.54% ≤ 25%、0.4% ≤ 5% → 该项通过。
+- 与 D-69 作废运行相比，除 S3 口径（DC-13）外**全部指标逐项相同**（同一提交的配置与数据、确定性重放）；
+  D-69 作废运行仍保留在 ledger（`void = D-69`，计入试验）。
+
+### Q4 漏斗排查（S8 = 0.00 < 0.6）
+
+账户风控 2020-03-09 进入 CAUTION（回撤 8.76%）、2020-06-17 进入 HALT_NEW（回撤 13.33%），此后至样本外结束
+1414 个交易日未恢复；期间全部 ENTRY 被 `guard_halt_new` 拒绝（7461 条，占全部拒绝的 88%），实际成交只发生在 2020 年（11 笔）。
+设计 §4.7 的恢复条件是「冷却 ≥ 5 交易日 且 影子账本期间累计 > 0R」；影子账本持续交易（S4 PASS），但累计 R 未转正，
+属策略无正期望时的保护性停开仓，不是恢复路径缺失（`tests/test_guard.py::test_halt_recovery_requires_positive_shadow_r`）。
+S1、S6 PASS 排除数据缺口；S2、S3 PASS 排除冷启动与边界缺陷。结论：S8 WARN 有明确解释，未发现数据、引擎或状态机缺陷。
+
+### 判定（待第 3 步第 2 项诊断完成后确认）
+
+已满足 `failed` 的硬性条件：样本外 PF（base）0.073 < 1.3、盈亏比 0.329 < 2.0、胜率 18.18% < 33%、笔数 11 < 100
+（趋势类单策略门槛）。诊断仍按第四节第 3 步第 2) 项全部执行并记录，不用于改选尺度。
+
+

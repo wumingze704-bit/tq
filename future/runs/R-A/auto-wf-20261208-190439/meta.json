@@ -1,0 +1,274 @@
+{
+  "git_commit": "71ac797039dc9304cda464a07e9ce08cbdbcfee0",
+  "data_snapshot": "data/raw/20261203",
+  "data_end": 20260529,
+  "data_scope": "research",
+  "cost": "base",
+  "seed": 0,
+  "command": "C:\\Users\\32837\\Desktop\\tqsdk-python-master\\tqsdk-python-master\\future\\backtest\\run.py --round R-A --strategies A --scale auto --mode wf --cost base",
+  "fee_source": "broker_rule",
+  "margin_source": "broker_rule",
+  "kind": "wf",
+  "trials": 3,
+  "mode": "wf",
+  "scale": "auto",
+  "selected_scale": "normal",
+  "fold_scales": {
+    "0": "aggressive",
+    "1": "conservative",
+    "2": "conservative",
+    "3": "aggressive",
+    "4": "conservative",
+    "5": "conservative",
+    "6": "conservative",
+    "7": "conservative",
+    "8": "aggressive",
+    "9": "aggressive",
+    "10": "aggressive",
+    "11": "normal"
+  },
+  "products": [
+    "AP",
+    "CF",
+    "CJ",
+    "CY",
+    "FG",
+    "JR",
+    "LR",
+    "MA",
+    "OI",
+    "PF",
+    "PK",
+    "PL",
+    "PM",
+    "PR",
+    "PX",
+    "RI",
+    "RM",
+    "RS",
+    "SA",
+    "SF",
+    "SH",
+    "SM",
+    "SO",
+    "SR",
+    "TA",
+    "UR",
+    "WH",
+    "ZC",
+    "a",
+    "ad",
+    "ag",
+    "al",
+    "ao",
+    "au",
+    "b",
+    "bb",
+    "br",
+    "bu",
+    "bz",
+    "c",
+    "cs",
+    "cu",
+    "eb",
+    "eg",
+    "fb",
+    "fu",
+    "hc",
+    "i",
+    "j",
+    "jd",
+    "jm",
+    "l",
+    "lc",
+    "lg",
+    "lh",
+    "li",
+    "m",
+    "ni",
+    "op",
+    "p",
+    "pb",
+    "pd",
+    "pg",
+    "pp",
+    "ps",
+    "pt",
+    "rb",
+    "rr",
+    "ru",
+    "si",
+    "sn",
+    "sp",
+    "ss",
+    "v",
+    "wr",
+    "y",
+    "zn"
+  ],
+  "no_universe": false,
+  "holdout": false,
+  "monte_carlo": {
+    "independent": {
+      "mean": 0.13174562663163458,
+      "p95": 0.20535502026635255,
+      "max": 0.28867265623248606,
+      "prob_over": 0.004,
+      "draws": 1000
+    },
+    "stationary": {
+      "mean": 0.12978685007432034,
+      "p95": 0.19970845336384035,
+      "max": 0.2549075377161447,
+      "prob_over": 0.001,
+      "draws": 1000
+    },
+    "decision": {
+      "p95": 0.20535502026635255,
+      "prob_over": 0.004,
+      "threshold": 0.25,
+      "passed": true
+    },
+    "average_block": 10,
+    "seed": 0,
+    "last_block_lengths": [
+      11
+    ],
+    "trades": 11
+  },
+  "sanity": "WARN",
+  "flatten_events": [],
+  "scale_usage": {
+    "A": {
+      "normal": 2,
+      "conservative": 9
+    }
+  },
+  "is_trades_by_fold": {
+    "0": {
+      "conservative": 10,
+      "normal": 43,
+      "aggressive": 49
+    },
+    "1": {
+      "conservative": 12,
+      "normal": 40,
+      "aggressive": 35
+    },
+    "2": {
+      "conservative": 19,
+      "normal": 27,
+      "aggressive": 10
+    },
+    "3": {
+      "conservative": 14,
+      "normal": 33,
+      "aggressive": 32
+    },
+    "4": {
+      "conservative": 18,
+      "normal": 7,
+      "aggressive": 19
+    },
+    "5": {
+      "conservative": 5,
+      "normal": 27,
+      "aggressive": 65
+    },
+    "6": {
+      "conservative": 5,
+      "normal": 17,
+      "aggressive": 36
+    },
+    "7": {
+      "conservative": 2,
+      "normal": 17,
+      "aggressive": 63
+    },
+    "8": {
+      "conservative": 6,
+      "normal": 29,
+      "aggressive": 46
+    },
+    "9": {
+      "conservative": 6,
+      "normal": 29,
+      "aggressive": 78
+    },
+    "10": {
+      "conservative": 8,
+      "normal": 19,
+      "aggressive": 55
+    },
+    "11": {
+      "conservative": 5,
+      "normal": 35,
+      "aggressive": 27
+    }
+  },
+  "penalty_folds": 12,
+  "config_dir": "",
+  "config_dir_sha256": "",
+  "folds": [
+    {
+      "index": 0,
+      "start": 20200102,
+      "end": 20200630
+    },
+    {
+      "index": 1,
+      "start": 20200701,
+      "end": 20201231
+    },
+    {
+      "index": 2,
+      "start": 20210104,
+      "end": 20210630
+    },
+    {
+      "index": 3,
+      "start": 20210701,
+      "end": 20211231
+    },
+    {
+      "index": 4,
+      "start": 20220104,
+      "end": 20220630
+    },
+    {
+      "index": 5,
+      "start": 20220701,
+      "end": 20221230
+    },
+    {
+      "index": 6,
+      "start": 20230103,
+      "end": 20230630
+    },
+    {
+      "index": 7,
+      "start": 20230703,
+      "end": 20231229
+    },
+    {
+      "index": 8,
+      "start": 20240102,
+      "end": 20240628
+    },
+    {
+      "index": 9,
+      "start": 20240701,
+      "end": 20241231
+    },
+    {
+      "index": 10,
+      "start": 20250102,
+      "end": 20250630
+    },
+    {
+      "index": 11,
+      "start": 20250701,
+      "end": 20251231
+    }
+  ]
+}

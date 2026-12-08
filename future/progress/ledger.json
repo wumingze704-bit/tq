@@ -170,16 +170,16 @@
   },
   "research": {
     "trial_budget": 100,
-    "trials_used": 30,
+    "trials_used": 33,
     "rounds": [
       {
         "id": "R-A",
         "strategy": "A",
         "batch": 1,
         "status": "in_progress",
-        "trials": 3,
+        "trials": 6,
         "prereg_commit": "7464149",
-        "selected_scale": "",
+        "selected_scale": "normal",
         "runs": [
           {
             "dir": "runs/R-A/auto-wf-20261207-200839",
@@ -191,6 +191,29 @@
             "sanity": "FAIL",
             "void": "D-69",
             "note": "sanity FAIL（唯一 FAIL 项 S3：折6 首信号 +49 日）→ 运行作废，仍计 3 次试验；DC-13 修正 S3 冷启动口径后重跑",
+            "metrics": {
+              "cagr": -0.023892336470767273,
+              "max_dd": 0.133292458371299,
+              "calmar": -0.17924747403347357,
+              "sharpe": -0.6525251686364477,
+              "pf": 0.07309669710383325,
+              "win_rate": 0.18181818181818182,
+              "payoff": 0.3289351369672496,
+              "trades": 11,
+              "cost_ratio": 0.16153730439735564,
+              "exp_r": -1.004274956097077
+            },
+            "gen": 2
+          },
+          {
+            "dir": "runs/R-A/auto-wf-20261208-190439",
+            "kind": "wf",
+            "trials": 3,
+            "cost": "base",
+            "data_end": 20260529,
+            "pass": null,
+            "sanity": "WARN",
+            "note": "D-69/DC-13 审查 PASS 后重跑：S3 PASS（样本外首信号 +1 日）、S7 PASS；S5 WARN（guard_halt_new 占 88%）、S8 WARN（11/2724）；指标与 D-69 作废运行逐项相同（确定性重放）",
             "metrics": {
               "cagr": -0.023892336470767273,
               "max_dd": 0.133292458371299,

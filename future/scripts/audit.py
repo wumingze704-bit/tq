@@ -341,7 +341,9 @@ def check_x3(ctx) -> dict:
 def check_x4(ctx) -> dict:
     ledger, cfg, store, calendar = ctx
     days = _research_window(ledger, calendar)
-    products = _benchmark(cfg)
+    # 必须覆盖全部候选品种：只用 4 个基准品种时，单手保证金往往全部低于
+    # 3 万元对应的安全线，安全线夹层为空，X4 会退化成“30k 与 60k 池相同”的空检查（D-71）。
+    products = list(cfg.universe.candidate_products())
     engine = _engine(
         cfg, store, [DummyStrategy(cfg, NORMAL)], data_end=int(days[-1]),
         no_universe=False, products=products,
@@ -391,12 +393,12 @@ def check_x4(ctx) -> dict:
     after = guard.equity_ref()
     # 入金日 E_ref 按均值滞后上升，单日升幅不超过 入金/equity_ref_days（不会跳到 31,000）
     deposit_ok = after <= before + 1000.0 / float(cfg.settings.risk.equity_ref_days) + TOL
-    ok = band_ok and low.issubset(high) and deposit_ok and (bool(band) or low == high)
+    ok = band_ok and low.issubset(high) and deposit_ok and bool(band)
     return _result(
         "X4",
         ok,
-        "交易池随 E_ref 变化（安全线 5,000 → 10,000），入金日 E_ref 不跳升"
-        if ok else "交易池未随 E_ref 变化或入金日 E_ref 跳升",
+        f"交易池随 E_ref 变化（安全线 5,000 → 10,000，夹层 {len(band)} 个品种），入金日 E_ref 不跳升"
+        if ok else "交易池未随 E_ref 变化、无安全线夹层品种或入金日 E_ref 跳升",
         {
             "day": day,
             "active_30k": sorted(low),

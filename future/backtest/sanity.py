@@ -207,7 +207,15 @@ def evaluate_run(
     # 因此唯一的冷启动点是 trade_start：FAIL 判定看样本外首笔 TRIGGERED 与 trade_start 的距离；
     # 逐折首笔信号距离只作报告指标。另：某折整折无 TRIGGERED 而其他折正常（≥ TRIGGERED_SPLIT_LIMIT），
     # 且该折窗口内池子已建立 → 数据或状态缺陷特征（§7.4 第 11 条），同样判 FAIL。
-    run_start, run_end = (days[0], days[-1]) if days else (0, 0)
+    # 起点取实际样本外首日（引擎只在 trade_start 起记录 equity_daily），不能用 `days[0]`：
+    # WF 的 `trading_days` 是研究窗口（含样本内），漏斗也记录 trade_start 之前的 TRIGGERED，
+    # 用研究窗口起点会把样本内信号当成样本外首信号（D-70）。设计 §7.3 S3：距 trade_start。
+    equity_days = sorted({int(row.get("trading_day", 0)) for row in equity_daily} - {0})
+    if equity_days:
+        run_start = equity_days[0]
+        run_end = days[-1] if days else equity_days[-1]
+    else:
+        run_start, run_end = (days[0], days[-1]) if days else (0, 0)
     run_distance = _first_trigger_index(funnel, None, run_start, run_end, index) if days else None
     run_active = _active_max_in_window(equity_daily, index, run_start, FIRST_SIGNAL_LIMIT) if days else 0
     s3: list[str] = []

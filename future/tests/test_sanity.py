@@ -130,6 +130,31 @@ def test_s3_late_first_signal_at_run_start_fails() -> None:
     assert result["items"]["S3"]["status"] == FAIL
 
 
+def test_s3_run_start_uses_first_equity_day_not_research_window() -> None:
+    """D-70：run 级 S3 从实际样本外起点（首条净值日）起算，忽略更早的样本内漏斗。
+
+    run.py 的 WF 传研究窗口（含样本内）作为 `trading_days`，漏斗也记录 `trade_start` 之前的
+    GATED/TRIGGERED；若用 `trading_days[0]` 作起点，会把样本内信号当成样本外首信号，使
+    40 个交易日的冷启动检查永远通过。设计 §7.3 S3 要求距 `trade_start`。
+    """
+    pre = [20180102 + index for index in range(5)]
+    oos = [20200102 + index for index in range(120)]
+    body = payload()
+    body["trading_days"] = pre + oos
+    body["equity_daily"] = [
+        {"trading_day": day, "nav": 1.0, "guard_state": "NORMAL", "paused": [], "active": 5}
+        for day in oos
+    ]
+    body["fold_ranges"] = [{"index": 0, "start": oos[0], "end": oos[-1]}]
+    body["stats"]["funnel"] = [
+        {"day": pre[1], "strategy": "A", "counts": {"TRIGGERED": 5}},  # 样本内信号
+        {"day": oos[45], "strategy": "A", "counts": {"TRIGGERED": 5}},  # 样本外首信号 +45
+    ]
+    result = evaluate_run(**body)
+    assert result["items"]["S3"]["status"] == FAIL, result["items"]["S3"]
+    assert "45" in result["items"]["S3"]["detail"]
+
+
 def test_s3_empty_fold_while_others_normal_fails() -> None:
     """某折整折无 TRIGGERED 而其他折正常 → 数据/状态缺陷特征（§7.4 第 11 条）。"""
     body = _three_fold_payload(

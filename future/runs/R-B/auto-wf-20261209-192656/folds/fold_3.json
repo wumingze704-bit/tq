@@ -1,0 +1,1 @@
+{"cache_key": "60fb164311689a076579920ba71b02884bfd92f161ac04573457fbf8099c5f00", "index": 3, "is_calmar": {"conservative": -0.29224017268961405, "normal": -0.39260883474542874, "aggressive": -0.2708084140362696}, "is_trades": 35, "is_trades_by_scale": {"conservative": 11, "normal": 20, "aggressive": 35}, "selected_scale": "aggressive"}

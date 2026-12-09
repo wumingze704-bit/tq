@@ -1,0 +1,35 @@
+# 决策用成本（设计 05-backtest-rollout.md §7.2）。[broker] 为使用者确认的徽商期货费率，
+# AI 不得修改；实际费率差异只写 state/costs_actual.toml（§7.9）。
+
+[broker]
+name = "徽商期货"
+fee_ratio = 0.0001                         # 单边手续费 = 成交额 × 0.0001（开仓、平昨各一次）
+fee_floor = "exchange"                     # 单边手续费不低于交易所标准
+close_today_mult = 3.0                     # 平今单边手续费 = 3 × 开仓单边手续费
+margin_add = 0.01                          # 保证金率 = 交易所保证金率 + 0.01
+confirmed = "使用者确认：手续费按成交额 0.01%，保证金为交易所标准 + 1%"   # 仅记录来源
+
+[default]
+slip_entry_ticks = 1
+slip_exit_ticks = 1
+slip_stop_ticks = 2
+slip_session_open_extra = 1                # 时段首根 K 线额外滑点
+fee_markup = 1.0                           # 在 [broker] 规则之上的额外倍数（保留 1.0）
+
+[scenario.base]
+slip_mult = 1
+fee_mult = 1.0
+margin_add_stress = 0.0
+
+[scenario.stress]
+slip_mult = 2
+fee_mult = 1.5
+margin_add_stress = 0.01                   # 模拟节假日与极端行情时交易所临时上调保证金
+
+[scenario.extreme]
+slip_mult = 3
+fee_mult = 2.0
+margin_add_stress = 0.02
+
+# 品种覆盖节（可选）：未列出的品种与值为 nan 的字段均按 [broker] 规则。
+# 字段：open_fee、close_fee、close_today_fee（元/手）、broker_margin_rate（比率）。

@@ -1018,11 +1018,19 @@ class BacktestEngine:
         )
         self.shadow.on_open_exits(bars, limits=limits, dt=int(self.current_dt))
         for product, pos in list(self.shadow.positions.items()):
+            state = self.shadow.stops.positions.get(str(product))
+            atr_now = (
+                self._risk_atr_value(str(product), state.risk_period) if state is not None else None
+            )
+            t_bars = self._t_bars_for(state) if state is not None else None
             self.shadow.on_bar(
                 product,
                 bars.get(pos.symbol),
                 limits.get(pos.symbol, (None, None)),
                 dt=int(self.current_dt),
+                atr_now=atr_now,
+                t_bars=t_bars,
+                next_trading_day=self._next_day(),
             )
 
     def _close_shadow_tail(self) -> None:
@@ -1784,6 +1792,9 @@ class BacktestEngine:
                 atr=float(signal.atr),
                 bar_datetime=int(signal.bar_datetime),
                 reason=reason,
+                risk_period=str(signal.risk_period),
+                scale=str(signal.scale),
+                ladder_step=signal.ladder_step,
             )
 
     def _facts(self, product: str, contract: str, row) -> OrderFacts:

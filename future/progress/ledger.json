@@ -176,7 +176,7 @@
         "id": "R-A",
         "strategy": "A",
         "batch": 1,
-        "status": "failed",
+        "status": "pending",
         "trials": 6,
         "prereg_commit": "7464149",
         "selected_scale": "normal",
@@ -213,7 +213,8 @@
             "data_end": 20260529,
             "pass": false,
             "sanity": "WARN",
-            "note": "D-69/DC-13 审查 PASS 后重跑：S3 PASS（样本外首信号 +1 日）、S7 PASS；S5 WARN（guard_halt_new 占 88%）、S8 WARN（11/2724）；指标与 D-69 作废运行逐项相同（确定性重放）",
+            "void": "D-72",
+            "note": "D-72（影子账本只按初始止损平仓 → 累计 R 结构性为负，HALT_NEW 恢复条件不可达，DC-14）修复后本运行作废，仍计 3 次试验；修复经 00 重新审查后重跑。原始结论：D-69/DC-13 审查 PASS 后重跑：S3 PASS（样本外首信号 +1 日）、S7 PASS；S5 WARN（guard_halt_new 占 88%）、S8 WARN（11/2724）；指标与 D-69 作废运行逐项相同（确定性重放）",
             "metrics": {
               "cagr": -0.023892336470767273,
               "max_dd": 0.133292458371299,
@@ -247,7 +248,8 @@
             "data_end": 20260529,
             "pass": null,
             "sanity": "WARN",
-            "note": "正式 wf（--scale auto，作业 r_b_wf_1209，2026-12-09 19:26 起）：selected_scale=aggressive；S5 WARN（IGNORE_OTHER_OWNER 98%）、S8 WARN（12/2436）；交易集中在 2020 年、折1 后无交易，待 Q4 漏斗诊断",
+            "void": "D-72",
+            "note": "正式 wf（--scale auto，作业 r_b_wf_1209，2026-12-09 19:26 起）：selected_scale=aggressive；S5 WARN（IGNORE_OTHER_OWNER 98%）、S8 WARN（12/2436）；交易集中在 2020 年、2020-08-07 策略连亏暂停后 1311 个交易日未恢复。Q4 排查发现影子账本只按初始止损平仓（940 笔中 867 笔 SHADOW_STOP、均值 -1.009R、累计最大 0.0R），恢复条件不可达 → D-72/DC-14，本运行作废，仍计 3 次试验，修复经 00 重新审查后重跑",
             "metrics": {
               "cagr": 0.002102279349152081,
               "max_dd": 0.07093148552933648,
@@ -691,6 +693,12 @@
       "id": "B-AUDIT-D65",
       "text": "D-65 修复（backtest/walkforward.py 新增 fold_cache_key、backtest/run.py 的 collect_fold_cache）触及决策范围，研究闸门要求重新发 00-排查-独立安全审查.txt 取得 PASS 后才能重跑 R-A。已重新审查并取得 PASS（audit.head=a484c91，progress/audits/AUDIT_20261207.md；决策范围自 a484c91 起为空），研究闸门恢复。另：wf 运行期间不得提交（缓存键含提交号，设计 §7.10 P12）",
       "status": "closed",
+      "owner": "user"
+    },
+    {
+      "id": "B-AUDIT-D72",
+      "text": "D-72（影子账本只按初始止损平仓，累计 R 结构性≈-1R/笔，HALT_NEW 与策略暂停的恢复条件不可达；DC-14）修改了 cta/stops.py、backtest/shadow.py、backtest/engine.py，属决策范围：研究闸门要求重新发 00-排查-独立安全审查.txt 取得 PASS 后才能重跑 R-A、R-B（audit.head=69de379 已过期）",
+      "status": "open",
       "owner": "user"
     },
     {

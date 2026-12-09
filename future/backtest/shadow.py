@@ -27,6 +27,7 @@ from cta.broker.sim import (
 from cta.config import Config
 from cta.guard import AccountGuard
 from cta.models import Bar
+from cta.stops import ContractMeta, StopManager
 from cta.universe import is_limit_locked
 
 #: 影子账本平仓原因（设计 §4.7）。
@@ -68,6 +69,9 @@ class ShadowPending:
     atr: float
     bar_datetime: int
     reason: str = ""
+    risk_period: str = "1h"
+    scale: str = "normal"
+    ladder_step: float | None = None
 
 
 @dataclass
@@ -84,6 +88,12 @@ class ShadowLedger:
     trades: list[dict] = field(default_factory=list)
     abandons: list[dict] = field(default_factory=list)
     blocked: list[dict] = field(default_factory=list)
+    #: 影子仓位的止损状态机（设计 §4.7：与真实持仓同一 §4.6 管理），与真实持仓互不影响。
+    stops: StopManager | None = None
+
+    def __post_init__(self) -> None:
+        if self.stops is None:
+            self.stops = StopManager(self.cfg)
 
     # -- 查询 ---------------------------------------------------------------
     def has(self, product: str) -> bool:
@@ -109,6 +119,9 @@ class ShadowLedger:
         atr: float,
         bar_datetime: int,
         reason: str = "",
+        risk_period: str = "1h",
+        scale: str = "normal",
+        ladder_step: float | None = None,
     ) -> bool:
         """登记一条被拒 `ENTRY` 的影子开仓；同一品种已有影子仓位或待开仓时忽略。"""
         product, symbol = str(product), str(symbol)
@@ -124,6 +137,9 @@ class ShadowLedger:
             atr=float(atr),
             bar_datetime=int(bar_datetime),
             reason=str(reason),
+            risk_period=str(risk_period),
+            scale=str(scale),
+            ladder_step=ladder_step,
         )
         return True
 
@@ -172,6 +188,31 @@ class ShadowLedger:
                 "entry", session_open=bool(session_open.get(product, False)), ticks=spec.price_tick
             )
             price = entry_fill_price(bar.open, item.direction, slip, spec.price_tick)
+            fee = float(
+                self.cost.roundtrip_fee(
+                    product, float(price), float(spec.multiplier), symbol=item.symbol
+                )
+            )
+            meta = ContractMeta(
+                price_tick=float(spec.price_tick),
+                multiplier=float(spec.multiplier),
+                roundtrip_fee=fee,
+            )
+            state = self.stops.on_shadow_fill(  # type: ignore[union-attr]
+                product=product,
+                symbol=item.symbol,
+                strategy=item.strategy,
+                direction=int(item.direction),
+                entry_price=float(price),
+                stop_dist=float(item.stop_dist),
+                atr_entry=float(item.atr),
+                meta=meta,
+                trading_day=int(bar.trading_day),
+                entry_time=int(dt or bar.datetime),
+                scale=item.scale,
+                risk_period=item.risk_period,
+                ladder_step=item.ladder_step,
+            )
             self.positions[product] = ShadowPosition(
                 strategy=item.strategy,
                 product=product,
@@ -180,7 +221,7 @@ class ShadowLedger:
                 entry_price=float(price),
                 entry_time=int(dt or bar.datetime),
                 entry_trading_day=int(bar.trading_day),
-                stop=float(price) - int(item.direction) * float(item.stop_dist),
+                stop=float(state.stop),
                 stop_dist=float(item.stop_dist),
                 r_money=float(item.stop_dist) * float(spec.multiplier),
                 multiplier=float(spec.multiplier),
@@ -199,18 +240,73 @@ class ShadowLedger:
         limits: tuple[float | None, float | None] = (None, None),
         *,
         dt: int = 0,
+        atr_now: float | None = None,
+        t_bars: int | None = None,
+        next_trading_day: int | None = None,
     ) -> list[dict]:
-        """每根 1H 检查影子持仓止损（设计 §7.1「成交」：入场根起、跳空按开盘价）。"""
+        """每根 1H 检查影子持仓止损（设计 §7.1「成交」：入场根起、跳空按开盘价）。
+
+        未触发止损时按 §4.6 更新影子仓位的止损（保本、吊灯、阶梯、时间止损；设计 §4.7 DC-14），
+        时间止损或节前处理返回离场原因时登记下一根开盘平仓。
+        """
         pos = self.positions.get(str(product))
         if pos is None or bar is None:
             return []
         hit = bar.low <= pos.stop if pos.direction > 0 else bar.high >= pos.stop
         if not hit:
+            self._manage_stop(
+                str(product),
+                bar,
+                atr_now=atr_now,
+                t_bars=t_bars,
+                next_trading_day=next_trading_day,
+            )
             return []
         spec: ContractSpec = self.spec_of(pos.symbol)  # type: ignore[operator]
         slip = self.cost.slip_ticks("stop", ticks=spec.price_tick)
         price = stop_fill_price(bar.open, pos.stop, pos.direction, slip, spec.price_tick)
         return self._close(str(product), price, dt or bar.datetime, int(bar.trading_day), SHADOW_STOP)
+
+    def _manage_stop(
+        self,
+        product: str,
+        bar: Bar,
+        *,
+        atr_now: float | None,
+        t_bars: int | None,
+        next_trading_day: int | None = None,
+    ) -> None:
+        """按 §4.6 更新影子仓位止损（设计 §4.7）：只向有利方向移动，返回值只用于离场原因。"""
+        state = self.stops.positions.get(product)  # type: ignore[union-attr]
+        pos = self.positions.get(product)
+        if state is None or pos is None or atr_now is None or not math.isfinite(float(atr_now)):
+            return
+        if float(atr_now) <= 0.0:
+            return
+        reason = self.stops.on_bar_close(  # type: ignore[union-attr]
+            Bar(
+                product=state.product,
+                period=bar.period,
+                datetime=bar.datetime,
+                trading_day=bar.trading_day,
+                open=bar.open,
+                high=bar.high,
+                low=bar.low,
+                close=bar.close,
+                volume=bar.volume,
+                open_oi=bar.open_oi,
+                close_oi=bar.close_oi,
+                contract=bar.contract,
+            ),
+            float(atr_now),
+            t_bars=t_bars,
+            next_trading_day=next_trading_day,
+        )
+        if reason:
+            # 时间止损 / 节前处理：与策略离场同一路径，下一根开盘平掉影子仓位（不反手）。
+            self.pending_exits[product] = int(pos.direction)
+            return
+        pos.stop = float(state.stop)
 
     def request_exit(self, strategy: str, product: str, direction: int) -> bool:
         """策略 `EXIT` 或反向 `ENTRY` 信号 → 下一次开盘平掉对应影子仓位（不反手）。"""
@@ -269,6 +365,7 @@ class ShadowLedger:
         pos = self.positions.pop(str(product), None)
         if pos is None:
             return []
+        self.stops.close(str(product))  # type: ignore[union-attr]
         is_today = int(trading_day) == int(pos.entry_trading_day)
         offset = "CLOSETODAY" if is_today else "CLOSE"
         commission = float(

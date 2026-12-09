@@ -231,6 +231,59 @@ class StopManager:
         self._confirm.pop(pos.product, None)
         return pos
 
+    # -- 影子账本（设计 §4.7：与真实成交同一 §4.6 管理） ----------------------
+    def on_shadow_fill(
+        self,
+        *,
+        product: str,
+        symbol: str,
+        strategy: str,
+        direction: int,
+        entry_price: float,
+        stop_dist: float,
+        atr_entry: float,
+        meta: ContractMeta,
+        trading_day: int = 0,
+        entry_time: int = 0,
+        scale: str = "normal",
+        risk_period: str = "1h",
+        ladder_step: float | None = None,
+    ) -> PositionState:
+        """影子仓位成交定止损（设计 §4.7）：与 `on_fill` 同一 `PositionState`，止损按 §4.6 管理。"""
+        entry = float(entry_price)
+        distance = float(stop_dist)
+        stop = stop_price_for(entry, distance, int(direction))
+        pos = PositionState(
+            product=str(product),
+            symbol=str(symbol),
+            strategy=str(strategy),
+            scale=str(scale),
+            direction=int(direction),
+            volume=1,
+            entry_price=entry,
+            entry_time=int(entry_time),
+            entry_trading_day=int(trading_day),
+            entry_atr=float(atr_entry),
+            initial_stop=stop,
+            stop=stop,
+            risk_period=str(risk_period),
+            ladder_step=ladder_step,
+            ladder_stop=None,
+            r_price=distance,
+            r_money=self.r_money(distance, meta),
+            mfe_price=entry,
+            mae_price=entry,
+            bars_held=0,
+            phase=INITIAL,
+            phase_before_roll="",
+            signal_id=f"shadow:{strategy}:{product}:{int(entry_time)}",
+        )
+        self.positions[pos.product] = pos
+        self._meta[pos.product] = meta
+        self._atr_now[pos.product] = float(atr_entry)
+        self._confirm.pop(pos.product, None)
+        return pos
+
     # -- 1H 结算：保本、吊灯、时间止损、节前处理 -----------------------------
     def on_bar_close(
         self,

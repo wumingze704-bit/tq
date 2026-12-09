@@ -115,3 +115,28 @@ stop_buffer_atr = 0.25
 - 信号计数来源：诊断运行 → `runs/diag/normal-diagnostic-20261205-230441-Bcopy`（kind = diagnostic，trials = 0，不属于本轮 runs），
   统计落档 `progress/probe/round_freq_B_20261205.json`。
 - 72 × 33.8333 = 2436（取整）。该测算值 ≥ 100。
+
+## 10. 2026-12-10 正式 wf（运行作废：D-72）
+
+- 运行：`runs/R-B/auto-wf-20261209-192656`（`--scale auto --mode wf --cost base`；后台作业 `r_b_wf_1209`，
+  2026-12-09 19:26 启动，status=done、exit 0）；`trials += 3`（`trials_used` 33 → 36）。
+- 逐折尺度：折0 conservative、折1 conservative、折2 aggressive、折3 aggressive、折4 conservative、
+  折5 aggressive、折6 aggressive、折7 conservative、折8 normal、折9 aggressive、折10 aggressive、折11 aggressive；
+  `selected_scale = aggressive`（设计 §5.14：进入模拟/影子/实盘时激进一律降为正常）。
+- `sanity.json`：`verdict = WARN`。S1 PASS、S2 PASS、S3 PASS（样本外首信号 +1 日）、S4 PASS（最长非 NORMAL 1311 个交易日）、
+  S5 WARN（`IGNORE_OTHER_OWNER` 占 98%，5647 条）、S6 PASS、S7 PASS、S8 WARN（12 / 2436 = 0.00）。
+- 样本外指标（base 成本，**样本外回测，不代表未来收益**）：CAGR 0.21%、最大回撤 7.09%、Calmar 0.030、Sharpe 0.099、
+  PF 1.088、胜率 41.67%、盈亏比 1.523、笔数 12、`exp_r` 0.223、成本占毛利 4.22%。
+  12 笔全部发生在 2020 年（折 0 8 笔、折 1 4 笔），2020-08-07 之后无成交。
+- Q4 漏斗诊断（S8 < 0.6）：
+  - 2020-08-07 权益 38226（回撤 7.09%）进入 `CAUTION`，同日策略 B 因**连续 6 笔亏损**被暂停；此后至 2025-12-31
+    共 1311 个交易日 `guard_state = CAUTION`、`paused = ["B"]`，再无成交。恢复条件是「影子累计 ≥ +2R」。
+  - 影子账本 940 笔：`SHADOW_STOP` 867、`SHADOW_END` 61、`SHADOW_EXIT` 12；仅 16 笔为正，均值 **-1.009R**；
+    暂停后 848 笔累计 R 从未 > 0（最大 0.0，最小 -957.37）。
+  - 结论：影子仓位只按**初始止损**平仓，有利方向到 1.5R/2.5ATR 以上也不上移止损，任何使用保本/吊灯/阶梯止损的
+    策略在影子账本中都会以 -1R 收场——恢复条件结构性不可达（规则页 Q5、设计 §7.10 P2/P4）。同一运行 12 笔真实成交中
+    5 笔 `mfe_r ≥ 1.5`，按初始止损口径这 5 笔都会变成 -1R（真实 +2.68R → 初始止损口径 -11.7R）。
+  - 记 **D-72**（OPEN → 设计变更 **DC-14**：影子仓位止损按 §4.6 与真实持仓同一状态机管理）。
+- 处理：本运行按 D-72 **作废**（`void = "D-72"`，仍计 3 次试验），**不作判定**；修复触及决策范围，
+  研究闸门要求重新发 `00-排查-独立安全审查.txt` 取得 PASS 后重跑本轮正式 wf（trials += 3）。
+

@@ -146,6 +146,78 @@ def test_halt_recovery_waits_for_cooldown_and_positive_shadow_r() -> None:
     assert guard.shadow_r_since_halt == 0.0
 
 
+def test_shadow_stop_trails_to_breakeven_and_never_retreats() -> None:
+    """影子仓位的止损按 §4.6 管理（设计 §4.7、DC-14）：1.5R 后保本、吊灯只向有利方向移动。
+
+    只按初始止损平仓时，有利方向走到 1.5R 以上的影子交易会在回撤后仍以 -1R 离场，
+    使「影子累计 > 0R / ≥ +2R」的恢复条件不可达（Q5、P2/P4）。
+    """
+    book, guard = ledger()
+    halt_guard(guard)
+    days = trading_days()
+    assert book.submit(
+        strategy="SC",
+        product=PRODUCT,
+        symbol=SYMBOL,
+        direction=1,
+        ref_price=3001.0,
+        stop_dist=20.0,
+        atr=10.0,
+        bar_datetime=ns(f"{days[0].isoformat()} 09:00"),
+    )
+    entry = bar(days[0], "10:00", open_=3000.0, high=3005.0, low=2995.0, close=3002.0)
+    book.on_open({SYMBOL: entry}, session_open={PRODUCT: False}, dt=entry.datetime)
+    pos = book.position_of(PRODUCT)
+    assert pos is not None
+    assert pos.stop == pytest.approx(2981.0)  # 3000 开盘 + 1 跳滑点，止损距离 20
+    # 有利方向到 +2R（MFE 3040）→ 保本/吊灯把止损上移，且入场根不触发
+    up = bar(days[0], "11:00", open_=3002.0, high=3040.0, low=3000.0, close=3038.0)
+    book.on_bar(PRODUCT, up, dt=up.datetime, atr_now=10.0)
+    assert book.position_of(PRODUCT) is not None
+    assert pos.stop > 2981.0
+    raised = pos.stop
+    # 回撤但未触止损 → 止损不回退
+    down = bar(days[1], "09:00", open_=3030.0, high=3032.0, low=3020.0, close=3025.0)
+    book.on_bar(PRODUCT, down, dt=down.datetime, atr_now=10.0)
+    assert book.position_of(PRODUCT) is not None
+    assert pos.stop >= raised
+    # 跌回保本价 → 以保本附近（正 R）离场，而不是 -1R
+    back = bar(days[1], "10:00", open_=3005.0, high=3006.0, low=2999.0, close=3000.0)
+    book.on_bar(PRODUCT, back, dt=back.datetime, atr_now=10.0)
+    assert book.position_of(PRODUCT) is None
+    assert len(book.trades) == 1
+    assert book.trades[0]["exit_reason"] == SHADOW_STOP
+    assert book.trades[0]["r_multiple"] > -0.5
+    assert guard.shadow_r_since_halt == pytest.approx(book.trades[0]["r_multiple"])
+
+
+def test_shadow_time_stop_closes_at_next_open() -> None:
+    """影子仓位沿用真实持仓的时间止损 T（设计 §4.6、§4.7 DC-14）。"""
+    book, guard = ledger()
+    halt_guard(guard)
+    days = trading_days()
+    assert book.submit(
+        strategy="SC",
+        product=PRODUCT,
+        symbol=SYMBOL,
+        direction=1,
+        ref_price=3001.0,
+        stop_dist=20.0,
+        atr=10.0,
+        bar_datetime=ns(f"{days[0].isoformat()} 09:00"),
+    )
+    entry = bar(days[0], "10:00", open_=3000.0, high=3005.0, low=2995.0, close=3002.0)
+    book.on_open({SYMBOL: entry}, session_open={PRODUCT: False}, dt=entry.datetime)
+    for clock in ("11:00", "13:30"):
+        flat = bar(days[0], clock, open_=3002.0, high=3004.0, low=2998.0, close=3001.0)
+        book.on_bar(PRODUCT, flat, dt=flat.datetime, atr_now=10.0, t_bars=2)
+    assert PRODUCT in book.pending_exits
+    nxt = bar(days[1], "09:00", open_=3001.0, high=3003.0, low=2999.0, close=3002.0)
+    book.on_open_exits({SYMBOL: nxt}, dt=nxt.datetime)
+    assert book.position_of(PRODUCT) is None
+    assert book.trades and book.trades[0]["exit_reason"] == SHADOW_EXIT
+
+
 def test_halt_without_shadow_profit_stays_halted() -> None:
     """影子账本无正 R 时 HALT_NEW 不得自动恢复（设计 §4.7）。"""
     _book, guard = ledger()

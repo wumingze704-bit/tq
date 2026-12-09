@@ -1,7 +1,7 @@
 {
   "project": "cta-futures",
   "schema_version": 2,
-  "updated": "2026-12-09",
+  "updated": "2026-12-10",
   "setup_done": true,
   "stage": "research",
   "halt_reason": "",
@@ -170,7 +170,7 @@
   },
   "research": {
     "trial_budget": 100,
-    "trials_used": 33,
+    "trials_used": 36,
     "rounds": [
       {
         "id": "R-A",
@@ -235,10 +235,34 @@
         "strategy": "B",
         "batch": 1,
         "status": "in_progress",
-        "trials": 0,
+        "trials": 3,
         "prereg_commit": "e42c67b",
-        "selected_scale": "",
-        "runs": []
+        "selected_scale": "aggressive",
+        "runs": [
+          {
+            "dir": "runs/R-B/auto-wf-20261209-192656",
+            "kind": "wf",
+            "trials": 3,
+            "cost": "base",
+            "data_end": 20260529,
+            "pass": null,
+            "sanity": "WARN",
+            "note": "正式 wf（--scale auto，作业 r_b_wf_1209，2026-12-09 19:26 起）：selected_scale=aggressive；S5 WARN（IGNORE_OTHER_OWNER 98%）、S8 WARN（12/2436）；交易集中在 2020 年、折1 后无交易，待 Q4 漏斗诊断",
+            "metrics": {
+              "cagr": 0.002102279349152081,
+              "max_dd": 0.07093148552933648,
+              "calmar": 0.029638168909949043,
+              "sharpe": 0.09948193554938481,
+              "pf": 1.0876248823654697,
+              "win_rate": 0.4166666666666667,
+              "payoff": 1.5226748353116577,
+              "trades": 12,
+              "cost_ratio": 0.04223819972671866,
+              "exp_r": 0.22305794616138944
+            },
+            "gen": 2
+          }
+        ]
       },
       {
         "id": "R-G",

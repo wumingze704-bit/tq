@@ -720,6 +720,8 @@
   提交 `247e885`。
 - 注：本会话中一次 PowerShell `Set-Content -Encoding UTF8` 回写导致两个文件中文乱码，已整体重写修正（内容不变），
   复核后测试与规则检查均全绿；后续不再用该方式改写 UTF-8 源码。
+
+
 - 推送（19:50 后已离开禁网窗口）：`origin/develop` 与 `tokyo-mirror/develop` 均为 `d24a612`（`git ls-remote` 核实）。
 - 作业观察（19:55）：回测子进程 CPU 约 50 分钟（单核满载），`runs/R-A/auto-wf-20261206-190342/` 仍为空 ——
   `backtest.run` 在数据准备完成后才 `allocate_run_dir`，说明仍在首个样本内回测阶段；作业可续跑（fold 缓存）。
@@ -908,4 +910,24 @@
 - 判定：R-A **failed**（压力 PF 0.029、盈亏比 0.329、胜率 18.18%、笔数 11，全部低于 §7.5 趋势类门槛）；
   不设变体。记录写入 `progress/rounds/R-A.md` §12 与 `progress/reviews.md`。
 - 下一步：按第四节处理 R-B（预登记 `e42c67b`，预期笔数 2436），试验预算 33 + 3 = 36 ≤ 93。
+
+
+## 2026-12-10 07:12 研究阶段会话（R-B 正式 wf 接收 → Q4 发现 D-72 → DC-14 修复）
+
+- 开场：北京时间 07:12（不在 K12 运维窗口）；`check_environment.py` → ready（3.11.9 / 3.10.6）；
+  凭据可用（未打印）；工作区仅有上一会话遗留的 `runs/R-B/auto-wf-20261209-192656/` → 原样提交 `f6ddda3`。
+- 机械复核基线：`pytest tests -q` **648 passed**（job `checks_1210b`；首次 `checks_1210` 未带 UTF-8 出现 40 个已知编码假失败）；
+  `check_rules` 0/0/0；`verify_progress` V1~V23 PASS。
+- 研究闸门（`69de379..HEAD` 决策范围为空）通过 → 接收 R-B 正式 wf（`r_b_wf_1209`，exit 0）：
+  `trials += 3`（33 → 36）、`selected_scale = aggressive`、sanity WARN（S5 98%、S8 12/2436），提交 `074504f`。
+- Q4 排查（S8 = 0.00）：2020-08-07 策略 B 连续 6 笔亏损暂停、CAUTION 持续 1311 个交易日；影子账本 940 笔中
+  867 笔 `SHADOW_STOP`、均值 -1.009R、暂停后累计 R 从未 > 0 → **D-72**（影子账本只按初始止损平仓，
+  HALT_NEW/策略暂停的恢复条件结构性不可达，违反 Q5、§7.10 P2/P4）。
+- 修复与设计变更：**DC-14**（影子仓位止损按 §4.6 与真实持仓同一状态机管理）；`cta/stops.py::on_shadow_fill`、
+  `backtest/shadow.py` 独立 StopManager + 逐根止损更新、`backtest/engine.py` 传入 `atr_now`/`t_bars`/`next_trading_day`
+  与信号的 `risk_period`/`scale`/`ladder_step`；新增 2 个回归测试。提交 `f4bade0`，D-72 CLOSED。
+- 修复后复核：`pytest tests -q` **650 passed**（job `checks_1210c`）；`check_rules` 0/0/0；`verify_progress` V1~V23 PASS。
+- 影响：R-B 运行作废（`void = D-72`，不作判定）；R-A 判定作废、状态改回 pending（`runs/R-A/auto-wf-20261208-190439`
+  标 `void = D-72`）；`trials_used` 保持 36。研究闸门过期，登记 `B-AUDIT-D72`（owner=user）。
+- 下一步：使用者发 `00-排查-独立安全审查.txt` 取得 PASS，然后发 `0` 重跑 R-A、R-B。
 

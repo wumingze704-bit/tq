@@ -1786,3 +1786,60 @@ Q3 sanity 生成与 S1~S8 逻辑未改动；P12（fold 缓存键）未改动；P
   失败原因不属于风险标尺可解释的情形，不设 R-A-V1。
 - 无新缺陷；未作废任何判定（唯一作废运行仍是 D-69 的 `auto-wf-20261207-200839`）。
 
+
+## 2026-12-10 研究阶段会话：R-B 正式 wf 接收 → Q4 排查发现 D-72 → DC-14 修复
+
+- 开场检查：北京时间 07:12（不在 K12 的 18:55–19:35 运维窗口内）；`check_environment.py` → ready
+  （Python 3.11.9 / TqSdk 3.10.6，module_path 在 `future/.venv`）；凭据可用（只判存在性，未打印）；
+  ledger schema_version=2、migration.done=true；`progress/approvals/` 无改动。
+- git：HEAD `8321ae5`，工作区只有上一会话遗留的未跟踪运行目录 `runs/R-B/auto-wf-20261209-192656/`
+  → 原样提交 `f6ddda3`（`future: 接收未提交改动（r_b_wf_1209 作业输出）`），未覆盖、未丢弃。
+- 后台作业：`r_b_wf_1209` status=done、exit 0（2026-12-09 19:26 启动）。
+- 机械复核（HEAD `8321ae5` ≠ `last_green_commit` `d161a6a`，全量重跑；首次 `checks_1210` 因未带
+  `PYTHONUTF8=1` 出现 40 个已知编码假失败，带 UTF-8 的 `checks_1210b` 全绿）：
+
+| 命令 | 结果 |
+| --- | --- |
+| `pytest tests -q`（job `checks_1210b`，900 s） | **648 passed**（137.80 s，0 failed / 0 xfail；修复前基线） |
+| `pytest tests -q`（job `checks_1210c`，修复后） | **650 passed**（115.57 s，0 failed / 0 xfail） |
+| `scripts/check_rules.py` | 违规 0 条，PENDING 0 条，警告 0 条 |
+| `scripts/verify_progress.py` | V1~V23 全部 PASS，FAILURES 0 |
+
+- 研究闸门（R-B）：`audit.verdict = PASS`、`audit.head = 69de379`，`git diff --name-only 69de379 HEAD`
+  在决策范围内为空 → 通过，随即接收 R-B 正式 wf 并记录（`074504f`，`trials_used` 33 → 36）。
+
+### R-B 正式 wf 与 Q4 排查
+
+- 运行 `runs/R-B/auto-wf-20261209-192656`（`--scale auto`）：`selected_scale = aggressive`，sanity **WARN**
+  （S5 `IGNORE_OTHER_OWNER` 98%；S8 12 / 2436 = 0.00）；样本外 12 笔全部在 2020 年（**样本外回测，不代表未来收益**）。
+- 漏斗：2020-08-07 权益 38226（回撤 7.09%）进入 CAUTION，同日策略 B 因连续 6 笔亏损被暂停；此后 1311 个交易日
+  `paused = ["B"]`。恢复条件是「影子累计 ≥ +2R」，但影子账本 940 笔中 867 笔为 `SHADOW_STOP`、仅 16 笔为正、
+  均值 **-1.009R**、暂停后 848 笔累计 R 从未 > 0（最大 0.0，最小 -957.37）。
+- **D-72（CLOSED，提交 `f4bade0`）**：影子仓位只按初始止损平仓，不走 §4.6 的保本/吊灯/阶梯/时间止损，
+  有利方向走到 1.5R 以上也不上移止损 → 任何使用追踪止损的策略在影子账本中必然≈-1R/笔，恢复条件结构性不可达
+  （规则页 Q5、设计 §7.10 P2/P4；设计 §4.7 的原意是「按与真实成交相同」的规则开平仓）。复现方式：
+  `runs/R-B/auto-wf-20261209-192656/folds/oos.json` 的 `stats.shadow_trades` 统计（`logs/tmp/rb_inspect3.py`）；
+  同一运行 12 笔真实成交中 5 笔 `mfe_r ≥ 1.5`，按初始止损口径会从真实 +2.68R 变成 -11.7R（`logs/tmp/rb_real_vs_shadow.py`）。
+- 修复：`cta/stops.py::StopManager.on_shadow_fill`（与 `on_fill` 同一 PositionState 构造）+ `backtest/shadow.py`
+  持有独立 `StopManager`（`_manage_stop` 在未触发止损的每根 1H 结算时更新保本/吊灯/阶梯，时间止损与节前处理登记下一根开盘平仓）
+  + `backtest/engine.py::_run_shadow` 传入 `atr_now`、`t_bars`、`next_trading_day`，`_shadow_rejections` 透传
+  `risk_period`/`scale`/`ladder_step`。新增回归 `tests/test_shadow_ledger.py::test_shadow_stop_trails_to_breakeven_and_never_retreats`、
+  `::test_shadow_time_stop_closes_at_next_open`。
+- 设计变更 **DC-14**（`progress/decisions.md`）：影子仓位止损按 §4.6 与真实持仓同一状态机管理；
+  `02-risk.md` §4.7 同步。不涉及规则页第四节不可变约束，§7.4/§7.5 门槛与试验预算不变。
+
+### 影响与状态
+
+- `runs/R-B/auto-wf-20261209-192656` 标 `void = "D-72"`（仍计 3 次试验），**不作判定**；R-B 保持 in_progress。
+- R-A 的 HALT_NEW 与本缺陷同源（1414 个交易日未恢复），§12 判定依据受影响 → R-A 改回 `pending`，
+  `runs/R-A/auto-wf-20261208-190439` 标 `void = "D-72"`（``trials_used`` 不变）。
+- 研究闸门过期：`audit.head = 69de379`，决策范围自该提交起已有 D-72 的改动 → 登记 blocker `B-AUDIT-D72`
+  （owner=user）；重新发 `00-排查-独立安全审查.txt` 取得 PASS 后才能重跑 R-A、R-B。
+- 设计一致性：§4.6 状态机（保本 1.5R、吊灯 2.5×ATR、阶梯 k ≥ 2、T 恒为 1H 根数）、§4.7 状态迁移与恢复条件、
+  §7.1 撮合顺序（下一根开盘 → 用该根 high/low 检查止损）均未改动门槛，只是把影子仓位接入同一止损状态机。
+- TqSdk 口径：本次未改动任何 TqSdk 相关代码（无 `cta/broker/`、`cta/data/` 变更），K1~K16 不涉及。
+- 量化口径（Q1）：P2/P4（状态机在回测中的恢复路径）、P19（盯市时点不变）、P30（无未来函数：止损更新在 K 线结算后作用于下一根）；
+  Q5 由本修复满足；sanity 口径未改动。
+- 数字核对：940 / 867 / 61 / 12 / -1.009R / 848 / -957.37 / 1311 均来自 `runs/R-B/auto-wf-20261209-192656/folds/oos.json`
+  与 `sanity.json`；样本外 12 笔与 metrics.json 一致。
+

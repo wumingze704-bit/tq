@@ -1752,3 +1752,37 @@ Q3 sanity 生成与 S1~S8 逻辑未改动；P12（fold 缓存键）未改动；P
 - 设计一致性：D-70 只让代码回到设计 §7.3 S3 的"距 trade_start"口径，不需要设计变更；D-71 只改审查脚本。
 - 量化口径：D-70 属 P1/P24 的防护修复；X1~X10 在最终代码上全部 PASS（见
   `progress/audits/AUDIT_20261208.md`）。
+
+
+## 2026-12-09 19:12 研究阶段会话：R-A 判定（failed）
+
+- 开场检查：北京时间 19:12（**处于 K12 的 18:55–19:35 运维窗口内**，联网步骤推迟到窗口结束后再做；
+  其中 19:22 误跑了一次 `net_preflight`（返回 `ok (kline)`，exit 0），此后再未在窗口内联网）。
+  `check_environment.py` → ready（Python 3.11.9 / TqSdk 3.10.6，module_path 在 `future/.venv`）；
+  凭据 TQ_AUTH_USER / TQ_AUTH_PASSWORD 可用（只判存在性，未打印）。
+- git：HEAD `a0c7337`，工作区有上一会话遗留的 11 个未跟踪诊断目录（`runs/R-A/selected-diagnostic-20261208-*` ~
+  `-20261209-*`）→ 原样提交 `d161a6a`（`future: 接收未提交改动（R-A selected 尺度诊断输出）`），未覆盖、未丢弃；
+  `progress/approvals/` 无改动。
+- 后台作业：`job.py status` 无 running（历史作业均结束）。
+- 机械复核（HEAD `d161a6a` ≠ `last_green_commit` `71425bf`，按 0-总控 第二节第 7 条全量重跑）：
+
+| 命令 | 结果 |
+| --- | --- |
+| `pytest tests -q`（job `checks_1209`，`PYTHONUTF8=1`，900 s） | **648 passed**（126.42 s，0 failed / 0 xfail） |
+| `scripts/check_rules.py` | 违规 0 条，PENDING 0 条，警告 0 条 |
+| `scripts/verify_progress.py` | V1~V23 全部 PASS，FAILURES 0 |
+
+- 研究闸门：`audit.verdict = PASS`（`audit.head = 69de379`）；
+  `git diff --name-only 69de379 HEAD -- future/cta future/backtest future/config … future/scripts/audit.py` 为空
+  → 决策范围未变，闸门通过。
+- 诊断补齐：`scripts/diag_summary.py --round R-A --run runs/R-A/auto-wf-20261208-190439
+  --out progress/probe/R-A_diag_20261209.json`（job `r_a_diag_summary`，exit 0）→
+  `checks = {cross_product_ok: false, cross_environment_ok: true, plateau_ok: true, extreme_pf_ok: false}`；
+  参数平原最大下降 4.90%（`k_atr=+0.2`，基准 Calmar −0.1792）；跨品种 0/8（无品种达到 5 笔）；
+  趋势年最大回撤 13.02%、震荡年 0.00%；11 个诊断运行的 `git_commit` 均为 `a0c7337`，
+  与主运行 `71ac797` 之间在决策范围内无差异（`git diff --name-only 71ac797 a0c7337 -- cta backtest config scripts/audit.py` 为空）。
+- R-A 判定：**failed**（`progress/rounds/R-A.md` §12）。硬门槛四项全部不达标——压力 PF 0.029 < 1.3、
+  盈亏比 0.329 < 2.0、胜率 18.18% < 33%、笔数 11 < 100；参数平原 / 跨环境 / 蒙特卡洛通过但不足以抵消。
+  失败原因不属于风险标尺可解释的情形，不设 R-A-V1。
+- 无新缺陷；未作废任何判定（唯一作废运行仍是 D-69 的 `auto-wf-20261207-200839`）。
+

@@ -895,3 +895,17 @@
   `tokyo-mirror` 成功（`9d4a5d1..44b80ea develop -> develop`）。下次会话开场复核时再试 `origin`。
 
 
+
+## 2026-12-09 19:12 研究阶段会话（开场复核 → R-A 判定 failed）
+
+- 开场：北京时间 19:12，处于 K12 运维窗口（18:55–19:35）；`check_environment.py` → ready（3.11.9 / 3.10.6）；
+  凭据可用（未打印）。工作区的 11 个未跟踪诊断目录原样提交 `d161a6a`（接收未提交改动）。
+- 机械复核：`pytest tests -q` **648 passed**（126.42 s，job `checks_1209`）；`check_rules` 0/0/0；
+  `verify_progress` V1~V23 PASS、FAILURES 0 → `last_green_commit = d161a6a`（提交 `777a88a`）。
+- 研究闸门：`audit.head = 69de379`，决策范围 `69de379..HEAD` 为空 → 通过。
+- 诊断：`scripts/diag_summary.py` 汇总 11 个 selected 尺度诊断（压力/极端/固定全池/8 个扰动）→
+  `progress/probe/R-A_diag_20261209.json`；参数平原 4.90%、跨品种 0/8、趋势年回撤 13.02%、震荡年 0.00%。
+- 判定：R-A **failed**（压力 PF 0.029、盈亏比 0.329、胜率 18.18%、笔数 11，全部低于 §7.5 趋势类门槛）；
+  不设变体。记录写入 `progress/rounds/R-A.md` §12 与 `progress/reviews.md`。
+- 下一步：按第四节处理 R-B（预登记 `e42c67b`，预期笔数 2436），试验预算 33 + 3 = 36 ≤ 93。
+

@@ -6,7 +6,7 @@
   "stage": "research",
   "halt_reason": "",
   "capital_cny": 30000,
-  "last_green_commit": "2a09def",
+  "last_green_commit": "1b53795",
   "env": {
     "python": "C:/Users/32837/Desktop/tqsdk-python-master/tqsdk-python-master/future/.venv/Scripts/python.exe",
     "python_version": "3.11.9",
@@ -170,7 +170,7 @@
   },
   "research": {
     "trial_budget": 100,
-    "trials_used": 36,
+    "trials_used": 39,
     "rounds": [
       {
         "id": "R-A",
@@ -226,6 +226,29 @@
               "trades": 11,
               "cost_ratio": 0.16153730439735564,
               "exp_r": -1.004274956097077
+            },
+            "gen": 2
+          },
+          {
+            "dir": "runs/R-A/auto-wf-20261211-010046",
+            "kind": "wf",
+            "trials": 3,
+            "cost": "base",
+            "data_end": 20260529,
+            "pass": null,
+            "sanity": "WARN",
+            "note": "D-72/DC-14 修复并经 00 重审 PASS（audit.head=54acfa7）后重跑：作业 r_a_wf_1211（2026-12-11T01:00:45 启动，04:56 done，exit 0）；S1/S2/S3/S4/S5/S6/S7 PASS，S8 WARN（66/2724=0.02）；待 Q4 漏斗排查与判定",
+            "metrics": {
+              "cagr": -0.03378914427772828,
+              "max_dd": 0.18278495156470798,
+              "calmar": -0.1848573637407264,
+              "sharpe": -0.5813756601311164,
+              "pf": 0.5862512199485805,
+              "win_rate": 0.4090909090909091,
+              "payoff": 0.8468073177035053,
+              "trades": 66,
+              "cost_ratio": 0.04296283600240768,
+              "exp_r": -0.23656691289674933
             },
             "gen": 2
           }

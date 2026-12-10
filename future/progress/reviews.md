@@ -1910,7 +1910,7 @@ Q3 sanity 生成与 S1~S8 逻辑未改动；P12（fold 缓存键）未改动；P
 
 ## 2026-12-10 独立审查（00）：D-73 影子账本 1R 金额口径
 
-- **D-73（OPEN，决策范围 `backtest/shadow.py`）**：影子仓位的 `r_money` 仍按 `stop_dist × multiplier`
+- **D-73（CLOSED，提交 `54acfa7`；决策范围 `backtest/shadow.py`）**：影子仓位的 `r_money` 仍按 `stop_dist × multiplier`
   计算（`backtest/shadow.py:on_open`），而真实持仓按设计 §4.6「1R 金额」
   `(R + slip_stop_ticks × price_tick) × multiplier + roundtrip_fee` 计算（`cta/stops.py:r_money`，
   由 `on_fill` 写入）。同一成交价与止损距离下，影子 R 倍数的分母比真实持仓小（示例：200 vs 232.004），
@@ -1921,13 +1921,16 @@ Q3 sanity 生成与 S1~S8 逻辑未改动；P12（fold 缓存键）未改动；P
 - 修复：`backtest/shadow.py:on_open` 用 `state.r_money`（`StopManager.on_shadow_fill` 按 §4.6 写入）。
 - 影响：R-A、R-B 的运行已因 D-72 作废且轮次为 pending，本缺陷不新增作废；修复触及决策范围，
   研究闸门需在本轮审查取得 PASS 后恢复。
+- 验证：`tests/test_shadow_ledger.py` 7 passed；全量 `pytest tests -q` 652 passed；
+  `scripts/check_rules.py` 0/0/0；`scripts/verify_progress.py` FAILURES 0；最终 `audit.py --all`
+  `runs/diag/audit-20261211-002545` X1~X10 全 PASS。**CLOSED（`54acfa7`）**。
 
 
 
 
 ## 2026-12-10 独立审查（00）：D-74 X3 未检查 E 排名
 
-- **D-74（OPEN，决策范围 `scripts/audit.py`）**：00-排查 X3 要求「截断到 d，重算 d 及之前的 Regime、交易池、
+- **D-74（CLOSED，提交 `54acfa7`；决策范围 `scripts/audit.py`）**：00-排查 X3 要求「截断到 d，重算 d 及之前的 Regime、交易池、
   E_ref、ry、**E 排名**」；`scripts/audit.py:check_x3/_compare_prefix` 只比较 `_regime`、`_term_effective`（ry）、
   `universe_history` 与 `equity_daily`（净值/E_ref 可由净值前缀推出），**未比较策略 E 的周排名**
   （`XSMomStrategy._long_rank/_short_rank/_momentum`）。E 排名是 §5.7、§7.1 的日终输入（规则页 Q6、P26），
@@ -1936,3 +1939,6 @@ Q3 sanity 生成与 S1~S8 逻辑未改动；P12（fold 缓存键）未改动；P
   `_rank_prefix_mismatch` 不存在）。
 - 修复：`scripts/audit.py` 增加 E 排名记录与截断前缀比较；X3 在同一组 5 个截断日上对 E 排名逐周比较。
 - 影响：不改变任何已判定的运行（R-A/R-B 已作废、轮次 pending）；修复触及决策范围，研究闸门需本轮 PASS。
+- 验证：`tests/test_audit.py` 4 passed；`audit.py --checks X3` → `runs/diag/audit-20261210-235914`
+  （17 品种、206 周、5 个截断日，PASS）；最终 `audit.py --all` → `runs/diag/audit-20261211-002545`
+  （X3 PASS，`e_rank_bad = []`）。**CLOSED（`54acfa7`）**。

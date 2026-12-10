@@ -1,0 +1,43 @@
+[
+  {
+    "id": "X3",
+    "status": "PASS",
+    "detail": "截断不变：5 个截断日的 Regime、交易池、E_ref、ry、E 排名与净值在 d 及之前逐项一致",
+    "data": {
+      "products": [
+        "c",
+        "m",
+        "RM"
+      ],
+      "days": [
+        20230130,
+        20230210,
+        20240923,
+        20250821,
+        20260127
+      ],
+      "bad": [],
+      "e_rank_products": [
+        "FG",
+        "MA",
+        "RM",
+        "SA",
+        "SR",
+        "TA",
+        "bu",
+        "c",
+        "cs",
+        "eg",
+        "fu",
+        "hc",
+        "l",
+        "m",
+        "pp",
+        "rb",
+        "v"
+      ],
+      "e_rank_weeks": 206,
+      "e_rank_bad": []
+    }
+  }
+]

@@ -1901,6 +1901,13 @@ class BacktestEngine:
                             reason=EXIT_GUARD,
                         )
                     )
+            # 设计 §4.7：FLATTEN 的全部平仓完成后进入 LOCKED，`bt_lock_days` 后模拟人工复位。
+            # 无持仓（或平仓已成交）且无挂单时立即完成迁移；否则回测会在一次回撤后永久停止开仓。
+            still_open = any(
+                pos.phase in OPEN_PHASES for pos in self.stops.positions.values()
+            )
+            if not still_open and not self.broker.pending_intents():
+                self.guard.on_flat_done()
 
     def _trading_days_of(self, product: str) -> list[int]:
         """该品种在事件时间线中的交易日（升序，供规则 7 的回看窗口使用）。"""

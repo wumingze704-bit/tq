@@ -885,4 +885,32 @@ def test_roll_updates_margin_reservation(tmp_path: Path) -> None:
     assert engine.state.held[PRODUCT].margin == pytest.approx(expected)
 
 
+def test_flatten_reaches_locked_and_sim_reset_allows_new_entries(tmp_path: Path) -> None:
+    """FLATTEN 无持仓时进入 LOCKED，`bt_lock_days` 后模拟复位并恢复开仓（设计 §4.7、§7.10 P3/Q5）。
+
+    D-75 回归：引擎曾只在 FLATTEN 时登记平仓，从不调用 `on_flat_done()`，
+    导致 LOCKED 与模拟复位在回测中不可达，FLATTEN 后永久停止开仓。
+    """
+    days = trading_days(count=30)
+    days_int = [day_int(day) for day in days]
+    frame = bars_frame(days, OLD)
+    store = make_store(tmp_path, {OLD: frame}, rolls_frame(days))
+    script = {(days_int[25], "09:00"): "ENTRY", (days_int[26], "09:00"): "EXIT"}
+    strategy = ScriptedStrategy(CFG, script=script)
+    engine = BacktestEngine(
+        CFG,
+        store,
+        [strategy],
+        cost=CostModel(CFG.costs, "base", store.load_contracts()),
+        data_end=days_int[-1],
+        no_universe=True,
+    )
+    # 风控峰值抬高到 1.25 → 首日盯市回撤 20% ≥ flatten_dd（18%），触发 FLATTEN（无持仓）
+    engine.guard.guard_peak_nav = 1.25
+    result = engine.run()
+    assert engine.guard.flatten_events, "FLATTEN 无持仓时应进入 LOCKED 并在 bt_lock_days 后记录模拟复位"
+    assert engine.guard.flatten_events[0]["reason"] == "SIM_RESET"
+    assert len(result.trades) == 1
+
+
 

@@ -931,3 +931,22 @@
   标 `void = D-72`）；`trials_used` 保持 36。研究闸门过期，登记 `B-AUDIT-D72`（owner=user）。
 - 下一步：使用者发 `00-排查-独立安全审查.txt` 取得 PASS，然后发 `0` 重跑 R-A、R-B。
 
+
+## 2026-12-10 22:35 研究阶段会话（开场复核 + 研究闸门判定 + 任务5 对照表）
+
+- 开场：北京时间 22:35（不在 K12 运维窗口）；`check_environment.py` → ready（Python 3.11.9 / tqsdk 3.10.6）；
+  凭据可用（未打印）；git 工作区干净、`pull --rebase` 已最新；无运行中的后台作业。
+- 机械复核基线：`pytest tests -q` **650 passed**（132.30 s，job `pytest_green_1210`）；
+  `check_rules.py` 违规 0 / PENDING 0 / 警告 0；`verify_progress.py` V1~V23 全 PASS（FAILURES 0）。
+  `last_green_commit` f4bade0 → **af64b0f**。
+- 研究闸门：`audit.verdict = PASS`（`audit.head = 69de379`），但 `git diff --name-only 69de379 HEAD` 在决策范围内非空：
+  `backtest/engine.py`、`backtest/shadow.py`、`cta/stops.py`（D-72 / DC-14）→ **闸门过期**，本会话不执行任何研究轮次；
+  `B-AUDIT-D72`（owner=user）保持 open。
+- 填充工作（5 号指令第二节离线部分）：完整读 5 号指令与设计 §6.1–§6.8，盘点 `cta/` 与 `tests/` 现状，
+  在 `progress/reviews.md` 建立「任务5 对照表」：§6.1 订单状态机、§6.2 换月规则与两腿执行、§6.3 存储/备份/流水/控制文件、
+  §6.6 配置层（冻结校验与 overlay 收紧）已实现且有测试；缺口集中在 **app 层**（`cta/app.py` 仍为空壳，192 字节）——
+  §6.5 调度表、§6.6 启动参数、§6.3 启动恢复 2–5（对账与离线回放）、c4 `test_replay_parity`、c5 `test_app_clock`。
+  `tasks."5".checks` 保持 c1 pass / c2~c5 pending。
+- 下一步：使用者发 `00-排查-独立安全审查.txt` 取得 PASS；随后发 `0` 重跑 R-A、R-B（各 trials +3）。
+  等待审查期间继续任务5 剩余工作：`cta/app.py` → `tests/test_app_args.py` → `tests/test_app_clock.py` → `test_replay_parity`/`test_roll_live`。
+

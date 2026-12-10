@@ -1843,3 +1843,66 @@ Q3 sanity 生成与 S1~S8 逻辑未改动；P12（fold 缓存键）未改动；P
 - 数字核对：940 / 867 / 61 / 12 / -1.009R / 848 / -957.37 / 1311 均来自 `runs/R-B/auto-wf-20261209-192656/folds/oos.json`
   与 `sanity.json`；样本外 12 笔与 metrics.json 一致。
 
+
+## 任务5 对照表（c2 验收用，2026-12-10 建立）
+
+逐条对照 5-实盘工程与本地模拟 第二节验收与设计 §6.1/§6.2/§6.3/§6.6「启动参数」。
+状态：✅ 已实现且有测试；⚠️ 实现存在但 app 层未接线；❌ 未实现（缺口）。
+
+### §6.1 订单执行（Executor）
+
+| 设计规则 | 实现 | 测试 | 状态 |
+| --- | --- | --- | --- |
+| 开仓对手价、5 秒超时、最多重报 3 次（+1 跳）、偏离放弃 | `cta/execution.py::Executor._limit_price/_reprice` | `test_execution.py::test_open_uses_opponent_price_and_tick_alignment`、`::test_open_abandoned_after_three_reprices`、`::test_entry_abandon_on_deviation` | ✅ |
+| 策略平仓不放弃、止损 +2 跳/3 秒 | `Executor._timeout/_limit_price` | `::test_stop_order_uses_extra_ticks_and_is_never_abandoned` | ✅ |
+| 封板保持排队不撤单、对手盘恢复后重报 | `locked_against` + `Executor._hold_at_limit/_reprice` | `::test_stop_not_cancelled_while_limit_locked_then_reprices` | ✅ |
+| 成交判定 = `volume_left==0` + `trade_records` | `Executor.on_update/_collect` | `::test_fill_detected_by_zero_volume_left_and_trade_records`、`::test_finished_with_volume_left_is_not_filled` | ✅ |
+| 超时不代表已撤单 | `Executor._cancel` | `::test_timeout_is_not_cancel_confirmation` | ✅ |
+| SHFE/INE 平今/平昨 offset | `choose_offset` | `::test_choose_offset_shfe_today_and_other_exchanges`、`::test_close_offset_follows_exchange_and_position_age` | ✅ |
+| 幂等：确定性 `order_id`、重启接管不重报 | `deterministic_order_id` + `Executor._adopt` | `::test_deterministic_order_id_is_stable`、`::test_idempotent_submit_and_adopt_after_restart` | ✅ |
+| 断言：禁 `KQ.`、开仓 `volume==1`（broker 层） | `Executor._validate`、`cta/broker/tq.py::TqBroker.send_order` | `::test_assert_rejects_kq_symbol_and_bad_direction`、`test_tq_broker.py::test_send_order_rejects_main_contract_and_volume` | ✅ |
+| ORDER_RATE 只计开仓报撤单 | `Executor._send/_cancel` + `cta/guard.py` | `::test_order_rate_counts_only_open_orders` | ✅ |
+| `--dry-run` 只记录不报单 | `Executor.dry_run` | `::test_dry_run_does_not_insert` | ✅ |
+| 报价按 `price_tick` 取整并夹在涨跌停 | `round_to_tick`/`clamp_price` | `::test_round_to_tick_and_clamp` | ✅ |
+| 集合竞价不报单、开盘 60 秒后开仓（实盘时序） | 回测侧 `SimBroker` 已实现 | `test_sim_broker.py::test_session_open_extra_slip`、`::test_session_end_signal_fills_next_session`；**app 主循环侧未接线** | ⚠️ |
+| 换月边界 gap 换算（`ref_new = ref_old + gap`） | `cta/data/roll.py::shift_price_across_roll` | `test_sim_broker.py::test_shift_price_across_roll`；**app 侧调用未接线** | ⚠️ |
+| 每笔成交记录 ref−fill 滑点（分类） | 回测侧已记录 | **app 侧未实现** | ❌ |
+
+### §6.2 主力自动换月
+
+| 设计规则 | 实现 | 测试 | 状态 |
+| --- | --- | --- | --- |
+| 日终 15:15 判定 + 双确认 + OI 比值 | `roll_plan`（`cta/data/roll.py`） | `test_roll.py::test_roll_plan_requires_two_confirm_days`、`::test_roll_plan_none_when_main_unchanged` | ✅ |
+| 强制期限与远月选择 | `roll_plan` | `::test_roll_plan_forced`、`::test_roll_plan_forced_uses_far_contract` | ✅ |
+| 两腿执行、止损迁移、风控复核、ROLL_ABORT | `cta/execution.py::RollExecutor` | `test_execution.py::test_roll_two_legs_and_stop_migration`、`::test_roll_risk_check_failure_only_closes`、`::test_roll_new_leg_abandoned_aborts` | ✅ |
+| 换月后订阅新合约 | `TqBroker.subscribe_contract` | `test_tq_broker.py::test_subscribe_day_adds_current_contracts` | ✅ |
+| 次日首根结算后执行换月（调度接线） | — | 仅 roll_plan/RollExecutor 单测，**app 调度未接线** | ⚠️ |
+
+### §6.3 本地状态持久化与恢复
+
+| 设计规则 | 实现 | 测试 | 状态 |
+| --- | --- | --- | --- |
+| `state.json` 原子写 + 10 份滚动备份 | `StateStore.save/rotate/atomic_write_json` | `test_state.py::test_save_is_atomic_and_leaves_no_tmp_file`、`::test_rotation_keeps_ten_backups_and_drops_oldest` | ✅ |
+| 主文件损坏回退最近备份 | `StateStore.load` | `::test_corrupt_primary_falls_back_to_newest_backup`、`::test_corrupt_backup_is_skipped`、`::test_all_copies_corrupt_raises` | ✅ |
+| `journal.sqlite` 8 张表与字段 | `Journal` | `::test_journal_creates_all_design_tables`、`::test_journal_columns_match_design`、`::test_journal_append_signal_and_order_lifecycle` | ✅ |
+| `control.json`（pause/resume/flatten/status） | `cta/control.py` + `scripts/ctl.py` | `test_control.py` 12 项 | ✅ |
+| 启动恢复 1：读取 state.json 并回退 | `StateStore.load` | 同上 | ✅ |
+| 启动恢复 2–5：等账户就绪、撤遗留委托、四种对账、离线回放、DOWNTIME、`POSITION_MISMATCH` 保持 | 仅 `write_downtime` 辅助 | `::test_event_detail_is_json_and_downtime_written`；**对账与回放未实现** | ❌ |
+
+### §6.6 启动参数（app 层）
+
+| 设计规则 | 实现 | 测试 | 状态 |
+| --- | --- | --- | --- |
+| `--mode <paper\|shadow\|live> --frozen <目录> [--dry-run] [--minutes N]`；缺 `--frozen` 或 SHA256SUMS 失败拒绝启动、非 0 退出 | `cta/app.py` 目前只有模块 docstring | 无 | ❌ |
+| 运行时配置 = `load_runtime(冻结目录, config/)`，overlay 只能收紧 | `cta/config.py::load_runtime`、`_apply_overlay` | `test_config.py`（含 overlay 放宽拒绝、SHA256SUMS 用例） | ✅（配置层）／⚠️（app 未接线） |
+| `CANDIDATE.json` 的 `conditional=true` → 强制保守尺度 + `conditional_max_products` | 配置项 `settings.position.conditional_max_products` 已校验 | 无 app 层用例 | ❌ |
+| `paper` 不做计划重启；19:00–19:30 运维窗口内不重启、不同步、不新建连接 | `settings.runtime.restart_times/maintenance_window` 已定义 | 无调度用例 | ❌ |
+| 心跳 `state/heartbeat`（30 秒）、`state/app.pid` | `scripts/healthcheck.py`、`scripts/supervise.py` 已实现并测试 | `test_deploy.py::test_healthcheck_*` 4 项、`::test_supervise_*` 4 项 | ✅（脚本层）／❌（app 写入侧） |
+
+### 结论与剩余工作
+
+- **已覆盖**：§6.1 订单状态机全部规则、§6.2 换月规则与两腿执行、§6.3 存储/备份/流水/控制文件、§6.6 配置加载与冻结校验（配置层）。
+- **缺口全部集中在 app 层**：`cta/app.py` 仍是空壳（192 字节 docstring），因此 §6.5 调度表、§6.6 启动参数、§6.3 启动恢复 2–5（对账/离线回放）、实盘侧集合竞价与滑点归因、换月调度接线均未实现。
+- 对应测试文件尚不存在：`tests/test_app_args.py`（c2 启动参数）、`tests/test_app_clock.py`（c5 结算时序）、`tests/test_roll_live.py`、`tests/test_replay_parity.py`（c4）。
+- **c2/c4/c5 保持 pending**；下一步按 cta/app.py → test_app_args → test_app_clock → test_replay_parity/test_roll_live 的顺序补齐，每步提交并复核。
+

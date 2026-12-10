@@ -1,0 +1,458 @@
+{
+  "summary": {
+    "cagr": -0.03378914427772828,
+    "max_dd": 0.18278495156470798,
+    "calmar": -0.1848573637407264,
+    "sharpe": -0.5813756601311164,
+    "max_dd_days": 1416,
+    "pf": 0.5862512199485805,
+    "win_rate": 0.4090909090909091,
+    "payoff": 0.8468073177035053,
+    "trades": 66,
+    "cost_ratio": 0.04296283600240768,
+    "exp_r": -0.23656691289674933,
+    "gap_over_1r": 2,
+    "entry_abandon": 2
+  },
+  "groups": {
+    "strategy": {
+      "A": {
+        "pf": 0.5862512199485805,
+        "win_rate": 0.4090909090909091,
+        "payoff": 0.8468073177035053,
+        "trades": 66,
+        "cost_ratio": 0.04296283600240768,
+        "exp_r": -0.23656691289674933,
+        "gap_over_1r": 2,
+        "entry_abandon": 0
+      }
+    },
+    "product": {
+      "FG": {
+        "pf": 0.0,
+        "win_rate": 0.0,
+        "payoff": 0.0,
+        "trades": 1,
+        "cost_ratio": null,
+        "exp_r": -0.983955468238376,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "MA": {
+        "pf": 2.090531423844748,
+        "win_rate": 0.5,
+        "payoff": 2.090531423844748,
+        "trades": 4,
+        "cost_ratio": 0.012285581754387107,
+        "exp_r": 0.5418953711097219,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "PF": {
+        "pf": 0.0,
+        "win_rate": 0.0,
+        "payoff": 0.0,
+        "trades": 1,
+        "cost_ratio": null,
+        "exp_r": -1.1260627565574344,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "RM": {
+        "pf": 0.5967917621165163,
+        "win_rate": 0.42857142857142855,
+        "payoff": 0.7957223494886883,
+        "trades": 7,
+        "cost_ratio": 0.0358732159825385,
+        "exp_r": -0.25481222392362873,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "SM": {
+        "pf": 0.1705186204543012,
+        "win_rate": 0.3333333333333333,
+        "payoff": 0.3410372409086024,
+        "trades": 3,
+        "cost_ratio": 0.12106070254324293,
+        "exp_r": -0.565963584650945,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "SR": {
+        "pf": 0.15778459690849544,
+        "win_rate": 0.16666666666666666,
+        "payoff": 0.7889229845424772,
+        "trades": 6,
+        "cost_ratio": 0.15859409758267834,
+        "exp_r": -0.6982752902171389,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "TA": {
+        "pf": 0.3521268009291777,
+        "win_rate": 0.5,
+        "payoff": 0.3521268009291777,
+        "trades": 8,
+        "cost_ratio": 0.0839331386864018,
+        "exp_r": -0.29309813757405534,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "bu": {
+        "pf": null,
+        "win_rate": 1.0,
+        "payoff": null,
+        "trades": 1,
+        "cost_ratio": 0.016513257874165823,
+        "exp_r": 0.6526647161461961,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "c": {
+        "pf": 1.0731972394544949,
+        "win_rate": 0.45454545454545453,
+        "payoff": 1.287836687345394,
+        "trades": 11,
+        "cost_ratio": 0.03881671623102207,
+        "exp_r": -0.020025509584924207,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "eg": {
+        "pf": 0.0,
+        "win_rate": 0.0,
+        "payoff": 0.0,
+        "trades": 1,
+        "cost_ratio": null,
+        "exp_r": -0.9868640283846065,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "fu": {
+        "pf": 1.7065017341759683,
+        "win_rate": 0.6,
+        "payoff": 1.137667822783979,
+        "trades": 5,
+        "cost_ratio": 0.0173926516426562,
+        "exp_r": 0.2838209151339265,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "hc": {
+        "pf": null,
+        "win_rate": 1.0,
+        "payoff": null,
+        "trades": 2,
+        "cost_ratio": 0.011537143081928889,
+        "exp_r": 1.6344735306367282,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "l": {
+        "pf": 0.49493774317503786,
+        "win_rate": 0.5,
+        "payoff": 0.49493774317503786,
+        "trades": 2,
+        "cost_ratio": 0.0672156250316902,
+        "exp_r": -0.25129702768608464,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "m": {
+        "pf": 1.2564009883895617,
+        "win_rate": 0.5,
+        "payoff": 1.256400988389562,
+        "trades": 6,
+        "cost_ratio": 0.03150088019999743,
+        "exp_r": 0.0969459287120975,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "pp": {
+        "pf": 0.0,
+        "win_rate": 0.0,
+        "payoff": 0.0,
+        "trades": 4,
+        "cost_ratio": null,
+        "exp_r": -1.5932013871248505,
+        "gap_over_1r": 1,
+        "entry_abandon": 0
+      },
+      "rb": {
+        "pf": 0.0,
+        "win_rate": 0.0,
+        "payoff": 0.0,
+        "trades": 3,
+        "cost_ratio": null,
+        "exp_r": -1.3319060102824551,
+        "gap_over_1r": 1,
+        "entry_abandon": 0
+      },
+      "v": {
+        "pf": null,
+        "win_rate": 1.0,
+        "payoff": null,
+        "trades": 1,
+        "cost_ratio": 0.03127336478717096,
+        "exp_r": 0.5009039956608208,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      }
+    },
+    "sector": {
+      "农产品": {
+        "pf": 0.9229923784862961,
+        "win_rate": 0.4583333333333333,
+        "payoff": 1.0908091745747135,
+        "trades": 24,
+        "cost_ratio": 0.035437665487676184,
+        "exp_r": -0.05926210835945761,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "能源化工": {
+        "pf": 0.5959312808623694,
+        "win_rate": 0.4444444444444444,
+        "payoff": 0.7449141010779617,
+        "trades": 27,
+        "cost_ratio": 0.03833531938466222,
+        "exp_r": -0.24417987842557481,
+        "gap_over_1r": 1,
+        "entry_abandon": 0
+      },
+      "软商品": {
+        "pf": 0.15778459690849544,
+        "win_rate": 0.16666666666666666,
+        "payoff": 0.7889229845424772,
+        "trades": 6,
+        "cost_ratio": 0.15859409758267834,
+        "exp_r": -0.6982752902171389,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "黑色建材": {
+        "pf": 0.48263747763951315,
+        "win_rate": 0.3333333333333333,
+        "payoff": 0.9652749552790264,
+        "trades": 9,
+        "cost_ratio": 0.04499021546611762,
+        "exp_r": -0.3787352435294578,
+        "gap_over_1r": 1,
+        "entry_abandon": 0
+      }
+    },
+    "year": {
+      "2020": {
+        "pf": 0.6649649416924451,
+        "win_rate": 0.48484848484848486,
+        "payoff": 0.706525250548223,
+        "trades": 33,
+        "cost_ratio": 0.03961924995855789,
+        "exp_r": -0.18972183587272085,
+        "gap_over_1r": 2,
+        "entry_abandon": 0
+      },
+      "2021": {
+        "pf": 0.6089199723331399,
+        "win_rate": 0.3448275862068966,
+        "payoff": 1.1569479474329656,
+        "trades": 29,
+        "cost_ratio": 0.04007590899331225,
+        "exp_r": -0.2319405364625112,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "2022": {
+        "pf": 0.2786210371131789,
+        "win_rate": 0.5,
+        "payoff": 0.2786210371131789,
+        "trades": 2,
+        "cost_ratio": 0.10125545354700519,
+        "exp_r": -0.31987280331851436,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "2023": {
+        "pf": 0.0,
+        "win_rate": 0.0,
+        "payoff": 0.0,
+        "trades": 2,
+        "cost_ratio": null,
+        "exp_r": -0.993287251667905,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      }
+    },
+    "regime": {
+      "DOWN": {
+        "pf": 0.6327007772584821,
+        "win_rate": 0.46153846153846156,
+        "payoff": 0.7381509068015624,
+        "trades": 13,
+        "cost_ratio": 0.047421348603483335,
+        "exp_r": -0.16875297972012104,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "FLAT": {
+        "pf": 0.2019821872696692,
+        "win_rate": 0.28,
+        "payoff": 0.5193827672648638,
+        "trades": 25,
+        "cost_ratio": 0.09000154586967808,
+        "exp_r": -0.6379329952422804,
+        "gap_over_1r": 2,
+        "entry_abandon": 0
+      },
+      "UP": {
+        "pf": 1.2101188516819716,
+        "win_rate": 0.5,
+        "payoff": 1.2101188516819716,
+        "trades": 28,
+        "cost_ratio": 0.02835439864895371,
+        "exp_r": 0.09031062022261156,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      }
+    },
+    "fold": {
+      "0": {
+        "pf": 0.07309669710383325,
+        "win_rate": 0.18181818181818182,
+        "payoff": 0.3289351369672496,
+        "trades": 11,
+        "cost_ratio": 0.16153730439735564,
+        "exp_r": -1.004274956097077,
+        "gap_over_1r": 2,
+        "entry_abandon": 0
+      },
+      "1": {
+        "pf": 1.5641905602873043,
+        "win_rate": 0.6363636363636364,
+        "payoff": 0.8938231773070311,
+        "trades": 22,
+        "cost_ratio": 0.030963200116611918,
+        "exp_r": 0.21755472423945713,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "3": {
+        "pf": 0.6089199723331399,
+        "win_rate": 0.3448275862068966,
+        "payoff": 1.1569479474329656,
+        "trades": 29,
+        "cost_ratio": 0.04007590899331225,
+        "exp_r": -0.2319405364625112,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "5": {
+        "pf": 0.2786210371131789,
+        "win_rate": 0.5,
+        "payoff": 0.2786210371131789,
+        "trades": 2,
+        "cost_ratio": 0.10125545354700519,
+        "exp_r": -0.31987280331851436,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      },
+      "7": {
+        "pf": 0.0,
+        "win_rate": 0.0,
+        "payoff": 0.0,
+        "trades": 2,
+        "cost_ratio": null,
+        "exp_r": -0.993287251667905,
+        "gap_over_1r": 0,
+        "entry_abandon": 0
+      }
+    }
+  },
+  "meta": {
+    "title": "",
+    "trades": 66,
+    "days": 1455,
+    "equity_start": 1.0,
+    "equity_end": 0.8201009319404255,
+    "flatten_events": [],
+    "scale_usage": {
+      "A": {
+        "normal": 2,
+        "conservative": 66
+      }
+    },
+    "scale_usage_time": {
+      "A": {
+        "normal": 41,
+        "conservative": 1414
+      }
+    },
+    "is_trades_by_fold": {
+      "0": {
+        "conservative": 10,
+        "normal": 45,
+        "aggressive": 49
+      },
+      "1": {
+        "conservative": 12,
+        "normal": 40,
+        "aggressive": 48
+      },
+      "2": {
+        "conservative": 19,
+        "normal": 40,
+        "aggressive": 10
+      },
+      "3": {
+        "conservative": 14,
+        "normal": 55,
+        "aggressive": 25
+      },
+      "4": {
+        "conservative": 18,
+        "normal": 33,
+        "aggressive": 23
+      },
+      "5": {
+        "conservative": 5,
+        "normal": 29,
+        "aggressive": 65
+      },
+      "6": {
+        "conservative": 5,
+        "normal": 17,
+        "aggressive": 23
+      },
+      "7": {
+        "conservative": 2,
+        "normal": 21,
+        "aggressive": 30
+      },
+      "8": {
+        "conservative": 6,
+        "normal": 30,
+        "aggressive": 68
+      },
+      "9": {
+        "conservative": 6,
+        "normal": 30,
+        "aggressive": 79
+      },
+      "10": {
+        "conservative": 8,
+        "normal": 19,
+        "aggressive": 55
+      },
+      "11": {
+        "conservative": 5,
+        "normal": 35,
+        "aggressive": 39
+      }
+    },
+    "penalty_folds": 12,
+    "kind": "wf",
+    "trials": 3,
+    "sanity": "WARN",
+    "sanity_verdict": "WARN"
+  }
+}

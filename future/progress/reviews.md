@@ -1942,3 +1942,54 @@ Q3 sanity 生成与 S1~S8 逻辑未改动；P12（fold 缓存键）未改动；P
 - 验证：`tests/test_audit.py` 4 passed；`audit.py --checks X3` → `runs/diag/audit-20261210-235914`
   （17 品种、206 周、5 个截断日，PASS）；最终 `audit.py --all` → `runs/diag/audit-20261211-002545`
   （X3 PASS，`e_rank_bad = []`）。**CLOSED（`54acfa7`）**。
+
+
+## 2026-12-11 研究阶段会话：R-A 重跑接收 → Q4 发现 D-75 → 修复
+
+- 开场检查：北京时间 07:09（不在 K12 的 18:55–19:35 运维窗口内）；`check_environment.py` → ready
+  （Python 3.11.9 / TqSdk 3.10.6，module_path 在 `future/.venv`）；凭据可用（只判存在性，未打印）；
+  ledger schema_version=2、migration.done=true；`progress/approvals/` 无改动。
+- git：HEAD `468d9e2`，工作区只有上一会话作业输出 `runs/R-A/auto-wf-20261211-010046/` → 原样提交
+  `1b53795`（`future: 接收未提交改动`），未覆盖、未丢弃。`git pull --rebase origin develop` 失败
+  （GitHub `Empty reply from server`），按规则页第五节第 1 条记录后本会话不再 pull。
+- 后台作业：`r_a_wf_1211` status=done、exit 0（01:00:45 启动、04:56 完成）；无其它 running。
+- 机械复核（HEAD ≠ `last_green_commit`，全量重跑；首次未带 `PYTHONUTF8=1` 出现 40 个已知编码假失败，
+  带 UTF-8 后全绿）：
+
+| 命令 | 结果 |
+| --- | --- |
+| `pytest tests -q`（`guard_run` 900 s，UTF-8） | **652 passed**（112.95 s，0 failed / 0 xfail；修复前基线） |
+| `pytest tests -q`（D-75 修复后） | **653 passed**（114.58 s，0 failed / 0 xfail） |
+| `scripts/check_rules.py` | 违规 0 条，PENDING 0 条，警告 0 条 |
+| `scripts/verify_progress.py` | V1~V23 全部 PASS，FAILURES 0 |
+
+### R-A 重跑接收与 Q4 漏斗排查
+
+- 运行 `runs/R-A/auto-wf-20261211-010046`（`--scale auto`）：`selected_scale = normal`，sanity **WARN**
+  （S1~S7 PASS；S8 66 / 2724 = 0.02）。样本外指标（base 成本，**样本外回测，不代表未来收益**）：
+  CAGR −3.38%、最大回撤 18.28%、Calmar −0.185、Sharpe −0.581、PF 0.586、胜率 40.9%、
+  盈亏比 0.847、笔数 66、`exp_r` −0.237。
+- 漏斗（`equity.csv` / `funnel.json`）：2020-03-09 回撤 8.76% 进入 CAUTION；2020-06-17 回撤 13.33%
+  进入 HALT_NEW，2020-06-24 恢复 CAUTION（影子账本 > 0R）；2023-09-13 回撤 18.28% 进入 **FLATTEN** 后
+  直到样本外结束（557 个交易日）再无成交。TRIGGERED 合计 12,705（2018–2025 每年 46–3181），
+  实际成交 66 笔——差距来自账户风控状态与 FLATTEN，不是数据或信号缺失。
+- **D-75（OPEN → CLOSED，提交 `9e3e1b6`；决策范围 `backtest/engine.py`）**：`BacktestEngine._mark`
+  在 FLATTEN 时只登记平仓，从不调用 `guard.on_flat_done()`；而 `LOCKED` 只在 `on_flat_done()`
+  中产生，`on_new_day()` 的 `bt_lock_days` 模拟复位也只对 LOCKED 生效。因此回测一旦进入 FLATTEN
+  （回撤 ≥ 18%，或人工清仓后无持仓）便永久停止开仓，违反设计 §4.7「回测中的恢复路径…缺一不可，
+  否则回测会在一次回撤后永久停止开仓」与规则页 Q5，使 2023-09-13 之后的 557 个交易日被人为截断。
+- 复现：`tests/test_engine.py::test_flatten_reaches_locked_and_sim_reset_allows_new_entries`
+  （修复前 `flatten_events == []`、0 笔交易；修复后记录 SIM_RESET 并恢复 1 笔交易）。
+- 修复：`_mark` 在 FLATTEN 且无 OPEN_PHASES 持仓、无挂单时调用 `self.guard.on_flat_done()`；
+  之后由既有 `on_new_day()` 在 `bt_lock_days`（20）后模拟复位，事件写入 `meta.flatten_events`。
+- 影响：该缺陷影响 R-A 重跑结果（S8 与 2023 年后零交易），`runs/R-A/auto-wf-20261211-010046`
+  标 `void = "D-75"`（仍计 3 次试验，`trials_used` = 39），R-A 改回 `pending`；修复后需重新发
+  `00-排查-独立安全审查.txt` 取得 PASS 才能重跑。该修复同时消除其余轮回测在深度回撤后的同类截断风险。
+- 设计一致性：修复完全按设计 §4.7 状态表（FLATTEN 平仓完成 → LOCKED；LOCKED 持续 `bt_lock_days`
+  后模拟人工复位），不需要设计变更；未触及规则页第四节不可变约束，§7.4/§7.5 门槛不变。
+- TqSdk 口径：本次未改动 TqSdk 相关代码（无 `cta/broker/`、`cta/data/` 变更），K1~K16 不涉及。
+- 量化口径（Q1）：P3（状态机恢复路径）、P19（盯市时点不变）、P24（sanity 生成不变）；Q3 该运行
+  sanity 非 FAIL（WARN），Q5 由本修复满足；数字 66 / 2724 / 12,705 / 557 / 18.28% 均来自
+  `runs/R-A/auto-wf-20261211-010046/` 的 `sanity.json`、`funnel.json`、`equity.csv`、`metrics.json`。
+- 研究闸门：`audit.head = 54acfa7` 的 PASS 因 D-75 改动决策范围而过期；登记 blocker
+  `B-AUDIT-D75`（owner=user），下一次必须发 `00`。

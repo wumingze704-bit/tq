@@ -950,3 +950,24 @@
 - 下一步：使用者发 `00-排查-独立安全审查.txt` 取得 PASS；随后发 `0` 重跑 R-A、R-B（各 trials +3）。
   等待审查期间继续任务5 剩余工作：`cta/app.py` → `tests/test_app_args.py` → `tests/test_app_clock.py` → `test_replay_parity`/`test_roll_live`。
 
+
+## 2026-12-11 07:09 研究阶段会话（R-A 重跑接收 → D-75 → 修复 → 请先发 00）
+
+- 开场：北京时间 07:09（不在 K12 运维窗口）；`check_environment.py` → ready（Python 3.11.9 / tqsdk 3.10.6，
+  module_path 在 `future/.venv`）；凭据可用（未打印）；git 工作区只有上一会话作业输出，提交 `1b53795`
+  （`future: 接收未提交改动`）；`git pull --rebase` 失败（GitHub Empty reply），按第五节第 1 条记录后不再 pull。
+- 后台作业：`r_a_wf_1211` done、exit 0（01:00:45 启动、04:56 完成）；接收 R-A 重跑
+  `runs/R-A/auto-wf-20261211-010046`（trials_used 36 → 39；sanity WARN，S8 66/2724）。
+- 机械复核：带 UTF-8 的 `pytest tests -q` **652 passed**（修复前）；`check_rules` 0/0/0；`verify_progress` V1~V23 PASS。
+- Q4 排查（S8 = 0.02）：CAUTION 2020-03-09（dd 8.76%）→ HALT_NEW 2020-06-17（13.33%）→ 恢复 CAUTION 2020-06-24
+  → FLATTEN 2023-09-13（18.28%），此后 557 个交易日无成交；TRIGGERED 合计 12,705。
+  发现 **D-75**：`BacktestEngine._mark` 从未调用 `guard.on_flat_done()`，LOCKED 与 `bt_lock_days` 模拟复位不可达
+  （违反设计 §4.7、Q5）。复现测试 `tests/test_engine.py::test_flatten_reaches_locked_and_sim_reset_allows_new_entries`
+  （修复前 `flatten_events == []`）；修复 `backtest/engine.py` 后该测试与 `test_guard.py` 17 passed，全量 **653 passed**；
+  `check_rules` 0/0/0；`verify_progress` FAILURES 0。提交 `9e3e1b6`，D-75 CLOSED。
+- 影响：R-A 重跑标 `void = "D-75"`（仍计 3 次试验），R-A 改回 `pending`（`trials = 9`，`trials_used = 39`）；
+  基于该作废运行启动的诊断批处理已按 K14 按 PID 停止，输出目录未入账。
+- 研究闸门：`audit.head = 54acfa7` 的 PASS 因决策范围变化过期；登记 `B-AUDIT-D75`（owner=user）。
+  `last_green_commit` → `9e3e1b6`；STATUS.md 已更新。
+- 下一步：使用者发 `00-排查-独立安全审查.txt` 取得 PASS；随后发 `0` 重跑 R-A、R-B（各 trials +3）。
+

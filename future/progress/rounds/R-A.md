@@ -245,6 +245,30 @@ S1、S6 PASS 排除数据缺口；S2、S3 PASS 排除冷启动与边界缺陷。
 - 重跑条件：D-72/DC-14 的修复触及决策范围（`cta/stops.py`、`backtest/shadow.py`、`backtest/engine.py`），
   研究闸门要求重新发 `00-排查-独立安全审查.txt` 取得 PASS 后，按第四节第 3 步重跑 R-A（trials += 3）。
 
+## 14. 2026-12-11 重跑接收与作废（D-75）
+
+- 审查：`00` 已 PASS（`audit.head = 54acfa7`，`progress/audits/AUDIT_20261210.md`）；决策范围自该提交起为空。
+- 运行：`runs/R-A/auto-wf-20261211-010046`（`--scale auto --mode wf --cost base`；后台作业 `r_a_wf_1211`，
+  2026-12-11 01:00:45 启动、04:56 status=done、exit 0）；`trials += 3`（`trials_used` 36 → 39）。
+  逐折尺度：折0/1/3/8/9/10 aggressive、折2/4/5/6/7 conservative、折11 normal；`selected_scale = normal`。
+- `sanity.json`：`verdict = WARN`。S1 PASS、S2 PASS、S3 PASS（样本外首信号 +1 日）、S4 PASS、
+  S5 PASS（最大拒绝原因 `guard_flatten` 56%）、S6 PASS、S7 PASS；S8 WARN（66 / 2724 = 0.02）。
+- 样本外指标（base 成本，**样本外回测，不代表未来收益**）：CAGR −3.38%、最大回撤 18.28%、Calmar −0.185、
+  Sharpe −0.581、PF 0.586、胜率 40.9%、盈亏比 0.847、笔数 66、成本占毛利 4.30%、`exp_r` −0.237；
+  蒙特卡洛（seed 0）取更差者 p95 = 35.37%、超 25% 概率 36.6% → 不通过。
+- Q4 漏斗排查（S8 = 0.02 < 0.6）：2020-03-09 回撤 8.76% → CAUTION；2020-06-17 回撤 13.33% → HALT_NEW，
+  2020-06-24 影子 R > 0 恢复 CAUTION；2023-09-13 回撤 18.28% → FLATTEN，此后 557 个交易日无成交。
+  TRIGGERED 合计 12,705（2018–2025 每年 46–3181），实际 66 笔的差距来自账户风控状态，不是数据或信号缺失。
+- 排查中发现 **D-75**：`BacktestEngine._mark` 从未调用 `guard.on_flat_done()`，FLATTEN 永不进入 LOCKED，
+  `on_new_day()` 的 `bt_lock_days` 模拟复位因此不可达（违反设计 §4.7、规则页 Q5）。复现测试
+  `tests/test_engine.py::test_flatten_reaches_locked_and_sim_reset_allows_new_entries`（修复前 `flatten_events == []`）。
+  修复提交 `9e3e1b6`：FLATTEN 且无持仓、无挂单时调用 `on_flat_done()`，由既有 `on_new_day()` 在 20 个交易日后
+  模拟复位。修复后全量 pytest 653 passed、check_rules 0/0/0、verify_progress FAILURES 0。
+- 处理：本运行受 D-75 影响，标 `void = "D-75"`（仍计 3 次试验），**不作判定**；轮次状态改回 `pending`
+  （`trials = 9`，`trials_used = 39`）。修复触及决策范围，研究闸门要求重新发 `00` 取得 PASS 后，
+  按第四节第 3 步重跑本轮的正式 wf（trials += 3）。
+- 本会话启动的 R-A 诊断批处理（基于该作废运行）已按 K14 按 PID 停止，输出目录未入账。
+
 
 
 

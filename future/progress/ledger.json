@@ -6,7 +6,7 @@
   "stage": "research",
   "halt_reason": "",
   "capital_cny": 30000,
-  "last_green_commit": "1b53795",
+  "last_green_commit": "9e3e1b6",
   "env": {
     "python": "C:/Users/32837/Desktop/tqsdk-python-master/tqsdk-python-master/future/.venv/Scripts/python.exe",
     "python_version": "3.11.9",
@@ -176,8 +176,8 @@
         "id": "R-A",
         "strategy": "A",
         "batch": 1,
-        "status": "in_progress",
-        "trials": 6,
+        "status": "pending",
+        "trials": 9,
         "prereg_commit": "7464149",
         "selected_scale": "normal",
         "runs": [
@@ -237,7 +237,8 @@
             "data_end": 20260529,
             "pass": null,
             "sanity": "WARN",
-            "note": "D-72/DC-14 修复并经 00 重审 PASS（audit.head=54acfa7）后重跑：作业 r_a_wf_1211（2026-12-11T01:00:45 启动，04:56 done，exit 0）；S1/S2/S3/S4/S5/S6/S7 PASS，S8 WARN（66/2724=0.02）；待 Q4 漏斗排查与判定",
+            "void": "D-75",
+            "note": "D-72/DC-14 修复并经 00 重审 PASS（audit.head=54acfa7）后重跑：作业 r_a_wf_1211（2026-12-11T01:00:45 启动，04:56 done，exit 0）；S1/S2/S3/S4/S5/S6/S7 PASS，S8 WARN（66/2724=0.02）。Q4 排查发现 D-75：2023-09-13 回撤 18.28% 进入 FLATTEN 后引擎从未调用 on_flat_done()，LOCKED/bt_lock_days 模拟复位不可达，557 个交易日永久停止开仓 → 本运行按 Q5 作废（仍计 3 次试验）；修复后需重新发 00 取得 PASS 再重跑",
             "metrics": {
               "cagr": -0.03378914427772828,
               "max_dd": 0.18278495156470798,
@@ -720,7 +721,13 @@
     },
     {
       "id": "B-AUDIT-D72",
-      "text": "D-72（影子账本只按初始止损平仓，累计 R 结构性≈-1R/笔，HALT_NEW 与策略暂停的恢复条件不可达；DC-14）修改了 cta/stops.py、backtest/shadow.py、backtest/engine.py，属决策范围：研究闸门要求重新发 00-排查-独立安全审查.txt 取得 PASS 后才能重跑 R-A、R-B（audit.head=69de379 已过期）",
+      "text": "D-72（影子账本只按初始止损平仓，累计 R 结构性≈-1R/笔，HALT_NEW 与策略暂停的恢复条件不可达；DC-14）修改了 cta/stops.py、backtest/shadow.py、backtest/engine.py，属决策范围：研究闸门要求重新发 00-排查-独立安全审查.txt 取得 PASS 后才能重跑 R-A、R-B。2026-12-10 重审 PASS（audit.head=54acfa7，progress/audits/AUDIT_20261210.md），本项关闭",
+      "status": "closed",
+      "owner": "user"
+    },
+    {
+      "id": "B-AUDIT-D75",
+      "text": "D-75（FLATTEN 无持仓时未调用 on_flat_done，LOCKED/bt_lock_days 模拟复位在回测中不可达，违反设计 §4.7 与 Q5）修复修改了 backtest/engine.py、tests/test_engine.py，属决策范围：研究闸门要求重新发 00-排查-独立安全审查.txt 取得 PASS 后才能重跑 R-A（audit.head=54acfa7 已过期）",
       "status": "open",
       "owner": "user"
     },

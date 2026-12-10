@@ -111,6 +111,39 @@ def test_shadow_entry_and_stop_records_r() -> None:
     assert guard.shadow_r_since_halt == pytest.approx(trade["r_multiple"])
 
 
+def test_shadow_r_money_uses_design_1r_formula() -> None:
+    """影子账本的 1R 金额与真实持仓同一 §4.6 口径（D-73）：含止损滑点与往返手续费。
+
+    设计 §4.6「1R 金额」= (R + slip_stop_ticks × price_tick) × multiplier + roundtrip_fee；
+    真实持仓由 `StopManager.on_fill` 写入该值。影子仓位若只用 `stop_dist × multiplier`，
+    同一价格路径的 R 倍数会与真实成交不同，进而扭曲 HALT_NEW / 策略暂停的恢复判据。
+    """
+    book, guard = ledger()
+    halt_guard(guard)
+    days = trading_days()
+    assert book.submit(
+        strategy="SC",
+        product=PRODUCT,
+        symbol=SYMBOL,
+        direction=1,
+        ref_price=3001.0,
+        stop_dist=20.0,
+        atr=10.0,
+        bar_datetime=ns(f"{days[0].isoformat()} 09:00"),
+    )
+    entry = bar(days[0], "10:00", open_=3000.0, high=3005.0, low=2995.0, close=3002.0)
+    book.on_open({SYMBOL: entry}, session_open={PRODUCT: False}, dt=entry.datetime)
+    state = book.stops.positions[PRODUCT]
+    fee = book.cost.roundtrip_fee(PRODUCT, state.entry_price, 10.0, symbol=SYMBOL)
+    slip = float(CFG.costs.default.slip_stop_ticks)
+    expected = (20.0 + slip * 1.0) * 10.0 + float(fee)
+    assert state.r_money == pytest.approx(expected)
+    hit = bar(days[0], "10:00", open_=3000.0, high=3005.0, low=2970.0, close=2980.0)
+    book.on_bar(PRODUCT, hit, dt=hit.datetime)
+    trade = book.trades[0]
+    assert trade["pnl"] / trade["r_multiple"] == pytest.approx(expected)
+
+
 def test_halt_recovery_waits_for_cooldown_and_positive_shadow_r() -> None:
     """HALT_NEW → CAUTION 的恢复时点 = 冷却满且影子累计 > 0R（设计 §4.7）。"""
     book, guard = ledger()

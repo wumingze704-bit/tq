@@ -223,7 +223,8 @@ class ShadowLedger:
                 entry_trading_day=int(bar.trading_day),
                 stop=float(state.stop),
                 stop_dist=float(item.stop_dist),
-                r_money=float(item.stop_dist) * float(spec.multiplier),
+                # 设计 §4.6「1R 金额」：与真实持仓同一口径（含止损滑点与往返手续费，D-73）。
+                r_money=float(state.r_money),
                 multiplier=float(spec.multiplier),
                 commission_entry=commission,
                 atr=float(item.atr),

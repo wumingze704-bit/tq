@@ -46,6 +46,7 @@ from cta.config import Config, build_from_raw, load_research, read_config_dir  #
 from cta.data.store import KlineStore  # noqa: E402
 from cta.guard import CAUTION, HALT_NEW, LOCKED, AccountGuard  # noqa: E402
 from cta.strategies.base import Strategy  # noqa: E402
+from cta.strategies.e_xsmom import XSMomStrategy  # noqa: E402
 from tests.fixtures.dummy_strategy import DummyStrategy, SignalOnlyStrategy  # noqa: E402
 
 NORMAL = "normal"
@@ -301,6 +302,78 @@ def _compare_prefix(full: BacktestEngine, part: BacktestEngine, day: int) -> lis
     return diffs
 
 
+def _rank_prefix_mismatch(full: Sequence, part: Sequence, day: int) -> dict | None:
+    """E 周排名的截断前缀比较（00-排查 X3、设计 §5.7/§7.1、P26）。"""
+    left = [item for item in full if int(item["day"]) <= int(day)]
+    right = [item for item in part if int(item["day"]) <= int(day)]
+    if left == right:
+        return None
+    for index, (a, b) in enumerate(zip(left, right)):
+        if a != b:
+            return {"index": index, "full": a, "part": b}
+    return {"index": min(len(left), len(right)), "full_len": len(left), "part_len": len(right)}
+
+
+class _RankRecorder(XSMomStrategy):
+    """记录策略 E 每周日终排名的测试用子类（00-排查 X3；不改变策略逻辑）。"""
+
+    def __init__(self, cfg, scale: str) -> None:
+        super().__init__(cfg, scale)
+        self.rank_snapshots: list[dict] = []
+
+    def on_day_end(self, ctx, trading_day: int) -> None:
+        before = int(self._rank_day)
+        super().on_day_end(ctx, trading_day)
+        if int(self._rank_day) == before:
+            return
+        self.rank_snapshots.append(
+            {
+                "day": int(self._rank_day),
+                "long": list(self._long_rank),
+                "short": list(self._short_rank),
+                "mom": {str(key): float(value) for key, value in sorted(self._momentum.items())},
+            }
+        )
+
+
+def _e_rank_snapshots(
+    cfg, store, products: Sequence[str], *, data_end: int, history_start: int
+) -> list[dict]:
+    """用策略 E 的日终排名采集周排名（P26）。
+
+    E 排名只依赖日终数据与 `ctx.next_trading_day()`，不依赖撮合与持仓；因此直接逐日调用
+    `_run_day_end`（`current_dt` 取该交易日最后一根 1H），避免为只做日终计算的检查逐步跑完
+    全部 1H 时间线。截断语义仍是“只读 `trading_day ≤ data_end` 的数据”。
+    """
+    recorder = _RankRecorder(cfg, NORMAL)
+    engine = BacktestEngine(
+        cfg,
+        store,
+        [recorder],
+        cost=CostModel(cfg.costs, "base", store.load_contracts()),
+        data_end=int(data_end),
+        history_start=int(history_start),
+        trade_start=int(data_end) + 1,
+        no_universe=True,
+        products=products,
+    )
+    last_dt: dict[int, int] = {}
+    for product in engine.products:
+        frame = engine._frames.get(product)
+        if frame is None or frame.empty:
+            continue
+        days = frame["trading_day"].astype("int64").to_numpy()
+        stamps = frame["datetime"].astype("int64").to_numpy()
+        for day, stamp in zip(days, stamps):
+            if int(day) <= int(data_end):
+                last_dt[int(day)] = max(last_dt.get(int(day), 0), int(stamp))
+    for day in sorted(last_dt):
+        engine.current_day = int(day)
+        engine.current_dt = int(last_dt[day])
+        engine._run_day_end(int(day))
+    return recorder.rank_snapshots
+
+
 def check_x3(ctx) -> dict:
     ledger, cfg, store, calendar = ctx
     days = _research_window(ledger, calendar)
@@ -326,12 +399,39 @@ def check_x3(ctx) -> dict:
         diffs = _compare_prefix(full, part, int(day))
         if diffs:
             bad.append({"day": day, "diffs": diffs[:5]})
+    # E 排名（设计 §5.7、§7.1 时序第 2 条；00-排查 X3、P26）：同一组 5 个截断日逐周比较。
+    data_products = [str(name) for name in (ledger.get("data") or {}).get("products") or []]
+    e_products = [name for name in sorted(data_products) if name in cfg.universe.products]
+    if len(e_products) < 15:  # E 的 min_active 默认 15；不足时用候选品种补足
+        e_products = sorted(set(e_products) | set(cfg.universe.candidate_products()))
+    first_index = days.index(min(picks))
+    e_history = int(days[max(0, first_index - 170)])
+    full_ranks = _e_rank_snapshots(
+        cfg, store, e_products, data_end=end, history_start=e_history
+    )
+    e_bad: list[dict] = []
+    if not full_ranks:
+        e_bad.append({"day": picks[-1], "detail": "E 排名为空（ACTIVE 品种不足或被 min_active 拦截）"})
+    for day in picks:
+        part_ranks = _e_rank_snapshots(
+            cfg, store, e_products, data_end=int(day), history_start=e_history
+        )
+        diff = _rank_prefix_mismatch(full_ranks, part_ranks, int(day))
+        if diff is not None:
+            e_bad.append({"day": day, "diff": diff})
     return _result(
         "X3",
-        not bad,
-        "截断不变：5 个截断日的 Regime、交易池、E_ref、ry 与净值在 d 及之前逐项一致"
-        if not bad else "截断重算与全量在前缀上不一致",
-        {"products": products, "days": picks, "bad": bad},
+        not bad and not e_bad,
+        "截断不变：5 个截断日的 Regime、交易池、E_ref、ry、E 排名与净值在 d 及之前逐项一致"
+        if not bad and not e_bad else "截断重算与全量在前缀上不一致",
+        {
+            "products": products,
+            "days": picks,
+            "bad": bad,
+            "e_rank_products": e_products,
+            "e_rank_weeks": len(full_ranks),
+            "e_rank_bad": e_bad,
+        },
     )
 
 

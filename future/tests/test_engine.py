@@ -965,6 +965,53 @@ def test_caution_forces_conservative_scale_in_backtest(tmp_path: Path) -> None:
     assert sum(usage.values()) == len(engine.equity_daily)
 
 
+def test_universe_hysteresis_keeps_product_for_two_days(tmp_path: Path) -> None:
+    """设计 §4.2 规则 2：已在池品种按 1.15L 连续 `pool_exit_days` 日出池。
+
+    D-77 回归：`BacktestEngine._update_universe` 调 `evaluate_snapshot` 时没有传
+    `prev_status` / `prev_exit_days`，滞回在回测中完全失效（保证金一超过 L 就出池），
+    使交易池与 E 的排名样本失去设计要求的连续性。
+    """
+    from dataclasses import replace
+
+    from cta.universe import EXCLUDED
+
+    days = trading_days(count=70)
+    days_int = [day_int(day) for day in days]
+    frame = bars_frame(days, OLD, volume=150000, close_oi=200000)
+    store = make_store(tmp_path, {OLD: frame}, rolls_frame(days))
+    engine = BacktestEngine(
+        CFG,
+        store,
+        [ScaleProbe(CFG, NORMAL)],
+        cost=CostModel(CFG.costs, "base", store.load_contracts()),
+        data_end=days_int[-1],
+        no_universe=False,
+        products=[PRODUCT],
+    )
+    real = engine._margin_source.estimate
+
+    def estimate(product, price, multiplier):
+        base = real(product, price, multiplier)
+        cap = float(CFG.settings.risk.per_lot_margin_pct) * engine.guard.equity_ref()
+        day = int(engine.current_day)
+        if day <= days_int[65]:
+            value = 0.8 * cap  # 安全线内
+        elif day <= days_int[66]:
+            value = 1.04 * cap  # 滞回带 L < m ≤ 1.15L：仍保持 ACTIVE
+        else:
+            value = 1.20 * cap  # > 1.15L：连续 pool_exit_days(2) 日后出池
+        return replace(base, margin_per_lot=value)
+
+    engine._margin_source.estimate = estimate  # type: ignore[assignment]
+    engine.run()
+    history = engine.universe_history
+    assert history[days_int[65]][PRODUCT] != EXCLUDED  # 安全线内
+    assert history[days_int[66]][PRODUCT] != EXCLUDED  # 滞回带内仍留池
+    assert history[days_int[67]][PRODUCT] != EXCLUDED  # 超 1.15L 的第 1 天仍留池
+    assert history[days_int[68]][PRODUCT] == EXCLUDED  # 连续 2 日超 1.15L → 出池
+
+
 def test_demoted_strategy_uses_conservative_scale_in_backtest(tmp_path: Path) -> None:
     """设计 §4.7 / §5.14：同一策略连续 4 笔亏损降为保守尺度后，回测里参数实际切到保守。"""
     days = trading_days(count=10)

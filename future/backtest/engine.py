@@ -2046,7 +2046,15 @@ class BacktestEngine:
                 warmed=bool(int(day) >= int(self._warmup_day.get(product, 99999999))),
             )
             decision = evaluate_snapshot(
-                snap, self.cfg, margin_source, int(day), equity_ref=self._equity_ref()
+                snap, self.cfg, margin_source, int(day), equity_ref=self._equity_ref(),
+                # 设计 §4.2 规则 2：已在池品种（前一日 ACTIVE/WATCH）按 1.15L 连续
+                # `pool_exit_days` 日出池，回测与实盘同一口径（滞回保持交易池与 E 排名连续）。
+                prev_status=self.universe_status.get(product),
+                prev_exit_days=(
+                    0
+                    if self.universe_decision.get(product) is None
+                    else int(getattr(self.universe_decision.get(product), "exit_days", 0))
+                ),
             )
             status[product] = decision.status
             decisions[product] = decision

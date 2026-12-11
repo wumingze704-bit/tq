@@ -176,7 +176,7 @@
         "id": "R-A",
         "strategy": "A",
         "batch": 1,
-        "status": "pending",
+        "status": "in_progress",
         "trials": 9,
         "prereg_commit": "7464149",
         "selected_scale": "normal",

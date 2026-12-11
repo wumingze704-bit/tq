@@ -913,4 +913,82 @@ def test_flatten_reaches_locked_and_sim_reset_allows_new_entries(tmp_path: Path)
     assert len(result.trades) == 1
 
 
+class ScaleProbe(Strategy):
+    """记录每次 1H 结算时实际生效的尺度与参数（设计 §5.14）。"""
+
+    name = "A"
+
+    def __init__(self, cfg, scale="normal"):
+        super().__init__(cfg, scale)
+        self.scales: list[str] = []
+
+    def warmup_bars(self) -> dict[str, int]:
+        return {"1h": 5, "1d": 5}
+
+    def on_bar(self, ctx: StrategyContext, bar: Bar) -> list[Signal]:
+        self.scales.append(str(self.scale))
+        return []
+
+
+def test_caution_forces_conservative_scale_in_backtest(tmp_path: Path) -> None:
+    """设计 §5.14：CAUTION 期间所有策略强制保守尺度（参数实际切换，不只是报告）。
+
+    D-76 回归：引擎曾只把逐折尺度写进策略参数，`CAUTION` 与连亏降档只体现在
+    `scale_usage_time` 报告里，真实信号仍按逐折尺度计算（报告与实现不一致）。
+    """
+    days = trading_days(count=10)
+    days_int = [day_int(day) for day in days]
+    frame = bars_frame(days, OLD)
+    store = make_store(tmp_path, {OLD: frame}, rolls_frame(days))
+    strategy = ScaleProbe(CFG, NORMAL)
+    engine = BacktestEngine(
+        CFG,
+        store,
+        [strategy],
+        cost=CostModel(CFG.costs, "base", store.load_contracts()),
+        data_end=days_int[-1],
+        no_universe=True,
+        products=[PRODUCT],
+        scale_plan={days_int[0]: "aggressive"},
+    )
+    # 风控峰值 1.08 → 回撤 7.4%：NORMAL → CAUTION（7% ≤ dd < 12%）
+    engine.guard.guard_peak_nav = 1.08
+    engine.guard.on_equity(30000.0)
+    assert engine.guard.state == CAUTION
+    engine.run()
+    assert engine.guard.state == CAUTION
+    assert strategy.scales and set(strategy.scales) == {"conservative"}
+    conservative = dict(CFG.strategies.strategies["A"].params["conservative"])
+    assert dict(strategy.params) == conservative
+    usage = engine.stats["scale_usage_time"]["A"]
+    assert set(usage) == {"conservative"}
+    assert sum(usage.values()) == len(engine.equity_daily)
+
+
+def test_demoted_strategy_uses_conservative_scale_in_backtest(tmp_path: Path) -> None:
+    """设计 §4.7 / §5.14：同一策略连续 4 笔亏损降为保守尺度后，回测里参数实际切到保守。"""
+    days = trading_days(count=10)
+    days_int = [day_int(day) for day in days]
+    frame = bars_frame(days, OLD)
+    store = make_store(tmp_path, {OLD: frame}, rolls_frame(days))
+    strategy = ScaleProbe(CFG, NORMAL)
+    engine = BacktestEngine(
+        CFG,
+        store,
+        [strategy],
+        cost=CostModel(CFG.costs, "base", store.load_contracts()),
+        data_end=days_int[-1],
+        no_universe=True,
+        products=[PRODUCT],
+        scale_plan={days_int[0]: "aggressive"},
+    )
+    for _ in range(int(CFG.settings.guard.strategy_loss_demote)):
+        engine.guard.on_trade_result("A", -1.0)
+    assert "A" in engine.guard.strategy_demoted
+    engine.run()
+    assert engine.guard.state != CAUTION  # 仅降档，账户状态仍为 NORMAL
+    assert strategy.scales and set(strategy.scales) == {"conservative"}
+    conservative = dict(CFG.strategies.strategies["A"].params["conservative"])
+    assert dict(strategy.params) == conservative
+
 

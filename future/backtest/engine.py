@@ -22,7 +22,7 @@ from cta import indicators
 from cta.broker.base import ContractSpec
 from cta.broker.sim import SimBroker, limit_prices
 from cta.clock import TradingCalendar, from_ns
-from cta.config import Config
+from cta.config import SCALE_RANK, Config
 from cta.data.quality import suspicious_jump_days
 from cta.data.roll import RollConfig, RollMap, roll_plan, shift_price_across_roll
 from cta.data.sync import product_of
@@ -598,6 +598,8 @@ class BacktestEngine:
         self.trade_start = int(start or 0)
         self.data_start = self.trade_start
         self.scale_plan = sorted((int(day), str(scale)) for day, scale in (scale_plan or {}).items())
+        #: 逐折选中的尺度（不含风控强制收紧），实际参数见 `_sync_scales`（设计 §5.14）。
+        self._base_scale: dict[str, str] = {}
         self.no_universe = bool(no_universe)
         self.market = Market(store, cfg, self.data_end, roll=roll)
         # D-64：交易池日终规则共用的保证金口径（合约元数据只读一次，不再逐日重载）。
@@ -819,10 +821,24 @@ class BacktestEngine:
         for boundary, scale in self.scale_plan:
             if int(day) >= int(boundary):
                 chosen = str(scale)
-        if not chosen:
-            return
-        for strategy in self.strategies.values():
-            strategy.set_scale(chosen)
+        if chosen:
+            for name in self.strategies:
+                self._base_scale[str(name)] = chosen
+        self._sync_scales()
+
+    def _sync_scales(self) -> None:
+        """逐折尺度与风控强制尺度合成实际参数（设计 §5.14、§4.7）。
+
+        `NORMAL`/`CAUTION` 由 `AccountGuard` 决定，策略连亏降档由同一状态机记录；两者都
+        只能把尺度向保守方向收紧。尺度切换只影响新信号，因此每根 1H 结算前重新同步，
+        `set_scale` 只替换参数、不重置策略状态。
+        """
+        for name, strategy in self.strategies.items():
+            base = str(self._base_scale.get(str(name), str(strategy.scale)))
+            forced = str(self.guard.strategy_scale(str(name), base))
+            scale = forced if SCALE_RANK.get(forced, 0) < SCALE_RANK.get(base, 0) else base
+            if str(strategy.scale) != scale:
+                strategy.set_scale(scale)
 
     def _funnel_count(self, strategy: str, day: int, state: str, signals: Sequence) -> None:
         """信号漏斗按（交易日, 策略）累计，供 sanity S2/S3 使用（设计 §7.3）。
@@ -1114,6 +1130,8 @@ class BacktestEngine:
         if day != self.current_day:
             self._start_day(day)
         self.current_dt = int(dt)
+        # 设计 §5.14：上一根盯市后的风控状态与连亏降档决定本根新信号的尺度（只影响新信号）。
+        self._sync_scales()
         signals: list = []
         for product, index in rows:
             # 设计 §4.6「冷却期」：每根已结算 1H 递减该品种的冷却计数（在当根成交之前）
@@ -1959,12 +1977,12 @@ class BacktestEngine:
             bucket[scale] = int(bucket.get(scale, 0)) + 1
 
     def _scale_for(self, name: str) -> str:
-        """该策略当日实际使用的尺度（CAUTION / 连亏降档 → conservative）。"""
+        """该策略当日实际使用的尺度（已含 CAUTION / 连亏降档的强制收紧，设计 §5.14）。"""
+        strategy = self.strategies.get(str(name))
+        if strategy is not None:
+            return str(strategy.scale)
         block = self.cfg.strategies.strategies.get(name)
-        default = "normal" if block is None or block.scale is None else str(block.scale)
-        if self.guard.state == "CAUTION":
-            return "conservative"
-        return str(self.guard.strategy_scale(name, default))
+        return "normal" if block is None or block.scale is None else str(block.scale)
 
     def _update_universe(self, day: int) -> None:
         """日终重算交易池，作用于下一交易日（设计 §4.2、§7.1「资金与交易池」）。

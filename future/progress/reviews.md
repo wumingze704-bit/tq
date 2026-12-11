@@ -1993,3 +1993,39 @@ Q3 sanity 生成与 S1~S8 逻辑未改动；P12（fold 缓存键）未改动；P
   `runs/R-A/auto-wf-20261211-010046/` 的 `sanity.json`、`funnel.json`、`equity.csv`、`metrics.json`。
 - 研究闸门：`audit.head = 54acfa7` 的 PASS 因 D-75 改动决策范围而过期；登记 blocker
   `B-AUDIT-D75`（owner=user），下一次必须发 `00`。
+
+
+## 2026-12-11 独立审查（00）：D-76 尺度强制、D-77 交易池滞回
+
+- **D-76（CLOSED，提交 `dfff123`；决策范围 `backtest/engine.py`、`tests/test_engine.py`）**：
+  设计 §5.14 要求「`AccountGuard` 处于 `CAUTION`、或 `candidate.conditional = true` 时，所有策略强制使用保守尺度」，
+  §4.7 要求「单策略连续 4 笔亏损降为保守尺度」。实现里 `_apply_scale_plan` 只把逐折选中尺度写进策略参数，
+  `CAUTION` 与连亏降档只出现在 `_scale_for`（`scale_usage_time` 报告）与 `portfolio.resolve_scale`（`scale_usage` 报告），
+  **真实信号仍按逐折尺度计算**（复现输出：`['aggressive', 'aggressive', ...]`）。后果：
+  (a) §5.14 的强制收紧在回测中完全未生效，`CAUTION` 期间按正常/激进参数开仓，风险高于设计；
+  (b) `scale_usage` / `scale_usage_time` 报告与真实参数不一致（P5 的防护正是这份报告）。
+- 复现：`tests/test_engine.py::test_caution_forces_conservative_scale_in_backtest`、
+  `test_demoted_strategy_uses_conservative_scale_in_backtest`（修复前均 `AssertionError: {'aggressive'} != {'conservative'}`）。
+- 修复：新增 `BacktestEngine._sync_scales()`，把「逐折尺度」与 `guard.strategy_scale()`（CAUTION / 降档 → conservative）
+  取更保守者后 `set_scale`；`_apply_scale_plan` 记录逐折基准尺度并调用它，`_step` 在每根 1H 结算前再同步一次
+  （只影响新信号、不重置策略状态）；`_scale_for` 改为返回策略真实尺度，报告与实现一致。
+- 影响：改变 `CAUTION`/降档期间的开仓参数与成交集合。当前未作废 run 为 0（R-A 3 次均 `void`、R-B 1 次 `void`），
+  无 passed/conditional/failed/exhausted 轮次受影响，`trials_used` 仍 39；修复触及决策范围，研究闸门需本审查 PASS。
+- 验证：新增 2 个用例通过；全量 `pytest tests -q` **655 passed**；`check_rules` 违规 0 / PENDING 0 / 警告 0；
+  `verify_progress` V1~V23 PASS、FAILURES 0。
+
+- **D-77（CLOSED，提交 `818693e`；决策范围 `backtest/engine.py`、`tests/test_engine.py`）**：
+  设计 §4.2 规则 2 与 §4.4 规定「已在池（前一日 ACTIVE 或 WATCH）：`margin_est > 1.15 × L` 连续 `pool_exit_days` 日才出池」，
+  滞回的作用是让交易池与 E 的排名样本保持连续。`cta/universe.py:evaluate_snapshot` 支持
+  `prev_status` / `prev_exit_days`，`UniverseFilter.evaluate` 也传了；但 `BacktestEngine._update_universe`
+  调用时**两个参数都没传**，回测里 `in_pool` 恒为假、`pool_exit_days` 形同虚设，保证金一超过 `L` 就立刻出池。
+- 复现：`tests/test_engine.py::test_universe_hysteresis_keeps_product_for_two_days`（用可控保证金斜坡，
+  修复前第 1 天进入滞回带即 `EXCLUDED`，修复后滞回带留池、超 1.15L 连续 2 日才出池）。
+- 修复：`_update_universe` 传入 `prev_status=self.universe_status.get(product)` 与前一日决策的 `exit_days`。
+- 影响：回测交易池比设计更严格（品种提前出池），影响 ACTIVE 品种数、E 的 `min_active` 排名样本与后续开仓；
+  当前无未作废运行，故不新增作废，`trials_used` 不变。
+- 验证：`pytest tests -q` **656 passed**；`scripts/check_rules.py` 违规 0 / PENDING 0 / 警告 0；
+  `scripts/verify_progress.py` V1~V23 全部 PASS、FAILURES 0。
+
+- 设计一致性：两处修复都按现有设计条文实现，未放宽 §7.4/§7.5，未触及规则页第四节不可变约束，无需设计变更（DC）。
+- TqSdk 口径：两次修复都不涉及 TqSdk 调用（未改 `cta/broker/`、`cta/data/`、脚本取数），K1~K16 不受影响。

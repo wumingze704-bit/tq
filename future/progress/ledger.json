@@ -88,10 +88,10 @@
     "pending_checks": []
   },
   "audit": {
-    "date": "2026-12-10",
-    "head": "54acfa7",
+    "date": "2026-12-11",
+    "head": "818693e",
     "verdict": "PASS",
-    "file": "progress/audits/AUDIT_20261210.md",
+    "file": "progress/audits/AUDIT_20261211.md",
     "open_defects": []
   },
   "tasks": {
@@ -727,8 +727,8 @@
     },
     {
       "id": "B-AUDIT-D75",
-      "text": "D-75（FLATTEN 无持仓时未调用 on_flat_done，LOCKED/bt_lock_days 模拟复位在回测中不可达，违反设计 §4.7 与 Q5）修复修改了 backtest/engine.py、tests/test_engine.py，属决策范围：研究闸门要求重新发 00-排查-独立安全审查.txt 取得 PASS 后才能重跑 R-A（audit.head=54acfa7 已过期）",
-      "status": "open",
+      "text": "D-75（FLATTEN 无持仓时未调用 on_flat_done，LOCKED/bt_lock_days 模拟复位在回测中不可达）已完成独立审查：audit.head=818693e、verdict=PASS（progress/audits/AUDIT_20261211.md），同一轮同时关闭 D-76（CAUTION/连亏降档未强制保守尺度）与 D-77（回测交易池滞回失效）；决策范围自 818693e 起为空，研究闸门恢复，R-A 可重跑",
+      "status": "closed",
       "owner": "user"
     },
     {

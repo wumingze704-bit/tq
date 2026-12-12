@@ -1,771 +1,764 @@
-﻿{
-    "project":  "cta-futures",
-    "schema_version":  2,
-    "updated":  "2026-12-12",
-    "setup_done":  true,
-    "stage":  "research",
-    "halt_reason":  "",
-    "capital_cny":  30000,
-    "last_green_commit":  "6bf8b7d",
-    "env":  {
-                "python":  "C:/Users/32837/Desktop/tqsdk-python-master/tqsdk-python-master/future/.venv/Scripts/python.exe",
-                "python_version":  "3.11.9",
-                "tqsdk_version":  "3.10.6",
-                "module_path":  "C:/Users/32837/Desktop/tqsdk-python-master/tqsdk-python-master/future/.venv/Lib/site-packages/tqsdk/__init__.py",
-                "git_root":  "C:/Users/32837/Desktop/tqsdk-python-master/tqsdk-python-master",
-                "remote":  "origin https://github.com/wumingze704-bit/tq.git"
+{
+  "project": "cta-futures",
+  "schema_version": 2,
+  "updated": "2026-12-12",
+  "setup_done": true,
+  "stage": "research",
+  "halt_reason": "",
+  "capital_cny": 30000,
+  "last_green_commit": "6bf8b7d",
+  "env": {
+    "python": "C:/Users/32837/Desktop/tqsdk-python-master/tqsdk-python-master/future/.venv/Scripts/python.exe",
+    "python_version": "3.11.9",
+    "tqsdk_version": "3.10.6",
+    "module_path": "C:/Users/32837/Desktop/tqsdk-python-master/tqsdk-python-master/future/.venv/Lib/site-packages/tqsdk/__init__.py",
+    "git_root": "C:/Users/32837/Desktop/tqsdk-python-master/tqsdk-python-master",
+    "remote": "origin https://github.com/wumingze704-bit/tq.git"
+  },
+  "date_format": "所有交易日字段（data.*、runs[].data_end、holdout.*）一律为整数 YYYYMMDD",
+  "setup_steps": {
+    "1": "done",
+    "2": "done",
+    "3": "done",
+    "4": "done",
+    "5": "done",
+    "6": "done",
+    "7": "done",
+    "8": "done",
+    "9": "done"
+  },
+  "probe": {
+    "file": "progress/probe/probe_20261203.json",
+    "date": "2026-12-03",
+    "items": {
+      "P1": "ok",
+      "P2": "ok",
+      "P3": "ok",
+      "P4": "ok",
+      "P5": "ok",
+      "P6": "ok",
+      "P7": "ok",
+      "P8": "ok",
+      "P9": "ok",
+      "P10": "ok",
+      "P11": "ok"
+    },
+    "products_file": "progress/probe/products_20261203.json"
+  },
+  "data": {
+    "snapshot_dirs": [
+      "data/raw/20261201",
+      "data/raw/20261203"
+    ],
+    "snapshot_end": 20261201,
+    "products": [
+      "c",
+      "m",
+      "RM",
+      "MA",
+      "TA",
+      "v",
+      "bu",
+      "rb",
+      "FG",
+      "SA",
+      "hc",
+      "eg",
+      "pp",
+      "l",
+      "fu",
+      "SR",
+      "cs"
+    ],
+    "research_start": 20180116,
+    "research_end": 20260529,
+    "holdout_min_start": 0,
+    "holdout_retry_after": 0,
+    "holdout": {
+      "start": 20260601,
+      "end": 20261201,
+      "used": false
+    }
+  },
+  "migration": {
+    "from_schema": 1,
+    "commit": "76c8c0c",
+    "date": "2026-12-03",
+    "done": true,
+    "pending_checks": []
+  },
+  "audit": {
+    "date": "2026-12-11",
+    "head": "818693e",
+    "verdict": "PASS",
+    "file": "progress/audits/AUDIT_20261211.md",
+    "open_defects": []
+  },
+  "tasks": {
+    "1": {
+      "name": "基础与数据层",
+      "status": "done",
+      "checks": {
+        "c1": "pass",
+        "c2": "pass",
+        "c3": "pass",
+        "c4": "pass",
+        "c5": "pass",
+        "c6": "pass",
+        "c7": "pass",
+        "c8": "pass",
+        "c9": "pass",
+        "c10": "pass",
+        "c11": "pass"
+      }
+    },
+    "2": {
+      "name": "风控与组合",
+      "status": "done",
+      "checks": {
+        "c1": "pass",
+        "c2": "pass",
+        "c3": "pass",
+        "c4": "pass",
+        "c5": "pass",
+        "c6": "pass",
+        "c7": "pass",
+        "c8": "pass",
+        "c9": "pass"
+      }
+    },
+    "3": {
+      "name": "回测引擎",
+      "status": "done",
+      "checks": {
+        "c1": "pass",
+        "c2": "pass",
+        "c3": "pass",
+        "c4": "pass",
+        "c5": "pass",
+        "c6": "pass",
+        "c7": "pass",
+        "c8": "pass",
+        "c9": "pass",
+        "c10": "pass",
+        "c11": "pass"
+      }
+    },
+    "4": {
+      "name": "策略实现",
+      "status": "done",
+      "checks": {
+        "c1": "pass",
+        "c2": "pass",
+        "c3": "pass",
+        "c4": "pass",
+        "c5": "pass",
+        "c6": "pass"
+      }
+    },
+    "5": {
+      "name": "实盘工程与本地模拟",
+      "status": "in_progress",
+      "checks": {
+        "c1": "pass",
+        "c2": "pending",
+        "c3": "pending",
+        "c4": "pending",
+        "c5": "pending"
+      }
+    }
+  },
+  "research": {
+    "trial_budget": 100,
+    "trials_used": 42,
+    "rounds": [
+      {
+        "id": "R-A",
+        "strategy": "A",
+        "batch": 1,
+        "status": "in_progress",
+        "trials": 12,
+        "prereg_commit": "7464149",
+        "selected_scale": "aggressive",
+        "runs": [
+          {
+            "dir": "runs/R-A/auto-wf-20261207-200839",
+            "kind": "wf",
+            "trials": 3,
+            "cost": "base",
+            "data_end": 20260529,
+            "pass": null,
+            "sanity": "FAIL",
+            "void": "D-69",
+            "note": "sanity FAIL（唯一 FAIL 项 S3：折6 首信号 +49 日）→ 运行作废，仍计 3 次试验；DC-13 修正 S3 冷启动口径后重跑",
+            "metrics": {
+              "cagr": -0.023892336470767273,
+              "max_dd": 0.133292458371299,
+              "calmar": -0.17924747403347357,
+              "sharpe": -0.6525251686364477,
+              "pf": 0.07309669710383325,
+              "win_rate": 0.18181818181818182,
+              "payoff": 0.3289351369672496,
+              "trades": 11,
+              "cost_ratio": 0.16153730439735564,
+              "exp_r": -1.004274956097077
             },
-    "date_format":  "所有交易日字段（data.*、runs[].data_end、holdout.*）一律为整数 YYYYMMDD",
-    "setup_steps":  {
-                        "1":  "done",
-                        "2":  "done",
-                        "3":  "done",
-                        "4":  "done",
-                        "5":  "done",
-                        "6":  "done",
-                        "7":  "done",
-                        "8":  "done",
-                        "9":  "done"
-                    },
-    "probe":  {
-                  "file":  "progress/probe/probe_20261203.json",
-                  "date":  "2026-12-03",
-                  "items":  {
-                                "P1":  "ok",
-                                "P2":  "ok",
-                                "P3":  "ok",
-                                "P4":  "ok",
-                                "P5":  "ok",
-                                "P6":  "ok",
-                                "P7":  "ok",
-                                "P8":  "ok",
-                                "P9":  "ok",
-                                "P10":  "ok",
-                                "P11":  "ok"
-                            },
-                  "products_file":  "progress/probe/products_20261203.json"
+            "gen": 2
+          },
+          {
+            "dir": "runs/R-A/auto-wf-20261208-190439",
+            "kind": "wf",
+            "trials": 3,
+            "cost": "base",
+            "data_end": 20260529,
+            "pass": false,
+            "sanity": "WARN",
+            "void": "D-72",
+            "note": "D-72（影子账本只按初始止损平仓 → 累计 R 结构性为负，HALT_NEW 恢复条件不可达，DC-14）修复后本运行作废，仍计 3 次试验；修复经 00 重新审查后重跑。原始结论：D-69/DC-13 审查 PASS 后重跑：S3 PASS（样本外首信号 +1 日）、S7 PASS；S5 WARN（guard_halt_new 占 88%）、S8 WARN（11/2724）；指标与 D-69 作废运行逐项相同（确定性重放）",
+            "metrics": {
+              "cagr": -0.023892336470767273,
+              "max_dd": 0.133292458371299,
+              "calmar": -0.17924747403347357,
+              "sharpe": -0.6525251686364477,
+              "pf": 0.07309669710383325,
+              "win_rate": 0.18181818181818182,
+              "payoff": 0.3289351369672496,
+              "trades": 11,
+              "cost_ratio": 0.16153730439735564,
+              "exp_r": -1.004274956097077
+            },
+            "gen": 2
+          },
+          {
+            "dir": "runs/R-A/auto-wf-20261211-010046",
+            "kind": "wf",
+            "trials": 3,
+            "cost": "base",
+            "data_end": 20260529,
+            "pass": null,
+            "sanity": "WARN",
+            "void": "D-75",
+            "note": "D-72/DC-14 修复并经 00 重审 PASS（audit.head=54acfa7）后重跑：作业 r_a_wf_1211（2026-12-11T01:00:45 启动，04:56 done，exit 0）；S1/S2/S3/S4/S5/S6/S7 PASS，S8 WARN（66/2724=0.02）。Q4 排查发现 D-75：2023-09-13 回撤 18.28% 进入 FLATTEN 后引擎从未调用 on_flat_done()，LOCKED/bt_lock_days 模拟复位不可达，557 个交易日永久停止开仓 → 本运行按 Q5 作废（仍计 3 次试验）；修复后需重新发 00 取得 PASS 再重跑",
+            "metrics": {
+              "cagr": -0.03378914427772828,
+              "max_dd": 0.18278495156470798,
+              "calmar": -0.1848573637407264,
+              "sharpe": -0.5813756601311164,
+              "pf": 0.5862512199485805,
+              "win_rate": 0.4090909090909091,
+              "payoff": 0.8468073177035053,
+              "trades": 66,
+              "cost_ratio": 0.04296283600240768,
+              "exp_r": -0.23656691289674933
+            },
+            "gen": 2
+          },
+          {
+            "dir": "runs/R-A/auto-wf-20261211-205533",
+            "kind": "wf",
+            "trials": 3,
+            "cost": "base",
+            "data_end": 20260529,
+            "pass": null,
+            "sanity": "WARN",
+            "note": "D-75 修复并经 00 重审 PASS（audit.head=818693e）后第三次重跑：作业 r_a_wf_1211c（2026-12-11T20:55:32 启动、2026-12-12T00:51:16 done，exit 0）；S1~S7 PASS，S8 WARN（8/2724）；sanity 非 FAIL，运行有效，待诊断后判定",
+            "metrics": {
+              "cagr": -0.018977874024406427,
+              "max_dd": 0.10465994993419447,
+              "calmar": -0.1813289040969241,
+              "sharpe": -1.2025853981318337,
+              "pf": 0.0,
+              "win_rate": 0.0,
+              "payoff": 0.0,
+              "trades": 8,
+              "cost_ratio": null,
+              "exp_r": -0.9509819522673628
+            },
+            "gen": 2
+          }
+        ]
+      },
+      {
+        "id": "R-B",
+        "strategy": "B",
+        "batch": 1,
+        "status": "in_progress",
+        "trials": 3,
+        "prereg_commit": "e42c67b",
+        "selected_scale": "aggressive",
+        "runs": [
+          {
+            "dir": "runs/R-B/auto-wf-20261209-192656",
+            "kind": "wf",
+            "trials": 3,
+            "cost": "base",
+            "data_end": 20260529,
+            "pass": null,
+            "sanity": "WARN",
+            "void": "D-72",
+            "note": "正式 wf（--scale auto，作业 r_b_wf_1209，2026-12-09 19:26 起）：selected_scale=aggressive；S5 WARN（IGNORE_OTHER_OWNER 98%）、S8 WARN（12/2436）；交易集中在 2020 年、2020-08-07 策略连亏暂停后 1311 个交易日未恢复。Q4 排查发现影子账本只按初始止损平仓（940 笔中 867 笔 SHADOW_STOP、均值 -1.009R、累计最大 0.0R），恢复条件不可达 → D-72/DC-14，本运行作废，仍计 3 次试验，修复经 00 重新审查后重跑",
+            "metrics": {
+              "cagr": 0.002102279349152081,
+              "max_dd": 0.07093148552933648,
+              "calmar": 0.029638168909949043,
+              "sharpe": 0.09948193554938481,
+              "pf": 1.0876248823654697,
+              "win_rate": 0.4166666666666667,
+              "payoff": 1.5226748353116577,
+              "trades": 12,
+              "cost_ratio": 0.04223819972671866,
+              "exp_r": 0.22305794616138944
+            },
+            "gen": 2
+          }
+        ]
+      },
+      {
+        "id": "R-G",
+        "strategy": "G",
+        "batch": 1,
+        "status": "pending",
+        "trials": 0,
+        "prereg_commit": "d28f9c4",
+        "selected_scale": "",
+        "runs": []
+      },
+      {
+        "id": "R-C",
+        "strategy": "C",
+        "batch": 2,
+        "status": "pending",
+        "trials": 0,
+        "prereg_commit": "",
+        "selected_scale": "",
+        "runs": []
+      },
+      {
+        "id": "R-I",
+        "strategy": "I",
+        "batch": 2,
+        "status": "pending",
+        "trials": 0,
+        "prereg_commit": "",
+        "selected_scale": "",
+        "runs": []
+      },
+      {
+        "id": "R-E",
+        "strategy": "E",
+        "batch": 2,
+        "status": "pending",
+        "trials": 0,
+        "prereg_commit": "",
+        "selected_scale": "",
+        "runs": []
+      },
+      {
+        "id": "R-D",
+        "strategy": "D",
+        "batch": 3,
+        "status": "pending",
+        "trials": 0,
+        "prereg_commit": "",
+        "selected_scale": "",
+        "runs": []
+      },
+      {
+        "id": "R-K",
+        "strategy": "K",
+        "batch": 3,
+        "status": "pending",
+        "trials": 0,
+        "prereg_commit": "",
+        "selected_scale": "",
+        "runs": []
+      },
+      {
+        "id": "R-P",
+        "strategy": "portfolio",
+        "batch": 4,
+        "status": "pending",
+        "trials": 0,
+        "prereg_commit": "",
+        "selected_scale": "",
+        "runs": []
+      },
+      {
+        "id": "R-H",
+        "strategy": "holdout",
+        "batch": 5,
+        "status": "pending",
+        "trials": 0,
+        "prereg_commit": "",
+        "selected_scale": "",
+        "runs": []
+      }
+    ],
+    "archive": [
+      {
+        "generation": 1,
+        "rounds": [
+          {
+            "id": "R-A",
+            "strategy": "A",
+            "batch": 1,
+            "status": "failed",
+            "trials": 9,
+            "prereg_commit": "4406218",
+            "selected_scale": "normal",
+            "runs": [
+              {
+                "dir": "runs/R-A/auto-wf-20261202-073343",
+                "kind": "wf",
+                "trials": 3,
+                "cost": "base",
+                "data_end": 20260529,
+                "pass": false,
+                "void": "D-16",
+                "metrics": {
+                  "cagr": 0.06499147805246319,
+                  "max_dd": 0.13888888888888895,
+                  "calmar": 0.46793864197773477,
+                  "sharpe": 0.4302448783971089,
+                  "pf": 0.3795843247000817,
+                  "win_rate": 0.4375,
+                  "payoff": 0.48803698890010505,
+                  "trades": 16,
+                  "cost_ratio": 0.04737079966913009
+                },
+                "gen": 1
               },
-    "data":  {
-                 "snapshot_dirs":  [
-                                       "data/raw/20261201",
-                                       "data/raw/20261203"
-                                   ],
-                 "snapshot_end":  20261201,
-                 "products":  [
-                                  "c",
-                                  "m",
-                                  "RM",
-                                  "MA",
-                                  "TA",
-                                  "v",
-                                  "bu",
-                                  "rb",
-                                  "FG",
-                                  "SA",
-                                  "hc",
-                                  "eg",
-                                  "pp",
-                                  "l",
-                                  "fu",
-                                  "SR",
-                                  "cs"
-                              ],
-                 "research_start":  20180116,
-                 "research_end":  20260529,
-                 "holdout_min_start":  0,
-                 "holdout_retry_after":  0,
-                 "holdout":  {
-                                 "start":  20260601,
-                                 "end":  20261201,
-                                 "used":  false
-                             }
-             },
-    "migration":  {
-                      "from_schema":  1,
-                      "commit":  "76c8c0c",
-                      "date":  "2026-12-03",
-                      "done":  true,
-                      "pending_checks":  [
-
-                                         ]
-                  },
-    "audit":  {
-                  "date":  "2026-12-11",
-                  "head":  "818693e",
-                  "verdict":  "PASS",
-                  "file":  "progress/audits/AUDIT_20261211.md",
-                  "open_defects":  [
-
-                                   ]
+              {
+                "dir": "runs/R-A/auto-wf-20261202-184700",
+                "kind": "wf",
+                "trials": 3,
+                "cost": "base",
+                "data_end": 20260529,
+                "pass": false,
+                "metrics": {
+                  "cagr": -0.04244564139296303,
+                  "max_dd": 0.10424493845697136,
+                  "calmar": -0.40717220443737034,
+                  "sharpe": -0.9943212219908689,
+                  "pf": 0.3795843247000817,
+                  "win_rate": 0.4375,
+                  "payoff": 0.48803698890010505,
+                  "trades": 16,
+                  "cost_ratio": 0.04737079966913009
+                },
+                "void": "D-22",
+                "gen": 1
               },
-    "tasks":  {
-                  "1":  {
-                            "name":  "基础与数据层",
-                            "status":  "done",
-                            "checks":  {
-                                           "c1":  "pass",
-                                           "c2":  "pass",
-                                           "c3":  "pass",
-                                           "c4":  "pass",
-                                           "c5":  "pass",
-                                           "c6":  "pass",
-                                           "c7":  "pass",
-                                           "c8":  "pass",
-                                           "c9":  "pass",
-                                           "c10":  "pass",
-                                           "c11":  "pass"
-                                       }
-                        },
-                  "2":  {
-                            "name":  "风控与组合",
-                            "status":  "done",
-                            "checks":  {
-                                           "c1":  "pass",
-                                           "c2":  "pass",
-                                           "c3":  "pass",
-                                           "c4":  "pass",
-                                           "c5":  "pass",
-                                           "c6":  "pass",
-                                           "c7":  "pass",
-                                           "c8":  "pass",
-                                           "c9":  "pass"
-                                       }
-                        },
-                  "3":  {
-                            "name":  "回测引擎",
-                            "status":  "done",
-                            "checks":  {
-                                           "c1":  "pass",
-                                           "c2":  "pass",
-                                           "c3":  "pass",
-                                           "c4":  "pass",
-                                           "c5":  "pass",
-                                           "c6":  "pass",
-                                           "c7":  "pass",
-                                           "c8":  "pass",
-                                           "c9":  "pass",
-                                           "c10":  "pass",
-                                           "c11":  "pass"
-                                       }
-                        },
-                  "4":  {
-                            "name":  "策略实现",
-                            "status":  "done",
-                            "checks":  {
-                                           "c1":  "pass",
-                                           "c2":  "pass",
-                                           "c3":  "pass",
-                                           "c4":  "pass",
-                                           "c5":  "pass",
-                                           "c6":  "pass"
-                                       }
-                        },
-                  "5":  {
-                            "name":  "实盘工程与本地模拟",
-                            "status":  "in_progress",
-                            "checks":  {
-                                           "c1":  "pass",
-                                           "c2":  "pending",
-                                           "c3":  "pending",
-                                           "c4":  "pending",
-                                           "c5":  "pending"
-                                       }
-                        }
+              {
+                "dir": "runs/R-A/auto-wf-20261202-231700",
+                "kind": "wf",
+                "trials": 3,
+                "cost": "base",
+                "data_end": 20260529,
+                "pass": false,
+                "note": "D-22 ?????",
+                "metrics": {
+                  "cagr": -0.024993441612709,
+                  "max_dd": 0.04716356764612861,
+                  "calmar": -0.5299311069984454,
+                  "sharpe": -1.1871043448587695,
+                  "pf": 0.15555127622318754,
+                  "win_rate": 0.42857142857142855,
+                  "payoff": 0.2074017016309167,
+                  "trades": 7,
+                  "cost_ratio": 0.1182714228695517
+                },
+                "void": "GEN1",
+                "gen": 1
+              }
+            ]
+          },
+          {
+            "id": "R-B",
+            "strategy": "B",
+            "batch": 1,
+            "status": "failed",
+            "trials": 6,
+            "prereg_commit": "e6f94b1",
+            "selected_scale": "aggressive",
+            "runs": [
+              {
+                "dir": "runs/R-B/auto-wf-20261202-192905",
+                "kind": "wf",
+                "trials": 3,
+                "cost": "base",
+                "data_end": 20260529,
+                "pass": false,
+                "metrics": {
+                  "cagr": -0.0002759768130999934,
+                  "max_dd": 0.026711065545923063,
+                  "calmar": -0.01033192829860944,
+                  "sharpe": 0.005461552713323706,
+                  "pf": 0.9532927445370573,
+                  "win_rate": 0.36,
+                  "payoff": 1.6947426569547686,
+                  "trades": 25,
+                  "cost_ratio": 0.02518813224595552
+                },
+                "void": "D-22",
+                "gen": 1
               },
-    "research":  {
-                     "trial_budget":  100,
-                     "trials_used":  39,
-                     "rounds":  [
-                                    {
-                                        "id":  "R-A",
-                                        "strategy":  "A",
-                                        "batch":  1,
-                                        "status":  "in_progress",
-                                        "trials":  9,
-                                        "prereg_commit":  "7464149",
-                                        "selected_scale":  "normal",
-                                        "runs":  [
-                                                     {
-                                                         "dir":  "runs/R-A/auto-wf-20261207-200839",
-                                                         "kind":  "wf",
-                                                         "trials":  3,
-                                                         "cost":  "base",
-                                                         "data_end":  20260529,
-                                                         "pass":  null,
-                                                         "sanity":  "FAIL",
-                                                         "void":  "D-69",
-                                                         "note":  "sanity FAIL（唯一 FAIL 项 S3：折6 首信号 +49 日）→ 运行作废，仍计 3 次试验；DC-13 修正 S3 冷启动口径后重跑",
-                                                         "metrics":  {
-                                                                         "cagr":  -0.023892336470767273,
-                                                                         "max_dd":  0.133292458371299,
-                                                                         "calmar":  -0.17924747403347357,
-                                                                         "sharpe":  -0.6525251686364477,
-                                                                         "pf":  0.07309669710383325,
-                                                                         "win_rate":  0.18181818181818182,
-                                                                         "payoff":  0.3289351369672496,
-                                                                         "trades":  11,
-                                                                         "cost_ratio":  0.16153730439735564,
-                                                                         "exp_r":  -1.004274956097077
-                                                                     },
-                                                         "gen":  2
-                                                     },
-                                                     {
-                                                         "dir":  "runs/R-A/auto-wf-20261208-190439",
-                                                         "kind":  "wf",
-                                                         "trials":  3,
-                                                         "cost":  "base",
-                                                         "data_end":  20260529,
-                                                         "pass":  false,
-                                                         "sanity":  "WARN",
-                                                         "void":  "D-72",
-                                                         "note":  "D-72（影子账本只按初始止损平仓 → 累计 R 结构性为负，HALT_NEW 恢复条件不可达，DC-14）修复后本运行作废，仍计 3 次试验；修复经 00 重新审查后重跑。原始结论：D-69/DC-13 审查 PASS 后重跑：S3 PASS（样本外首信号 +1 日）、S7 PASS；S5 WARN（guard_halt_new 占 88%）、S8 WARN（11/2724）；指标与 D-69 作废运行逐项相同（确定性重放）",
-                                                         "metrics":  {
-                                                                         "cagr":  -0.023892336470767273,
-                                                                         "max_dd":  0.133292458371299,
-                                                                         "calmar":  -0.17924747403347357,
-                                                                         "sharpe":  -0.6525251686364477,
-                                                                         "pf":  0.07309669710383325,
-                                                                         "win_rate":  0.18181818181818182,
-                                                                         "payoff":  0.3289351369672496,
-                                                                         "trades":  11,
-                                                                         "cost_ratio":  0.16153730439735564,
-                                                                         "exp_r":  -1.004274956097077
-                                                                     },
-                                                         "gen":  2
-                                                     },
-                                                     {
-                                                         "dir":  "runs/R-A/auto-wf-20261211-010046",
-                                                         "kind":  "wf",
-                                                         "trials":  3,
-                                                         "cost":  "base",
-                                                         "data_end":  20260529,
-                                                         "pass":  null,
-                                                         "sanity":  "WARN",
-                                                         "void":  "D-75",
-                                                         "note":  "D-72/DC-14 修复并经 00 重审 PASS（audit.head=54acfa7）后重跑：作业 r_a_wf_1211（2026-12-11T01:00:45 启动，04:56 done，exit 0）；S1/S2/S3/S4/S5/S6/S7 PASS，S8 WARN（66/2724=0.02）。Q4 排查发现 D-75：2023-09-13 回撤 18.28% 进入 FLATTEN 后引擎从未调用 on_flat_done()，LOCKED/bt_lock_days 模拟复位不可达，557 个交易日永久停止开仓 → 本运行按 Q5 作废（仍计 3 次试验）；修复后需重新发 00 取得 PASS 再重跑",
-                                                         "metrics":  {
-                                                                         "cagr":  -0.03378914427772828,
-                                                                         "max_dd":  0.18278495156470798,
-                                                                         "calmar":  -0.1848573637407264,
-                                                                         "sharpe":  -0.5813756601311164,
-                                                                         "pf":  0.5862512199485805,
-                                                                         "win_rate":  0.4090909090909091,
-                                                                         "payoff":  0.8468073177035053,
-                                                                         "trades":  66,
-                                                                         "cost_ratio":  0.04296283600240768,
-                                                                         "exp_r":  -0.23656691289674933
-                                                                     },
-                                                         "gen":  2
-                                                     }
-                                                 ]
-                                    },
-                                    {
-                                        "id":  "R-B",
-                                        "strategy":  "B",
-                                        "batch":  1,
-                                        "status":  "in_progress",
-                                        "trials":  3,
-                                        "prereg_commit":  "e42c67b",
-                                        "selected_scale":  "aggressive",
-                                        "runs":  [
-                                                     {
-                                                         "dir":  "runs/R-B/auto-wf-20261209-192656",
-                                                         "kind":  "wf",
-                                                         "trials":  3,
-                                                         "cost":  "base",
-                                                         "data_end":  20260529,
-                                                         "pass":  null,
-                                                         "sanity":  "WARN",
-                                                         "void":  "D-72",
-                                                         "note":  "正式 wf（--scale auto，作业 r_b_wf_1209，2026-12-09 19:26 起）：selected_scale=aggressive；S5 WARN（IGNORE_OTHER_OWNER 98%）、S8 WARN（12/2436）；交易集中在 2020 年、2020-08-07 策略连亏暂停后 1311 个交易日未恢复。Q4 排查发现影子账本只按初始止损平仓（940 笔中 867 笔 SHADOW_STOP、均值 -1.009R、累计最大 0.0R），恢复条件不可达 → D-72/DC-14，本运行作废，仍计 3 次试验，修复经 00 重新审查后重跑",
-                                                         "metrics":  {
-                                                                         "cagr":  0.002102279349152081,
-                                                                         "max_dd":  0.07093148552933648,
-                                                                         "calmar":  0.029638168909949043,
-                                                                         "sharpe":  0.09948193554938481,
-                                                                         "pf":  1.0876248823654697,
-                                                                         "win_rate":  0.4166666666666667,
-                                                                         "payoff":  1.5226748353116577,
-                                                                         "trades":  12,
-                                                                         "cost_ratio":  0.04223819972671866,
-                                                                         "exp_r":  0.22305794616138944
-                                                                     },
-                                                         "gen":  2
-                                                     }
-                                                 ]
-                                    },
-                                    {
-                                        "id":  "R-G",
-                                        "strategy":  "G",
-                                        "batch":  1,
-                                        "status":  "pending",
-                                        "trials":  0,
-                                        "prereg_commit":  "d28f9c4",
-                                        "selected_scale":  "",
-                                        "runs":  [
-
-                                                 ]
-                                    },
-                                    {
-                                        "id":  "R-C",
-                                        "strategy":  "C",
-                                        "batch":  2,
-                                        "status":  "pending",
-                                        "trials":  0,
-                                        "prereg_commit":  "",
-                                        "selected_scale":  "",
-                                        "runs":  [
-
-                                                 ]
-                                    },
-                                    {
-                                        "id":  "R-I",
-                                        "strategy":  "I",
-                                        "batch":  2,
-                                        "status":  "pending",
-                                        "trials":  0,
-                                        "prereg_commit":  "",
-                                        "selected_scale":  "",
-                                        "runs":  [
-
-                                                 ]
-                                    },
-                                    {
-                                        "id":  "R-E",
-                                        "strategy":  "E",
-                                        "batch":  2,
-                                        "status":  "pending",
-                                        "trials":  0,
-                                        "prereg_commit":  "",
-                                        "selected_scale":  "",
-                                        "runs":  [
-
-                                                 ]
-                                    },
-                                    {
-                                        "id":  "R-D",
-                                        "strategy":  "D",
-                                        "batch":  3,
-                                        "status":  "pending",
-                                        "trials":  0,
-                                        "prereg_commit":  "",
-                                        "selected_scale":  "",
-                                        "runs":  [
-
-                                                 ]
-                                    },
-                                    {
-                                        "id":  "R-K",
-                                        "strategy":  "K",
-                                        "batch":  3,
-                                        "status":  "pending",
-                                        "trials":  0,
-                                        "prereg_commit":  "",
-                                        "selected_scale":  "",
-                                        "runs":  [
-
-                                                 ]
-                                    },
-                                    {
-                                        "id":  "R-P",
-                                        "strategy":  "portfolio",
-                                        "batch":  4,
-                                        "status":  "pending",
-                                        "trials":  0,
-                                        "prereg_commit":  "",
-                                        "selected_scale":  "",
-                                        "runs":  [
-
-                                                 ]
-                                    },
-                                    {
-                                        "id":  "R-H",
-                                        "strategy":  "holdout",
-                                        "batch":  5,
-                                        "status":  "pending",
-                                        "trials":  0,
-                                        "prereg_commit":  "",
-                                        "selected_scale":  "",
-                                        "runs":  [
-
-                                                 ]
-                                    }
-                                ],
-                     "archive":  [
-                                     {
-                                         "generation":  1,
-                                         "rounds":  [
-                                                        {
-                                                            "id":  "R-A",
-                                                            "strategy":  "A",
-                                                            "batch":  1,
-                                                            "status":  "failed",
-                                                            "trials":  9,
-                                                            "prereg_commit":  "4406218",
-                                                            "selected_scale":  "normal",
-                                                            "runs":  [
-                                                                         {
-                                                                             "dir":  "runs/R-A/auto-wf-20261202-073343",
-                                                                             "kind":  "wf",
-                                                                             "trials":  3,
-                                                                             "cost":  "base",
-                                                                             "data_end":  20260529,
-                                                                             "pass":  false,
-                                                                             "void":  "D-16",
-                                                                             "metrics":  {
-                                                                                             "cagr":  0.06499147805246319,
-                                                                                             "max_dd":  0.13888888888888895,
-                                                                                             "calmar":  0.46793864197773477,
-                                                                                             "sharpe":  0.4302448783971089,
-                                                                                             "pf":  0.3795843247000817,
-                                                                                             "win_rate":  0.4375,
-                                                                                             "payoff":  0.48803698890010505,
-                                                                                             "trades":  16,
-                                                                                             "cost_ratio":  0.04737079966913009
-                                                                                         },
-                                                                             "gen":  1
-                                                                         },
-                                                                         {
-                                                                             "dir":  "runs/R-A/auto-wf-20261202-184700",
-                                                                             "kind":  "wf",
-                                                                             "trials":  3,
-                                                                             "cost":  "base",
-                                                                             "data_end":  20260529,
-                                                                             "pass":  false,
-                                                                             "metrics":  {
-                                                                                             "cagr":  -0.04244564139296303,
-                                                                                             "max_dd":  0.10424493845697136,
-                                                                                             "calmar":  -0.40717220443737034,
-                                                                                             "sharpe":  -0.9943212219908689,
-                                                                                             "pf":  0.3795843247000817,
-                                                                                             "win_rate":  0.4375,
-                                                                                             "payoff":  0.48803698890010505,
-                                                                                             "trades":  16,
-                                                                                             "cost_ratio":  0.04737079966913009
-                                                                                         },
-                                                                             "void":  "D-22",
-                                                                             "gen":  1
-                                                                         },
-                                                                         {
-                                                                             "dir":  "runs/R-A/auto-wf-20261202-231700",
-                                                                             "kind":  "wf",
-                                                                             "trials":  3,
-                                                                             "cost":  "base",
-                                                                             "data_end":  20260529,
-                                                                             "pass":  false,
-                                                                             "note":  "D-22 ?????",
-                                                                             "metrics":  {
-                                                                                             "cagr":  -0.024993441612709,
-                                                                                             "max_dd":  0.04716356764612861,
-                                                                                             "calmar":  -0.5299311069984454,
-                                                                                             "sharpe":  -1.1871043448587695,
-                                                                                             "pf":  0.15555127622318754,
-                                                                                             "win_rate":  0.42857142857142855,
-                                                                                             "payoff":  0.2074017016309167,
-                                                                                             "trades":  7,
-                                                                                             "cost_ratio":  0.1182714228695517
-                                                                                         },
-                                                                             "void":  "GEN1",
-                                                                             "gen":  1
-                                                                         }
-                                                                     ]
-                                                        },
-                                                        {
-                                                            "id":  "R-B",
-                                                            "strategy":  "B",
-                                                            "batch":  1,
-                                                            "status":  "failed",
-                                                            "trials":  6,
-                                                            "prereg_commit":  "e6f94b1",
-                                                            "selected_scale":  "aggressive",
-                                                            "runs":  [
-                                                                         {
-                                                                             "dir":  "runs/R-B/auto-wf-20261202-192905",
-                                                                             "kind":  "wf",
-                                                                             "trials":  3,
-                                                                             "cost":  "base",
-                                                                             "data_end":  20260529,
-                                                                             "pass":  false,
-                                                                             "metrics":  {
-                                                                                             "cagr":  -0.0002759768130999934,
-                                                                                             "max_dd":  0.026711065545923063,
-                                                                                             "calmar":  -0.01033192829860944,
-                                                                                             "sharpe":  0.005461552713323706,
-                                                                                             "pf":  0.9532927445370573,
-                                                                                             "win_rate":  0.36,
-                                                                                             "payoff":  1.6947426569547686,
-                                                                                             "trades":  25,
-                                                                                             "cost_ratio":  0.02518813224595552
-                                                                                         },
-                                                                             "void":  "D-22",
-                                                                             "gen":  1
-                                                                         },
-                                                                         {
-                                                                             "dir":  "runs/R-B/auto-wf-20261202-232414",
-                                                                             "kind":  "wf",
-                                                                             "trials":  3,
-                                                                             "cost":  "base",
-                                                                             "data_end":  20260529,
-                                                                             "pass":  false,
-                                                                             "note":  "D-22 ?????",
-                                                                             "metrics":  {
-                                                                                             "cagr":  -0.037834527683026864,
-                                                                                             "max_dd":  0.0960416190578075,
-                                                                                             "calmar":  -0.3939388783133096,
-                                                                                             "sharpe":  -0.9390751017546747,
-                                                                                             "pf":  0.5528319395546173,
-                                                                                             "win_rate":  0.2127659574468085,
-                                                                                             "payoff":  2.045478176352084,
-                                                                                             "trades":  47,
-                                                                                             "cost_ratio":  0.02932816973323743
-                                                                                         },
-                                                                             "void":  "GEN1",
-                                                                             "gen":  1
-                                                                         }
-                                                                     ]
-                                                        },
-                                                        {
-                                                            "id":  "R-C",
-                                                            "strategy":  "C",
-                                                            "batch":  2,
-                                                            "status":  "failed",
-                                                            "trials":  6,
-                                                            "prereg_commit":  "6e6aa58",
-                                                            "selected_scale":  "conservative",
-                                                            "runs":  [
-                                                                         {
-                                                                             "dir":  "runs/R-C/auto-wf-20261202-201416",
-                                                                             "kind":  "wf",
-                                                                             "trials":  3,
-                                                                             "cost":  "base",
-                                                                             "data_end":  20260529,
-                                                                             "pass":  false,
-                                                                             "metrics":  {
-                                                                                             "cagr":  0.024529219856970652,
-                                                                                             "max_dd":  0.08070659965349614,
-                                                                                             "calmar":  0.3039307809061941,
-                                                                                             "sharpe":  0.37984544341459037,
-                                                                                             "pf":  1.244080037300775,
-                                                                                             "win_rate":  0.5333333333333333,
-                                                                                             "payoff":  1.0885700326381782,
-                                                                                             "trades":  45,
-                                                                                             "cost_ratio":  0.024792873863446318
-                                                                                         },
-                                                                             "void":  "D-22",
-                                                                             "gen":  1
-                                                                         },
-                                                                         {
-                                                                             "dir":  "runs/R-C/auto-wf-20261202-233032",
-                                                                             "kind":  "wf",
-                                                                             "trials":  3,
-                                                                             "cost":  "base",
-                                                                             "data_end":  20260529,
-                                                                             "pass":  false,
-                                                                             "note":  "D-22 ?????",
-                                                                             "metrics":  {
-                                                                                             "cagr":  -0.07635602122871654,
-                                                                                             "max_dd":  0.15655699952792002,
-                                                                                             "calmar":  -0.4877202645615304,
-                                                                                             "sharpe":  -1.310677367100241,
-                                                                                             "pf":  0.3713509233336011,
-                                                                                             "win_rate":  0.3235294117647059,
-                                                                                             "payoff":  0.7764610215157114,
-                                                                                             "trades":  34,
-                                                                                             "cost_ratio":  0.04676766633897454
-                                                                                         },
-                                                                             "void":  "GEN1",
-                                                                             "gen":  1
-                                                                         }
-                                                                     ]
-                                                        },
-                                                        {
-                                                            "id":  "R-D",
-                                                            "strategy":  "D",
-                                                            "batch":  3,
-                                                            "status":  "failed",
-                                                            "trials":  6,
-                                                            "prereg_commit":  "ab6a3bb",
-                                                            "selected_scale":  "aggressive",
-                                                            "runs":  [
-                                                                         {
-                                                                             "dir":  "runs/R-D/auto-wf-20261202-221323",
-                                                                             "kind":  "wf",
-                                                                             "trials":  3,
-                                                                             "cost":  "base",
-                                                                             "data_end":  20260529,
-                                                                             "pass":  false,
-                                                                             "metrics":  {
-                                                                                             "cagr":  -0.01567466188651745,
-                                                                                             "max_dd":  0.03179934461220324,
-                                                                                             "calmar":  -0.49292405480904716,
-                                                                                             "sharpe":  -1.1883978334388123,
-                                                                                             "pf":  0.22768124625524266,
-                                                                                             "win_rate":  0.18181818181818182,
-                                                                                             "payoff":  1.0245656081485919,
-                                                                                             "trades":  11,
-                                                                                             "cost_ratio":  0.10263157894736841
-                                                                                         },
-                                                                             "void":  "D-22",
-                                                                             "gen":  1
-                                                                         },
-                                                                         {
-                                                                             "dir":  "runs/R-D/auto-wf-20261202-234053",
-                                                                             "kind":  "wf",
-                                                                             "trials":  3,
-                                                                             "cost":  "base",
-                                                                             "data_end":  20260529,
-                                                                             "pass":  false,
-                                                                             "note":  "D-22 ?????",
-                                                                             "metrics":  {
-                                                                                             "cagr":  -0.031466543180374895,
-                                                                                             "max_dd":  0.0643767647300515,
-                                                                                             "calmar":  -0.48878727149962087,
-                                                                                             "sharpe":  -1.6210719518637786,
-                                                                                             "pf":  0.2766862898077878,
-                                                                                             "win_rate":  0.28,
-                                                                                             "payoff":  0.7114790309343115,
-                                                                                             "trades":  25,
-                                                                                             "cost_ratio":  0.08920789541143295
-                                                                                         },
-                                                                             "void":  "GEN1",
-                                                                             "gen":  1
-                                                                         }
-                                                                     ]
-                                                        },
-                                                        {
-                                                            "id":  "R-P",
-                                                            "strategy":  "portfolio",
-                                                            "batch":  4,
-                                                            "status":  "exhausted",
-                                                            "trials":  0,
-                                                            "prereg_commit":  "",
-                                                            "selected_scale":  "",
-                                                            "runs":  [
-
-                                                                     ]
-                                                        },
-                                                        {
-                                                            "id":  "R-H",
-                                                            "strategy":  "holdout",
-                                                            "batch":  5,
-                                                            "status":  "exhausted",
-                                                            "trials":  0,
-                                                            "prereg_commit":  "",
-                                                            "selected_scale":  "",
-                                                            "runs":  [
-
-                                                                     ]
-                                                        }
-                                                    ],
-                                         "candidate":  {
-                                                           "id":  "",
-                                                           "status":  "none",
-                                                           "conditional":  false,
-                                                           "files_sha256":  {
-
-                                                                            }
-                                                       },
-                                         "holdout":  {
-                                                         "start":  20260601,
-                                                         "end":  20261201,
-                                                         "used":  true
-                                                     },
-                                         "conclusion_file":  "progress/gen1/CONCLUSION.md",
-                                         "void_reason":  "GEN1：预热缺陷（每折前约 3 个月指标无效）与第二代设计变更，结果不可比"
-                                     }
-                                 ],
-                     "generation":  2
-                 },
-    "candidate":  {
-                      "id":  "",
-                      "status":  "none",
-                      "conditional":  false,
-                      "files_sha256":  {
-
-                                       }
-                  },
-    "paper":  {
-                  "status":  "not_started",
-                  "start":  "",
-                  "trading_days":  0,
-                  "pid_file":  "",
-                  "signal_match":  null,
-                  "drills":  {
-
-                             }
+              {
+                "dir": "runs/R-B/auto-wf-20261202-232414",
+                "kind": "wf",
+                "trials": 3,
+                "cost": "base",
+                "data_end": 20260529,
+                "pass": false,
+                "note": "D-22 ?????",
+                "metrics": {
+                  "cagr": -0.037834527683026864,
+                  "max_dd": 0.0960416190578075,
+                  "calmar": -0.3939388783133096,
+                  "sharpe": -0.9390751017546747,
+                  "pf": 0.5528319395546173,
+                  "win_rate": 0.2127659574468085,
+                  "payoff": 2.045478176352084,
+                  "trades": 47,
+                  "cost_ratio": 0.02932816973323743
+                },
+                "void": "GEN1",
+                "gen": 1
+              }
+            ]
+          },
+          {
+            "id": "R-C",
+            "strategy": "C",
+            "batch": 2,
+            "status": "failed",
+            "trials": 6,
+            "prereg_commit": "6e6aa58",
+            "selected_scale": "conservative",
+            "runs": [
+              {
+                "dir": "runs/R-C/auto-wf-20261202-201416",
+                "kind": "wf",
+                "trials": 3,
+                "cost": "base",
+                "data_end": 20260529,
+                "pass": false,
+                "metrics": {
+                  "cagr": 0.024529219856970652,
+                  "max_dd": 0.08070659965349614,
+                  "calmar": 0.3039307809061941,
+                  "sharpe": 0.37984544341459037,
+                  "pf": 1.244080037300775,
+                  "win_rate": 0.5333333333333333,
+                  "payoff": 1.0885700326381782,
+                  "trades": 45,
+                  "cost_ratio": 0.024792873863446318
+                },
+                "void": "D-22",
+                "gen": 1
               },
-    "shadow":  {
-                   "status":  "not_started",
-                   "target":  "",
-                   "start":  "",
-                   "trading_days":  0,
-                   "trades":  0,
-                   "signal_match":  null,
-                   "avg_slippage_excess_ticks":  null,
-                   "disconnects_per_day":  null,
-                   "egress_ip":  "",
-                   "image_built":  "",
-                   "commit":  "",
-                   "max_recover_s":  null,
-                   "max_stop_delay_s":  null
-               },
-    "live":  {
-                 "phase":  "none",
-                 "small_start":  "",
-                 "small_trading_days":  0,
-                 "full_start":  "",
-                 "nav":  null,
-                 "peak_nav":  null,
-                 "dd":  null
-             },
-    "blockers":  [
-                     {
-                         "id":  "B-SNAP",
-                         "text":  "原始数据快照已完成并核对（data/raw/20261201：1041 个文件、0 失败、SHA256 全一致、17 个品种全部 ok）",
-                         "status":  "closed",
-                         "owner":  "ai"
-                     },
-                     {
-                         "id":  "B-FEE",
-                         "text":  "费率已由第二代规则确定（徽商期货：手续费成交额 0.01%、保证金交易所标准 + 1%，写入 costs.toml [broker]，设计 §7.2）；第一代占位费率问题关闭",
-                         "status":  "closed",
-                         "owner":  "user"
-                     },
-                     {
-                         "id":  "B-AUDIT",
-                         "text":  "决策代码在 2026-12-05 审查（audit.head=d7fba0c，PASS）后有变更：D-53（scripts/diag_summary.py，诊断工具）与 D-54（backtest/run.py 运行目录原子分配）。已于 2026-12-06 重新审查并取得 PASS（audit.head=637c081；`git diff --name-only 637c081 HEAD` 在决策范围内为空），研究闸门恢复，R-A 可开始预登记与运行",
-                         "status":  "closed",
-                         "owner":  "user"
-                     },
-                     {
-                         "id":  "B-PERF",
-                         "text":  "D-59（已修复，2026-12-06）：研究阶段 wf 在 72 品种池上无法在作业上限内完成。修复：RollMap 原始 K 线按 (合约, 周期) 全量缓存、end 只切片；spliced/roll_gap_events 按 (品种, 周期, end) 缓存；run_backtest(roll=) 与 execute_walkforward 让一次 wf 共享同一 RollMap；Market.real/contract_series/_oi_close 复用 raw_series。提交 662f963、564b7fb；新增 4 个复现测试，pytest 528 passed；修复前后真实数据探针输出逐键相同（logs/tmp/d59_*.json）；性能 77 品种准备 198.28 s → 复用 70.95 s（0 次 CSV 读取），见 logs/tmp/d59_perf.json。决策范围已变更，研究闸门要求重新发 00 取得 PASS 后才能重跑 R-A",
-                         "status":  "closed",
-                         "owner":  "ai"
-                     },
-                     {
-                         "id":  "B-AUDIT-D65",
-                         "text":  "D-65 修复（backtest/walkforward.py 新增 fold_cache_key、backtest/run.py 的 collect_fold_cache）触及决策范围，研究闸门要求重新发 00-排查-独立安全审查.txt 取得 PASS 后才能重跑 R-A。已重新审查并取得 PASS（audit.head=a484c91，progress/audits/AUDIT_20261207.md；决策范围自 a484c91 起为空），研究闸门恢复。另：wf 运行期间不得提交（缓存键含提交号，设计 §7.10 P12）",
-                         "status":  "closed",
-                         "owner":  "user"
-                     },
-                     {
-                         "id":  "B-AUDIT-D72",
-                         "text":  "D-72（影子账本只按初始止损平仓，累计 R 结构性≈-1R/笔，HALT_NEW 与策略暂停的恢复条件不可达；DC-14）修改了 cta/stops.py、backtest/shadow.py、backtest/engine.py，属决策范围：研究闸门要求重新发 00-排查-独立安全审查.txt 取得 PASS 后才能重跑 R-A、R-B。2026-12-10 重审 PASS（audit.head=54acfa7，progress/audits/AUDIT_20261210.md），本项关闭",
-                         "status":  "closed",
-                         "owner":  "user"
-                     },
-                     {
-                         "id":  "B-AUDIT-D75",
-                         "text":  "D-75（FLATTEN 无持仓时未调用 on_flat_done，LOCKED/bt_lock_days 模拟复位在回测中不可达）已完成独立审查：audit.head=818693e、verdict=PASS（progress/audits/AUDIT_20261211.md），同一轮同时关闭 D-76（CAUTION/连亏降档未强制保守尺度）与 D-77（回测交易池滞回失效）；决策范围自 818693e 起为空，研究闸门恢复，R-A 可重跑",
-                         "status":  "closed",
-                         "owner":  "user"
-                     },
-                     {
-                         "id":  "B-AUDIT-D69",
-                         "text":  "D-69（sanity S3 冷启动口径，设计变更 DC-13）修改了 backtest/sanity.py 与 tests/test_sanity.py，属决策范围：研究闸门要求重新发 00-排查-独立安全审查.txt 取得 PASS 后才能重跑 R-A（当前 audit.head=a484c91 已过期）；2026-12-08 重审 PASS（audit.head=69de379，progress/audits/AUDIT_20261208.md；本轮同时修复 D-70/D-71），闸门恢复",
-                         "status":  "closed",
-                         "owner":  "user"
-                     }
-                 ]
+              {
+                "dir": "runs/R-C/auto-wf-20261202-233032",
+                "kind": "wf",
+                "trials": 3,
+                "cost": "base",
+                "data_end": 20260529,
+                "pass": false,
+                "note": "D-22 ?????",
+                "metrics": {
+                  "cagr": -0.07635602122871654,
+                  "max_dd": 0.15655699952792002,
+                  "calmar": -0.4877202645615304,
+                  "sharpe": -1.310677367100241,
+                  "pf": 0.3713509233336011,
+                  "win_rate": 0.3235294117647059,
+                  "payoff": 0.7764610215157114,
+                  "trades": 34,
+                  "cost_ratio": 0.04676766633897454
+                },
+                "void": "GEN1",
+                "gen": 1
+              }
+            ]
+          },
+          {
+            "id": "R-D",
+            "strategy": "D",
+            "batch": 3,
+            "status": "failed",
+            "trials": 6,
+            "prereg_commit": "ab6a3bb",
+            "selected_scale": "aggressive",
+            "runs": [
+              {
+                "dir": "runs/R-D/auto-wf-20261202-221323",
+                "kind": "wf",
+                "trials": 3,
+                "cost": "base",
+                "data_end": 20260529,
+                "pass": false,
+                "metrics": {
+                  "cagr": -0.01567466188651745,
+                  "max_dd": 0.03179934461220324,
+                  "calmar": -0.49292405480904716,
+                  "sharpe": -1.1883978334388123,
+                  "pf": 0.22768124625524266,
+                  "win_rate": 0.18181818181818182,
+                  "payoff": 1.0245656081485919,
+                  "trades": 11,
+                  "cost_ratio": 0.10263157894736841
+                },
+                "void": "D-22",
+                "gen": 1
+              },
+              {
+                "dir": "runs/R-D/auto-wf-20261202-234053",
+                "kind": "wf",
+                "trials": 3,
+                "cost": "base",
+                "data_end": 20260529,
+                "pass": false,
+                "note": "D-22 ?????",
+                "metrics": {
+                  "cagr": -0.031466543180374895,
+                  "max_dd": 0.0643767647300515,
+                  "calmar": -0.48878727149962087,
+                  "sharpe": -1.6210719518637786,
+                  "pf": 0.2766862898077878,
+                  "win_rate": 0.28,
+                  "payoff": 0.7114790309343115,
+                  "trades": 25,
+                  "cost_ratio": 0.08920789541143295
+                },
+                "void": "GEN1",
+                "gen": 1
+              }
+            ]
+          },
+          {
+            "id": "R-P",
+            "strategy": "portfolio",
+            "batch": 4,
+            "status": "exhausted",
+            "trials": 0,
+            "prereg_commit": "",
+            "selected_scale": "",
+            "runs": []
+          },
+          {
+            "id": "R-H",
+            "strategy": "holdout",
+            "batch": 5,
+            "status": "exhausted",
+            "trials": 0,
+            "prereg_commit": "",
+            "selected_scale": "",
+            "runs": []
+          }
+        ],
+        "candidate": {
+          "id": "",
+          "status": "none",
+          "conditional": false,
+          "files_sha256": {}
+        },
+        "holdout": {
+          "start": 20260601,
+          "end": 20261201,
+          "used": true
+        },
+        "conclusion_file": "progress/gen1/CONCLUSION.md",
+        "void_reason": "GEN1：预热缺陷（每折前约 3 个月指标无效）与第二代设计变更，结果不可比"
+      }
+    ],
+    "generation": 2
+  },
+  "candidate": {
+    "id": "",
+    "status": "none",
+    "conditional": false,
+    "files_sha256": {}
+  },
+  "paper": {
+    "status": "not_started",
+    "start": "",
+    "trading_days": 0,
+    "pid_file": "",
+    "signal_match": null,
+    "drills": {}
+  },
+  "shadow": {
+    "status": "not_started",
+    "target": "",
+    "start": "",
+    "trading_days": 0,
+    "trades": 0,
+    "signal_match": null,
+    "avg_slippage_excess_ticks": null,
+    "disconnects_per_day": null,
+    "egress_ip": "",
+    "image_built": "",
+    "commit": "",
+    "max_recover_s": null,
+    "max_stop_delay_s": null
+  },
+  "live": {
+    "phase": "none",
+    "small_start": "",
+    "small_trading_days": 0,
+    "full_start": "",
+    "nav": null,
+    "peak_nav": null,
+    "dd": null
+  },
+  "blockers": [
+    {
+      "id": "B-SNAP",
+      "text": "原始数据快照已完成并核对（data/raw/20261201：1041 个文件、0 失败、SHA256 全一致、17 个品种全部 ok）",
+      "status": "closed",
+      "owner": "ai"
+    },
+    {
+      "id": "B-FEE",
+      "text": "费率已由第二代规则确定（徽商期货：手续费成交额 0.01%、保证金交易所标准 + 1%，写入 costs.toml [broker]，设计 §7.2）；第一代占位费率问题关闭",
+      "status": "closed",
+      "owner": "user"
+    },
+    {
+      "id": "B-AUDIT",
+      "text": "决策代码在 2026-12-05 审查（audit.head=d7fba0c，PASS）后有变更：D-53（scripts/diag_summary.py，诊断工具）与 D-54（backtest/run.py 运行目录原子分配）。已于 2026-12-06 重新审查并取得 PASS（audit.head=637c081；`git diff --name-only 637c081 HEAD` 在决策范围内为空），研究闸门恢复，R-A 可开始预登记与运行",
+      "status": "closed",
+      "owner": "user"
+    },
+    {
+      "id": "B-PERF",
+      "text": "D-59（已修复，2026-12-06）：研究阶段 wf 在 72 品种池上无法在作业上限内完成。修复：RollMap 原始 K 线按 (合约, 周期) 全量缓存、end 只切片；spliced/roll_gap_events 按 (品种, 周期, end) 缓存；run_backtest(roll=) 与 execute_walkforward 让一次 wf 共享同一 RollMap；Market.real/contract_series/_oi_close 复用 raw_series。提交 662f963、564b7fb；新增 4 个复现测试，pytest 528 passed；修复前后真实数据探针输出逐键相同（logs/tmp/d59_*.json）；性能 77 品种准备 198.28 s → 复用 70.95 s（0 次 CSV 读取），见 logs/tmp/d59_perf.json。决策范围已变更，研究闸门要求重新发 00 取得 PASS 后才能重跑 R-A",
+      "status": "closed",
+      "owner": "ai"
+    },
+    {
+      "id": "B-AUDIT-D65",
+      "text": "D-65 修复（backtest/walkforward.py 新增 fold_cache_key、backtest/run.py 的 collect_fold_cache）触及决策范围，研究闸门要求重新发 00-排查-独立安全审查.txt 取得 PASS 后才能重跑 R-A。已重新审查并取得 PASS（audit.head=a484c91，progress/audits/AUDIT_20261207.md；决策范围自 a484c91 起为空），研究闸门恢复。另：wf 运行期间不得提交（缓存键含提交号，设计 §7.10 P12）",
+      "status": "closed",
+      "owner": "user"
+    },
+    {
+      "id": "B-AUDIT-D72",
+      "text": "D-72（影子账本只按初始止损平仓，累计 R 结构性≈-1R/笔，HALT_NEW 与策略暂停的恢复条件不可达；DC-14）修改了 cta/stops.py、backtest/shadow.py、backtest/engine.py，属决策范围：研究闸门要求重新发 00-排查-独立安全审查.txt 取得 PASS 后才能重跑 R-A、R-B。2026-12-10 重审 PASS（audit.head=54acfa7，progress/audits/AUDIT_20261210.md），本项关闭",
+      "status": "closed",
+      "owner": "user"
+    },
+    {
+      "id": "B-AUDIT-D75",
+      "text": "D-75（FLATTEN 无持仓时未调用 on_flat_done，LOCKED/bt_lock_days 模拟复位在回测中不可达）已完成独立审查：audit.head=818693e、verdict=PASS（progress/audits/AUDIT_20261211.md），同一轮同时关闭 D-76（CAUTION/连亏降档未强制保守尺度）与 D-77（回测交易池滞回失效）；决策范围自 818693e 起为空，研究闸门恢复，R-A 可重跑",
+      "status": "closed",
+      "owner": "user"
+    },
+    {
+      "id": "B-AUDIT-D69",
+      "text": "D-69（sanity S3 冷启动口径，设计变更 DC-13）修改了 backtest/sanity.py 与 tests/test_sanity.py，属决策范围：研究闸门要求重新发 00-排查-独立安全审查.txt 取得 PASS 后才能重跑 R-A（当前 audit.head=a484c91 已过期）；2026-12-08 重审 PASS（audit.head=69de379，progress/audits/AUDIT_20261208.md；本轮同时修复 D-70/D-71），闸门恢复",
+      "status": "closed",
+      "owner": "user"
+    }
+  ]
 }

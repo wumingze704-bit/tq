@@ -1,0 +1,14 @@
+﻿NOW 2026-12-12 09:05:13 BJT 2026-12-12 09:05:13
+DESIGN_README True
+SKILL True
+VENV_PY True
+GIT_STATUS:
+ M progress/log.md
+?? progress/probe/verify_tq_R-A_20261211.json
+?? runs/R-A/auto-wf-20261211-205533/
+HEAD 260ce9c
+REMOTE:
+origin	https://github.com/wumingze704-bit/tq.git (fetch)
+origin	https://github.com/wumingze704-bit/tq.git (push)
+tokyo-mirror	tokyo:~/backup/future.git (fetch)
+tokyo-mirror	tokyo:~/backup/future.git (push)

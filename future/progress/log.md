@@ -971,3 +971,26 @@
   `last_green_commit` → `9e3e1b6`；STATUS.md 已更新。
 - 下一步：使用者发 `00-排查-独立安全审查.txt` 取得 PASS；随后发 `0` 重跑 R-A、R-B（各 trials +3）。
 
+
+## 2026-12-11 21:10 研究阶段会话（开场复核 → R-A 第三次重跑启动，等作业）
+
+- 开场：北京时间 20:51（不在 K12 的 18:55–19:35 运维窗口）；`check_environment.py` → ready
+  （Python 3.11.9 / TqSdk 3.10.6，module_path 在 `future/.venv`）；`job.py status` 无运行中作业；
+  git 工作区干净、`git pull --rebase` → develop 已是最新（HEAD `dfde746`）。
+- 机械复核（HEAD ≠ last_green_commit，全量重跑）：`pytest tests -q` **656 passed**（124.94 s，经 `guard_run` 900 s）；
+  `check_rules` 违规 0 / PENDING 0 / 警告 0；`verify_progress` V1~V23 全 PASS、FAILURES 0。
+  `last_green_commit` 9e3e1b6 → `dfde746`，提交 `fd55a11`。
+- 研究闸门：`audit.verdict = PASS`（`audit.head = 818693e`）；`git diff --name-only 818693e HEAD` 在决策范围内为空
+  （其后提交只改 `progress/`）→ 闸门有效。
+- R-A：ledger 置 `in_progress`（提交 `260ce9c`），按第四节第 3 步启动后台作业 `r_a_wf_1211c`
+  （pid 20804，2026-12-11 20:55:32 启动，timeout 21600，命令 `-m backtest.run --round R-A --strategies A
+  --scale auto --mode wf --cost base`），运行目录 `runs/R-A/auto-wf-20261211-205533`（`folds/` 已建，CPU 持续增长）。
+  运行完成后 `trials += 3`（`trials_used` 39 → 42）。
+- 等待期间（可做项）：`net_preflight` → ok（凭据 TQ_AUTH_USER/TQ_AUTH_PASSWORD 可用，未打印值）；
+  TqBacktest 交叉验证作业 `xval_ra_1211` done、exit 0（FG/SA/MA、12 个月），`signal_match = 0.9945`
+  （FG 0.9861、SA 1.0、MA 1.0），落档 `progress/probe/verify_tq_R-A_20261211.json`；
+  诊断批处理脚本 `logs/tmp/diag_ra_batch_2055.py`（压力/极端成本、固定全池、参数平原 4 参数 ×±20%，共 11 个诊断运行）已备好。
+- 约束：wf 运行期间不提交（设计 §7.10 P12，缓存键含提交号），故本段日志、xval 落档与运行输出留待作业完成后一并提交。
+- 下一次：先 `job.py status`（期望 `r_a_wf_1211c` done），然后读 `sanity.json`/`metrics.json` → 更新 ledger（runs/trials）→
+  运行诊断批处理 → 按第四节第 4 步判定 R-A；随后按 batch 顺序重跑 R-B。
+

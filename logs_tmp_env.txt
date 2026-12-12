@@ -1,0 +1,11 @@
+﻿CRED AVAILABLE
+ENVCHECK:
+{
+  "python": "3.11.9",
+  "executable": "C:\\Users\\32837\\Desktop\\tqsdk-python-master\\tqsdk-python-master\\future\\.venv\\Scripts\\python.exe",
+  "in_virtualenv": true,
+  "status": "ready",
+  "tqsdk_version": "3.10.6",
+  "module_path": "C:\\Users\\32837\\Desktop\\tqsdk-python-master\\tqsdk-python-master\\future\\.venv\\Lib\\site-packages\\tqsdk\\__init__.py"
+}
+ENVCHECK_EXIT 0

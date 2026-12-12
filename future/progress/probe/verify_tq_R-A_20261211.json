@@ -1,0 +1,48 @@
+{
+  "status": "executed",
+  "scope": "kline_and_signal",
+  "products": {
+    "FG": {
+      "symbol": "CZCE.FG701",
+      "window": [
+        20250501,
+        20260529
+      ],
+      "local_bars": 589,
+      "replay_bars": 588,
+      "local_signals": 72,
+      "replay_signals": 71,
+      "signal_match": 0.9861111111111112
+    },
+    "SA": {
+      "symbol": "CZCE.SA701",
+      "window": [
+        20250501,
+        20260529
+      ],
+      "local_bars": 589,
+      "replay_bars": 588,
+      "local_signals": 60,
+      "replay_signals": 60,
+      "signal_match": 1.0
+    },
+    "MA": {
+      "symbol": "CZCE.MA701",
+      "window": [
+        20250501,
+        20260529
+      ],
+      "local_bars": 589,
+      "replay_bars": 588,
+      "local_signals": 98,
+      "replay_signals": 98,
+      "signal_match": 1.0
+    }
+  },
+  "signal_match": 0.994475138121547,
+  "note": "TqSim 委托撮合对比需 cta/broker/tq.py（任务 5）；本项比较数据、指标与信号时序",
+  "meta": {
+    "months": 12,
+    "lookback": 10
+  }
+}
